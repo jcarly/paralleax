@@ -269,6 +269,9 @@ async function assertQspUploadProgress(content: Blob, onProgress: (percentage: n
     onUploadProgress: onProgress,
     confirmWarnings: true,
   });
+  await vi.waitFor(() => {
+    expect(FakeXmlHttpRequest.latest).toBeDefined();
+  });
   const xhr = getLatestXmlHttpRequest();
   expect(xhr.open).toHaveBeenCalledWith(
     'POST',
@@ -289,14 +292,19 @@ async function assertQspUploadProgress(content: Blob, onProgress: (percentage: n
 }
 
 async function assertQspUploadCancellation(content: Blob) {
+  FakeXmlHttpRequest.latest = undefined;
   const controller = new AbortController();
   const cancelledImport = api.importUnlimitedQsp({
     file: { name: 'large game.qsps', format: 'text', content },
     signal: controller.signal,
   });
+  const cancellation = expect(cancelledImport).rejects.toMatchObject({ code: 'REQUEST_CANCELLED' });
+  await vi.waitFor(() => {
+    expect(FakeXmlHttpRequest.latest).toBeDefined();
+  });
   controller.abort();
   expect(getLatestXmlHttpRequest().abort).toHaveBeenCalledOnce();
-  await expect(cancelledImport).rejects.toMatchObject({ code: 'REQUEST_CANCELLED' });
+  await cancellation;
 }
 
 it('calls administration, access, import, decoration, and variable endpoints', async () => {

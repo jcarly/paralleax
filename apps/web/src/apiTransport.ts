@@ -4,6 +4,7 @@ import type * as apiResponseSchemas from './apiResponseSchemas.js';
 type ApiResponseSchemaName = keyof typeof apiResponseSchemas;
 
 type ResponseSchemaResult<T> = { schema: ZodType<T> } | { error: unknown };
+type RequestOptions = { responseSchemaTiming?: 'parallel' | 'before-request' };
 
 export function loadResponseSchema<Name extends ApiResponseSchemaName>(name: Name) {
   return import('./apiResponseSchemas.js').then((schemas) => schemas[name]);
@@ -31,20 +32,53 @@ export async function request<T>(
   path: string,
   init: RequestInit | undefined,
   responseSchema: Promise<ZodType<T>>,
+  options: RequestOptions = {},
 ): Promise<T> {
   const schemaResult = settleResponseSchema(responseSchema);
-  const response = await fetch(`/api${path}`, {
-    headers: { 'Content-Type': 'application/json' },
-    ...init,
-  });
+  const schema =
+    getResponseSchemaTiming(init, options) === 'before-request'
+      ? await waitForResponseSchema(responseSchema, init?.signal)
+      : undefined;
+  const response = await fetchApi(path, init);
+  return parseRequestResponse(path, response, schema, schemaResult);
+}
+
+function getResponseSchemaTiming(init: RequestInit | undefined, options: RequestOptions) {
+  if (options.responseSchemaTiming !== undefined) {
+    return options.responseSchemaTiming;
+  }
+  const method = (init?.method ?? 'GET').toUpperCase();
+  return method === 'GET' || method === 'HEAD' ? 'parallel' : 'before-request';
+}
+
+async function fetchApi(path: string, init: RequestInit | undefined): Promise<Response> {
+  try {
+    return await fetch(`/api${path}`, {
+      headers: { 'Content-Type': 'application/json' },
+      ...init,
+    });
+  } catch (error) {
+    if (isAbortError(error)) {
+      throw error;
+    }
+    throw networkUnavailable();
+  }
+}
+
+async function parseRequestResponse<T>(
+  path: string,
+  response: Response,
+  schema: ZodType<T> | undefined,
+  schemaResult: Promise<ResponseSchemaResult<T>>,
+): Promise<T> {
   if (!response.ok) {
     throw apiError(path, response.status, await response.text());
   }
   try {
     const body: unknown = response.status === 204 ? undefined : await response.json();
-    const loadedSchema = await schemaResult;
-    if (!('schema' in loadedSchema)) {
-      throw loadedSchema.error;
+    const loadedSchema = schema ? { schema } : await schemaResult;
+    if ('error' in loadedSchema) {
+      throw responseSchemaUnavailable();
     }
     return parseSuccessfulResponse(loadedSchema.schema, body, response.status);
   } catch (error) {
@@ -65,23 +99,25 @@ type BinaryUploadArgs<T> = [
 
 export function uploadBinary<T>(...args: BinaryUploadArgs<T>): Promise<T> {
   const [path, content, responseSchema, onUploadProgress, signal] = args;
-  const schemaResult = settleResponseSchema(responseSchema);
-  return new Promise((resolve, reject) => {
-    const xhr = createBinaryUploadRequest({
-      path,
-      responseSchema: schemaResult,
-      onUploadProgress,
-      signal,
-      resolve,
-      reject,
-    });
-    xhr?.send(content);
-  });
+  return waitForResponseSchema(responseSchema, signal).then(
+    (schema) =>
+      new Promise((resolve, reject) => {
+        const xhr = createBinaryUploadRequest({
+          path,
+          responseSchema: schema,
+          onUploadProgress,
+          signal,
+          resolve,
+          reject,
+        });
+        xhr?.send(content);
+      }),
+  );
 }
 
 interface BinaryUploadRequestContext<T> {
   path: string;
-  responseSchema: Promise<ResponseSchemaResult<T>>;
+  responseSchema: ZodType<T>;
   onUploadProgress: ((percentage: number) => void) | undefined;
   signal: AbortSignal | undefined;
   resolve: (value: T | PromiseLike<T>) => void;
@@ -90,7 +126,7 @@ interface BinaryUploadRequestContext<T> {
 
 interface BinaryUploadResponseContext<T> {
   path: string;
-  responseSchema: Promise<ResponseSchemaResult<T>>;
+  responseSchema: ZodType<T>;
   xhr: XMLHttpRequest;
   cleanup: () => void;
   resolve: (value: T | PromiseLike<T>) => void;
@@ -106,7 +142,7 @@ function createBinaryUploadRequest<T>(context: BinaryUploadRequestContext<T>) {
   const cleanup = () => signal?.removeEventListener('abort', abort);
   const rejectCancelled = () => {
     cleanup();
-    reject(new ApiError('The request was cancelled', 0, { code: 'REQUEST_CANCELLED' }));
+    reject(requestCancelled());
   };
 
   xhr.open('POST', `/api${path}`);
@@ -122,7 +158,7 @@ function createBinaryUploadRequest<T>(context: BinaryUploadRequestContext<T>) {
     void handleBinaryUploadResponse({ path, responseSchema, xhr, cleanup, resolve, reject });
   xhr.onerror = () => {
     cleanup();
-    reject(new ApiError('The server could not be reached', 0, { code: 'NETWORK_UNAVAILABLE' }));
+    reject(networkUnavailable());
   };
   xhr.onabort = rejectCancelled;
 
@@ -144,29 +180,42 @@ async function handleBinaryUploadResponse<T>(context: BinaryUploadResponseContex
   try {
     cleanup();
     const body: unknown = xhr.status === 204 ? undefined : JSON.parse(xhr.responseText);
-    const loadedSchema = await responseSchema;
-    if (!('schema' in loadedSchema)) {
-      reject(invalidServerResponse(xhr.status));
-      return;
-    }
-    const result = loadedSchema.schema.safeParse(body);
-    if (!result.success) {
-      reject(invalidServerResponse(xhr.status));
-      return;
-    }
-    resolve(result.data);
-  } catch {
+    resolve(parseSuccessfulResponse(responseSchema, body, xhr.status));
+  } catch (error) {
     cleanup();
-    reject(invalidServerResponse(xhr.status));
+    reject(error instanceof ApiError ? error : invalidServerResponse(xhr.status));
   }
 }
 
-function parseSuccessfulResponse<T>(responseSchema: ZodType<T>, body: unknown, status: number): T {
-  const result = responseSchema.safeParse(body);
-  if (!result.success) {
-    throw invalidServerResponse(status);
+function waitForResponseSchema<T>(
+  responseSchema: Promise<ZodType<T>>,
+  signal: AbortSignal | null | undefined,
+): Promise<ZodType<T>> {
+  if (signal?.aborted === true) {
+    return Promise.reject(requestCancelled());
   }
-  return result.data;
+  return new Promise((resolve, reject) => {
+    const cleanup = () => signal?.removeEventListener('abort', abort);
+    const abort = () => {
+      cleanup();
+      reject(requestCancelled());
+    };
+    signal?.addEventListener('abort', abort, { once: true });
+    void responseSchema.then(
+      (schema) => {
+        cleanup();
+        if (signal?.aborted === true) {
+          reject(requestCancelled());
+          return;
+        }
+        resolve(schema);
+      },
+      () => {
+        cleanup();
+        reject(responseSchemaUnavailable());
+      },
+    );
+  });
 }
 
 function settleResponseSchema<T>(
@@ -176,6 +225,34 @@ function settleResponseSchema<T>(
     (schema) => ({ schema }),
     (error: unknown) => ({ error }),
   );
+}
+
+function requestCancelled() {
+  return new ApiError('The request was cancelled', 0, { code: 'REQUEST_CANCELLED' });
+}
+
+function networkUnavailable() {
+  return new ApiError('The server could not be reached', 0, { code: 'NETWORK_UNAVAILABLE' });
+}
+
+function responseSchemaUnavailable() {
+  return new ApiError('The response schema could not be loaded', 0, {
+    code: 'RESPONSE_SCHEMA_UNAVAILABLE',
+  });
+}
+
+function isAbortError(error: unknown): boolean {
+  return (
+    typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError'
+  );
+}
+
+function parseSuccessfulResponse<T>(responseSchema: ZodType<T>, body: unknown, status: number): T {
+  const result = responseSchema.safeParse(body);
+  if (!result.success) {
+    throw invalidServerResponse(status);
+  }
+  return result.data;
 }
 
 function invalidServerResponse(status: number) {

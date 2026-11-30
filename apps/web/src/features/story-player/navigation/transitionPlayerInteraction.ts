@@ -1,23 +1,20 @@
 import { flushSync } from 'react-dom';
 
 function prefersReducedMotion(): boolean {
-  const matchMedia: unknown = Reflect.get(window, 'matchMedia');
+  const matchMedia = window.matchMedia;
   if (typeof matchMedia !== 'function') {
     return false;
   }
-  const result: unknown = Reflect.apply(matchMedia, window, ['(prefers-reduced-motion: reduce)']);
-  return (
-    typeof result === 'object' && result !== null && 'matches' in result && result.matches === true
-  );
+  return matchMedia.call(window, '(prefers-reduced-motion: reduce)').matches;
 }
 
 function getStartViewTransition(): ((callback: () => void) => void) | undefined {
-  const startViewTransition: unknown = Reflect.get(document, 'startViewTransition');
+  const startViewTransition = document.startViewTransition;
   if (typeof startViewTransition !== 'function') {
     return undefined;
   }
   return (callback) => {
-    Reflect.apply(startViewTransition, document, [callback]);
+    startViewTransition.call(document, callback);
   };
 }
 

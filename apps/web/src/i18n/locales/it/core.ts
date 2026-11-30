@@ -82,6 +82,7 @@ export const italianCore = {
     rateLimited: 'Sono state inviate troppe richieste. Riprova a breve.',
     serviceUnavailable: 'Il servizio è temporaneamente non disponibile.',
     invalidServerResponse: 'Il server ha restituito una risposta non valida.',
+    responseSchemaUnavailable: 'Impossibile verificare la risposta. Ricarica la pagina e riprova.',
     networkUnavailable: 'Impossibile raggiungere il server.',
     displayNameInvalid: 'Il nome visualizzato deve contenere da 2 a 50 caratteri.',
     emailAlreadyRegistered: 'Esiste già un account per questo indirizzo email.',

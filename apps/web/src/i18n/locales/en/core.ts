@@ -80,6 +80,7 @@ export const englishCore = {
     rateLimited: 'Too many requests were sent. Try again shortly.',
     serviceUnavailable: 'The service is temporarily unavailable.',
     invalidServerResponse: 'The server returned an invalid response.',
+    responseSchemaUnavailable: 'The response could not be checked. Reload the page and try again.',
     networkUnavailable: 'The server could not be reached.',
     displayNameInvalid: 'The display name must contain between 2 and 50 characters.',
     emailAlreadyRegistered: 'An account already exists for this email address.',

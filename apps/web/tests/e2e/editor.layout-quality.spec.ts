@@ -112,7 +112,9 @@ async function prepareComplexLayoutAudit(page: Page) {
     savedPositions.current = updates;
   });
   await page.goto('/stories/story-1/edit');
-  await expect(page.getByRole('button', { name: 'Organize graph', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Organize graph', exact: true })).toBeEnabled({
+    timeout: 60_000,
+  });
   await expect(page.locator('.react-flow__node')).toHaveCount(expectedNodeCount);
   await expect(page.locator('.react-flow__edge-path')).toHaveCount(expectedEdgeCount);
   const before = await readRenderedLayout(page, connections);

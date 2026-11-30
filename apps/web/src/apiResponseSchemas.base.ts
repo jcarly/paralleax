@@ -1,5 +1,4 @@
 import {
-  nativeStoryContentSchema,
   type ChoiceScriptImportReport,
   type NativeStoryImportResult,
   type NativeStoryImportSummary,
@@ -10,6 +9,7 @@ import {
   type StoryAccessSettings,
   type StorySummary,
   type UserDisplayIdentity,
+  storyContentResponseSchema,
 } from '@paralleax/shared';
 import { z } from 'zod';
 import type {
@@ -52,7 +52,7 @@ export const storyAccessConfigurationSchema = z.object({
 }) satisfies z.ZodType<StoryAccessConfiguration>;
 
 export const storySchema = z.object({
-  ...nativeStoryContentSchema.shape,
+  ...storyContentResponseSchema.shape,
   id: z.string(),
   revision: z.number().optional(),
   access: storyAccessSettingsSchema.optional(),
@@ -62,16 +62,18 @@ export const storySchema = z.object({
   updatedAt: z.string(),
 }) satisfies z.ZodType<Story>;
 
-export const interactionSchema = nativeStoryContentSchema.shape.interactions.element;
-export const locationSchema = nativeStoryContentSchema.shape.locations.unwrap().element;
-export const characterSchema = nativeStoryContentSchema.shape.characters.unwrap().element;
-export const statAssignmentSchema = nativeStoryContentSchema.shape.stats.unwrap().element;
-export const statDefinitionSchema = nativeStoryContentSchema.shape.statDefinitions.unwrap().element;
-export const itemDefinitionSchema = nativeStoryContentSchema.shape.itemDefinitions.unwrap().element;
+export const interactionSchema = storyContentResponseSchema.shape.interactions.element;
+export const locationSchema = storyContentResponseSchema.shape.locations.unwrap().element;
+export const characterSchema = storyContentResponseSchema.shape.characters.unwrap().element;
+export const statAssignmentSchema = storyContentResponseSchema.shape.stats.unwrap().element;
+export const statDefinitionSchema =
+  storyContentResponseSchema.shape.statDefinitions.unwrap().element;
+export const itemDefinitionSchema =
+  storyContentResponseSchema.shape.itemDefinitions.unwrap().element;
 export const itemInstanceSchema = characterSchema.shape.items.unwrap().element;
-export const groupSchema = nativeStoryContentSchema.shape.groups.unwrap().element;
+export const groupSchema = storyContentResponseSchema.shape.groups.unwrap().element;
 export const graphDecorationSchema =
-  nativeStoryContentSchema.shape.graphDecorations.unwrap().element;
+  storyContentResponseSchema.shape.graphDecorations.unwrap().element;
 export const triggerSchema = interactionSchema.shape.triggers.element;
 
 export const storySummarySchema = z.object({

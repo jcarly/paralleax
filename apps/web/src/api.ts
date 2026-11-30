@@ -124,6 +124,7 @@ export const api = {
         }),
       },
       loadResponseSchema('storyRuntimeSliceSchema'),
+      { responseSchemaTiming: 'parallel' },
     ),
   getStoryEditorBootstrap: (id: string) =>
     request<StoryEditorBootstrap>(

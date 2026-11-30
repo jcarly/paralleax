@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Response } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Response } from '@playwright/test';
 import { requireValue } from '../../src/test/assertions';
 import {
   expectSuccessful,
@@ -75,7 +75,7 @@ async function uploadAndReviewLargeStory(page: Page, source: string) {
   const reviewDialog = page.getByRole('dialog', { name: 'Review the import report' });
   await expect(reviewDialog.getByText('QSP compatibility coverage')).toBeVisible();
   await expect(reviewDialog.getByText('Locations and entry point')).toBeVisible();
-  await expect(reviewDialog.getByRole('link', { name: 'Download report' })).toBeVisible();
+  await expectBoundedReportPreview(reviewDialog);
   return importStartedAt;
 }
 
@@ -98,8 +98,15 @@ async function confirmLargeStoryImport(page: Page, importStartedAt: number) {
   expect(resultBody.story.id).toBeTruthy();
   const dialog = page.getByRole('dialog', { name: 'QSP story imported' });
   await expect(dialog.getByText('QSP compatibility coverage')).toBeVisible();
-  await expect(dialog.getByRole('link', { name: 'Download report' })).toBeVisible();
+  await expectBoundedReportPreview(dialog);
   return importMs;
+}
+
+async function expectBoundedReportPreview(dialog: Locator) {
+  await expect(dialog.getByRole('button', { name: 'Download preview' })).toBeVisible();
+  await expect(dialog.getByRole('status')).toContainText(
+    'The complete report cannot be downloaded yet.',
+  );
 }
 
 async function openImportedLargeStory(page: Page) {

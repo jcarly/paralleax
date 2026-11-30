@@ -12,6 +12,8 @@ export const frenchCore = {
     rateLimited: 'Trop de requêtes ont été envoyées. Réessayez dans un instant.',
     serviceUnavailable: 'Le service est temporairement indisponible.',
     invalidServerResponse: 'Le serveur a renvoyé une réponse invalide.',
+    responseSchemaUnavailable:
+      'La réponse n’a pas pu être vérifiée. Rechargez la page et réessayez.',
     networkUnavailable: 'Impossible de joindre le serveur.',
     displayNameInvalid: 'Le pseudo doit contenir entre 2 et 50 caractères.',
     emailAlreadyRegistered: 'Un compte existe déjà pour cette adresse e-mail.',

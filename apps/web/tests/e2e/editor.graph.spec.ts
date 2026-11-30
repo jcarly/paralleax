@@ -88,6 +88,7 @@ async function expectPendingGraphSave({
 }
 
 async function selectNodesWithRectangle(page: Page, nodes: Locator[]): Promise<void> {
+  await readSettledViewportTransform(page, page.locator('.react-flow__viewport'));
   const boxes = await Promise.all(
     nodes.map(async (node) => requireBoundingBox(await node.boundingBox(), 'graph node')),
   );
@@ -99,6 +100,7 @@ async function selectNodesWithRectangle(page: Page, nodes: Locator[]): Promise<v
   await page.mouse.move(left, top);
   await page.mouse.down();
   await page.mouse.move(right, bottom, { steps: 8 });
+  await expect(page.locator('.react-flow__selection')).toBeVisible();
   await page.mouse.up();
 }
 
@@ -108,6 +110,7 @@ async function dragLocator(
   delta: { x: number; y: number },
   release = true,
 ): Promise<BoundingBox> {
+  await readSettledViewportTransform(page, page.locator('.react-flow__viewport'));
   const box = requireBoundingBox(await locator.boundingBox(), 'drag target');
   const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   await page.mouse.move(center.x, center.y);
