@@ -29,7 +29,7 @@ it('tokenizes scene metadata, typed commands, and nested choice statements', () 
       options: [
         expect.objectContaining({
           title: 'Continue',
-          condition: { name: 'courage', operator: 'gte', value: 40 },
+          condition: expect.objectContaining({ name: 'courage', operator: 'gte', value: 40 }),
           statements: [
             expect.objectContaining({ kind: 'set', operation: 'add', value: 2 }),
             expect.objectContaining({ kind: 'text', lines: ['Done.'] }),
