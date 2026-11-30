@@ -30,9 +30,14 @@ type EntityNameInputRefs = {
   enterPressed: MutableRefObject<boolean>;
 };
 
+type EntityNameInputNativeProps = Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  'value' | 'onChange' | 'onBlur' | 'autoFocus' | 'onFocus' | 'onKeyDown'
+>;
+
 type EntityNameInputViewProps = {
-  props: EntityNameInputProps;
-  inputProps: Omit<InputHTMLAttributes<HTMLInputElement>, 'onBlur' | 'onChange' | 'autoFocus'>;
+  value: string;
+  inputProps: EntityNameInputNativeProps;
   inputRef: MutableRefObject<HTMLInputElement | null>;
   errorId: string;
   error: string;
@@ -47,46 +52,34 @@ type EntityNameInputViewProps = {
 
 /** Shared rename contract: Enter/blur saves, Escape restores the focus-time name. */
 export function EntityNameInput(props: EntityNameInputProps) {
+  const { value, onChange, onCommit, onComplete, focusOnMount, onFocus, onKeyDown, ...inputProps } =
+    props;
   const { t } = useTranslation();
   const errorId = useId();
-  const original = useRef(props.value);
-  const cancelled = useRef(false);
-  const saving = useRef(false);
-  const sessionActive = useRef(false);
-  const enterPressed = useRef(false);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const refs = useEntityNameInputRefs(value);
+  const inputRef = useEntityNameInputRef(focusOnMount);
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
-  useLayoutEffect(() => {
-    if (props.focusOnMount === true) {
-      inputRef.current?.focus();
-    }
-  }, [props.focusOnMount]);
-  const refs = { original, cancelled, saving, sessionActive, enterPressed };
   const commit = (input: HTMLInputElement) => {
-    commitEntityNameInput({ input, props, refs, setError, setPending, t });
+    commitEntityNameInput({ input, onChange, onCommit, onComplete, refs, setError, setPending, t });
   };
   const handlers = {
     onFocus: (event: FocusEvent<HTMLInputElement>) => {
-      handleEntityNameFocus(event, { props, refs });
+      handleEntityNameFocus(event, { value, onFocus, refs });
     },
     onChange: (event: ChangeEvent<HTMLInputElement>) => {
-      handleEntityNameChange(event, { props, setError });
+      handleEntityNameChange(event, { onChange, setError });
     },
     onBlur: (event: FocusEvent<HTMLInputElement>) => {
       commit(event.currentTarget);
     },
     onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
-      handleEntityNameKeyDown(event, { props, refs, setError });
+      handleEntityNameKeyDown(event, { onKeyDown, onChange, onComplete, refs, setError });
     },
   };
-  const inputProps: Omit<
-    InputHTMLAttributes<HTMLInputElement>,
-    'onBlur' | 'onChange' | 'autoFocus'
-  > = props;
   return (
     <EntityNameInputView
-      props={props}
+      value={value}
       inputProps={inputProps}
       inputRef={inputRef}
       errorId={errorId}
@@ -97,8 +90,28 @@ export function EntityNameInput(props: EntityNameInputProps) {
   );
 }
 
+function useEntityNameInputRefs(value: string): EntityNameInputRefs {
+  return {
+    original: useRef(value),
+    cancelled: useRef(false),
+    saving: useRef(false),
+    sessionActive: useRef(false),
+    enterPressed: useRef(false),
+  };
+}
+
+function useEntityNameInputRef(focusOnMount: boolean | undefined) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (focusOnMount === true) {
+      inputRef.current?.focus();
+    }
+  }, [focusOnMount]);
+  return inputRef;
+}
+
 function EntityNameInputView({
-  props,
+  value,
   inputProps,
   inputRef,
   errorId,
@@ -113,11 +126,11 @@ function EntityNameInputView({
         {...handlers}
         ref={inputRef}
         className={`form-control form-control--compact ${inputProps.className ?? ''}`.trim()}
-        value={props.value}
-        readOnly={pending || props.readOnly}
+        value={value}
+        readOnly={pending || inputProps.readOnly}
         aria-busy={pending || undefined}
         aria-invalid={error ? true : undefined}
-        aria-describedby={error ? errorId : props['aria-describedby']}
+        aria-describedby={error ? errorId : inputProps['aria-describedby']}
       />
       {error ? (
         <span id={errorId} role="alert" className="form-field-error">
@@ -130,37 +143,55 @@ function EntityNameInputView({
 
 function handleEntityNameFocus(
   event: FocusEvent<HTMLInputElement>,
-  { props, refs }: { props: EntityNameInputProps; refs: EntityNameInputRefs },
+  {
+    value,
+    onFocus,
+    refs,
+  }: {
+    value: string;
+    onFocus: EntityNameInputProps['onFocus'];
+    refs: EntityNameInputRefs;
+  },
 ) {
   if (!refs.sessionActive.current) {
-    refs.original.current = props.value;
+    refs.original.current = value;
   }
   refs.sessionActive.current = true;
   refs.cancelled.current = false;
-  props.onFocus?.(event);
+  onFocus?.(event);
 }
 
 function handleEntityNameChange(
   event: ChangeEvent<HTMLInputElement>,
-  { props, setError }: { props: EntityNameInputProps; setError: (error: string) => void },
+  {
+    onChange,
+    setError,
+  }: {
+    onChange: EntityNameInputProps['onChange'];
+    setError: (error: string) => void;
+  },
 ) {
   setError('');
-  props.onChange(event.target.value);
+  onChange(event.target.value);
 }
 
 function handleEntityNameKeyDown(
   event: KeyboardEvent<HTMLInputElement>,
   {
-    props,
+    onKeyDown,
+    onChange,
+    onComplete,
     refs,
     setError,
   }: {
-    props: EntityNameInputProps;
+    onKeyDown: EntityNameInputProps['onKeyDown'];
+    onChange: EntityNameInputProps['onChange'];
+    onComplete: EntityNameInputProps['onComplete'];
     refs: EntityNameInputRefs;
     setError: (error: string) => void;
   },
 ) {
-  props.onKeyDown?.(event);
+  onKeyDown?.(event);
   if (refs.saving.current || event.defaultPrevented || event.nativeEvent.isComposing) {
     return;
   }
@@ -169,10 +200,10 @@ function handleEntityNameKeyDown(
     event.stopPropagation();
     refs.cancelled.current = true;
     refs.sessionActive.current = false;
-    props.onChange(refs.original.current);
+    onChange(refs.original.current);
     setError('');
     event.currentTarget.blur();
-    props.onComplete?.(true);
+    onComplete?.(true);
   } else if (event.key === 'Enter') {
     event.preventDefault();
     event.stopPropagation();
@@ -183,14 +214,18 @@ function handleEntityNameKeyDown(
 
 function commitEntityNameInput({
   input,
-  props,
+  onChange,
+  onCommit,
+  onComplete,
   refs,
   setError,
   setPending,
   t,
 }: {
   input: HTMLInputElement;
-  props: EntityNameInputProps;
+  onChange: EntityNameInputProps['onChange'];
+  onCommit: EntityNameInputProps['onCommit'];
+  onComplete: EntityNameInputProps['onComplete'];
   refs: EntityNameInputRefs;
   setError: (error: string) => void;
   setPending: (pending: boolean) => void;
@@ -209,18 +244,31 @@ function commitEntityNameInput({
   }
   if (name === refs.original.current) {
     refs.sessionActive.current = false;
-    props.onComplete?.(restoreFocus);
+    onComplete?.(restoreFocus);
     return;
   }
   refs.saving.current = true;
   setPending(true);
-  void saveEntityName({ name, input, props, refs, setError, setPending, restoreFocus, t });
+  void saveEntityName({
+    name,
+    input,
+    onChange,
+    onCommit,
+    onComplete,
+    refs,
+    setError,
+    setPending,
+    restoreFocus,
+    t,
+  });
 }
 
 async function saveEntityName({
   name,
   input,
-  props,
+  onChange,
+  onCommit,
+  onComplete,
   refs,
   setError,
   setPending,
@@ -229,7 +277,9 @@ async function saveEntityName({
 }: {
   name: string;
   input: HTMLInputElement;
-  props: EntityNameInputProps;
+  onChange: EntityNameInputProps['onChange'];
+  onCommit: EntityNameInputProps['onCommit'];
+  onComplete: EntityNameInputProps['onComplete'];
   refs: EntityNameInputRefs;
   setError: (error: string) => void;
   setPending: (pending: boolean) => void;
@@ -237,15 +287,15 @@ async function saveEntityName({
   t: (key: string) => string;
 }) {
   try {
-    const result = await props.onCommit(name);
+    const result = await onCommit(name);
     if (result === false) {
       throw new Error('Save failed');
     }
-    props.onChange(name);
+    onChange(name);
     refs.original.current = name;
     refs.sessionActive.current = false;
     setError('');
-    props.onComplete?.(restoreFocus);
+    onComplete?.(restoreFocus);
   } catch {
     setError(t('rename.failed'));
     input.focus();

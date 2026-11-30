@@ -41,7 +41,16 @@ function setupFocused(onCommit = vi.fn().mockResolvedValue(true)) {
   return { input: screen.getByRole('textbox'), onCommit };
 }
 describe('shared entity name editing', () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+  it('keeps behavior props off the native input', () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { input } = setupFocused();
+    expect(input).not.toHaveAttribute('focusonmount');
+    expect(consoleError.mock.calls.flat().join(' ')).not.toContain('onCommit');
+  });
   it('focuses the input when editing starts', () => {
     const { input } = setupFocused();
     expect(input).toHaveFocus();
