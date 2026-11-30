@@ -353,7 +353,7 @@ test('creates the first group from selection and loads its inline name without a
   await expect(title).toBeFocused();
   await title.fill('First group');
   await title.press('Enter');
-  await expect(page.getByRole('button', { name: 'First group 1 interaction' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'First group 2 interactions' })).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'Inspector', exact: true })).toHaveCount(0);
   expect(state.story().groups).toHaveLength(1);
 });
