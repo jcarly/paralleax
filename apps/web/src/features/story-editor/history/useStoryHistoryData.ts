@@ -24,7 +24,6 @@ interface StoryHistoryDataDependencies {
   story: { id: string; revision?: number; capabilities?: { canEdit?: boolean } } | undefined;
 }
 
-
 export function useStoryHistoryData({ storyId, story }: StoryHistoryDataDependencies) {
   const [history, setHistory] = useState<StoryHistory>(emptyHistory);
   const operations = useStoryHistoryOperations();
@@ -63,32 +62,35 @@ function useHistoryLoadingOperations(): Pick<
     localChangeVersion: 0,
   });
 
-  return useMemo(() => ({
-    resetUnavailableStory() {
-      state.current.loadedRevision = undefined;
-      state.current.localRevisions.clear();
-    },
-    startLoad: () => ++state.current.loadAttempt,
-    cancelLoads() {
-      state.current.loadAttempt += 1;
-    },
-    isCurrentLoad: (attempt: number) => attempt === state.current.loadAttempt,
-    isLoadedRevision: (revisionKey: string) => state.current.loadedRevision === revisionKey,
-    getLocalChangeVersion: () => state.current.localChangeVersion,
-    markLocalChangeVersion() {
-      state.current.localChangeVersion += 1;
-    },
-    consumeLocalRevision: (revision: number) => state.current.localRevisions.delete(revision),
-    recordLocalRevision(revision: number) {
-      state.current.localRevisions.add(revision);
-    },
-    setLoadedRevision(id: string, revision: number | undefined) {
-      state.current.loadedRevision = storyRevisionKey(id, revision);
-    },
-    setLoadedRevisionKey(revisionKey: string) {
-      state.current.loadedRevision = revisionKey;
-    },
-  }), []);
+  return useMemo(
+    () => ({
+      resetUnavailableStory() {
+        state.current.loadedRevision = undefined;
+        state.current.localRevisions.clear();
+      },
+      startLoad: () => ++state.current.loadAttempt,
+      cancelLoads() {
+        state.current.loadAttempt += 1;
+      },
+      isCurrentLoad: (attempt: number) => attempt === state.current.loadAttempt,
+      isLoadedRevision: (revisionKey: string) => state.current.loadedRevision === revisionKey,
+      getLocalChangeVersion: () => state.current.localChangeVersion,
+      markLocalChangeVersion() {
+        state.current.localChangeVersion += 1;
+      },
+      consumeLocalRevision: (revision: number) => state.current.localRevisions.delete(revision),
+      recordLocalRevision(revision: number) {
+        state.current.localRevisions.add(revision);
+      },
+      setLoadedRevision(id: string, revision: number | undefined) {
+        state.current.loadedRevision = storyRevisionKey(id, revision);
+      },
+      setLoadedRevisionKey(revisionKey: string) {
+        state.current.loadedRevision = revisionKey;
+      },
+    }),
+    [],
+  );
 }
 
 function useOptimisticHistoryOperations(): Pick<
@@ -147,10 +149,7 @@ function appendOptimisticChange(
   change: OptimisticGraphHistoryChange,
   revision: number,
 ) {
-  return [
-    ...current.filter((entry) => entry.revision !== revision),
-    { ...change, revision },
-  ]
+  return [...current.filter((entry) => entry.revision !== revision), { ...change, revision }]
     .sort((left, right) => left.revision - right.revision)
     .slice(-maximumOptimisticGraphHistory);
 }
@@ -220,9 +219,7 @@ async function loadHistory({
     }
     operations.setLoadedRevisionKey(revisionKey);
     setHistory(
-      operations.getLocalChangeVersion() === localChangeVersion
-        ? next
-        : { ...next, canUndo: true },
+      operations.getLocalChangeVersion() === localChangeVersion ? next : { ...next, canUndo: true },
     );
   } catch {
     if (operations.isCurrentLoad(attempt)) {

@@ -1,4 +1,3 @@
-
 import type { DatabaseConnection } from '../database/database.connection';
 import { Pool } from 'pg';
 import { StoriesRepository } from './stories.repository';

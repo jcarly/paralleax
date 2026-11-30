@@ -1,5 +1,3 @@
-
-
 export function addChange(
   ...[changes, values, column, before, after]: [
     changes: string[],

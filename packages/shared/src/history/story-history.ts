@@ -93,7 +93,14 @@ export function createStoryHistoryMutationResult(
   return { story: after, history };
 }
 
-
-export { createStoryChangeDelta, invertStoryChangeDelta, isStoryGraphPositionDelta } from './story-history.delta.js';
+export {
+  createStoryChangeDelta,
+  invertStoryChangeDelta,
+  isStoryGraphPositionDelta,
+} from './story-history.delta.js';
 export { applyStoryChangeDelta } from './story-history.apply.js';
-export type { StoryChangeApplication, StoryChangeConflict, StoryChangeDelta } from './story-history.types.js';
+export type {
+  StoryChangeApplication,
+  StoryChangeConflict,
+  StoryChangeDelta,
+} from './story-history.types.js';

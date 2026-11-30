@@ -1,4 +1,12 @@
-import type { AnalyzedQspLocation, QspAnalyzedStatement, QspCodeAnalysis, QspDraftNode, QspNavigationTarget, QspSourceCondition, QspSourcePosition } from './models.js';
+import type {
+  AnalyzedQspLocation,
+  QspAnalyzedStatement,
+  QspCodeAnalysis,
+  QspDraftNode,
+  QspNavigationTarget,
+  QspSourceCondition,
+  QspSourcePosition,
+} from './models.js';
 
 export type Call = Extract<QspAnalyzedStatement, { kind: 'call' }>;
 export type Exit = Extract<QspAnalyzedStatement, { kind: 'exit' }>;

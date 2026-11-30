@@ -57,77 +57,76 @@ it('creates the initial projection from bootstrap metadata', () => {
 });
 
 const contextPage: StoryEditorContextPage = {
-    revision: 7,
-    page: 1,
-    pageSize: 100,
-    hasMore: false,
-    locations: [{ id: 'location-1', name: 'Harbor', description: 'At night' }],
-    characters: [{ id: 'character-1', name: 'Mira', description: 'Investigator' }],
-    statDefinitions: [{ id: 'stat-1', name: 'Courage' }],
-    statAssignments: [
-      {
-        id: 'story-stat',
-        statDefinitionId: 'stat-1',
-        initialValue: 1,
-        ownerType: 'story',
-      },
-      {
-        id: 'character-stat',
-        statDefinitionId: 'stat-1',
-        initialValue: 2,
-        ownerType: 'character',
-        ownerId: 'character-1',
-      },
-      {
-        id: 'location-stat',
-        statDefinitionId: 'stat-1',
-        initialValue: 3,
-        ownerType: 'location',
-        ownerId: 'location-1',
-      },
-      {
-        id: 'item-stat',
-        statDefinitionId: 'stat-1',
-        initialValue: 4,
-        ownerType: 'itemDefinition',
-        ownerId: 'bag-definition',
-      },
-    ],
-    itemDefinitions: [
-      { id: 'bag-definition', name: 'Bag', description: '' },
-      { id: 'note-definition', name: 'Note', description: '' },
-    ],
-    itemInstances: [
-      {
-        id: 'bag',
-        itemDefinitionId: 'bag-definition',
-        ownerType: 'character',
-        ownerId: 'character-1',
-      },
-      {
-        id: 'note',
-        itemDefinitionId: 'note-definition',
-        parentItemId: 'bag',
-        relationshipType: 'contained',
-        slotKey: 'inside',
-      },
-      {
-        id: 'map',
-        itemDefinitionId: 'note-definition',
-        ownerType: 'location',
-        ownerId: 'location-1',
-      },
-      { id: 'orphan', itemDefinitionId: 'note-definition', parentItemId: 'missing' },
-      { id: 'cycle-a', itemDefinitionId: 'note-definition', parentItemId: 'cycle-b' },
-      { id: 'cycle-b', itemDefinitionId: 'note-definition', parentItemId: 'cycle-a' },
-    ],
-    groups: [{ id: 'group-1', title: 'Opening', interactionIds: ['interaction-1'] }],
-    graphDecorations: [{ id: 'text-1', type: 'text', position: { x: 1, y: 2 }, text: 'Note' }],
-  };
+  revision: 7,
+  page: 1,
+  pageSize: 100,
+  hasMore: false,
+  locations: [{ id: 'location-1', name: 'Harbor', description: 'At night' }],
+  characters: [{ id: 'character-1', name: 'Mira', description: 'Investigator' }],
+  statDefinitions: [{ id: 'stat-1', name: 'Courage' }],
+  statAssignments: [
+    {
+      id: 'story-stat',
+      statDefinitionId: 'stat-1',
+      initialValue: 1,
+      ownerType: 'story',
+    },
+    {
+      id: 'character-stat',
+      statDefinitionId: 'stat-1',
+      initialValue: 2,
+      ownerType: 'character',
+      ownerId: 'character-1',
+    },
+    {
+      id: 'location-stat',
+      statDefinitionId: 'stat-1',
+      initialValue: 3,
+      ownerType: 'location',
+      ownerId: 'location-1',
+    },
+    {
+      id: 'item-stat',
+      statDefinitionId: 'stat-1',
+      initialValue: 4,
+      ownerType: 'itemDefinition',
+      ownerId: 'bag-definition',
+    },
+  ],
+  itemDefinitions: [
+    { id: 'bag-definition', name: 'Bag', description: '' },
+    { id: 'note-definition', name: 'Note', description: '' },
+  ],
+  itemInstances: [
+    {
+      id: 'bag',
+      itemDefinitionId: 'bag-definition',
+      ownerType: 'character',
+      ownerId: 'character-1',
+    },
+    {
+      id: 'note',
+      itemDefinitionId: 'note-definition',
+      parentItemId: 'bag',
+      relationshipType: 'contained',
+      slotKey: 'inside',
+    },
+    {
+      id: 'map',
+      itemDefinitionId: 'note-definition',
+      ownerType: 'location',
+      ownerId: 'location-1',
+    },
+    { id: 'orphan', itemDefinitionId: 'note-definition', parentItemId: 'missing' },
+    { id: 'cycle-a', itemDefinitionId: 'note-definition', parentItemId: 'cycle-b' },
+    { id: 'cycle-b', itemDefinitionId: 'note-definition', parentItemId: 'cycle-a' },
+  ],
+  groups: [{ id: 'group-1', title: 'Opening', interactionIds: ['interaction-1'] }],
+  graphDecorations: [{ id: 'text-1', type: 'text', position: { x: 1, y: 2 }, text: 'Note' }],
+};
 
 it('accumulates context pages and restores stat and nested-item ownership', () => {
   const context = createStoryContextAccumulator();
-
 
   appendStoryContextPage(context, contextPage);
   appendStoryContextPage(context, {

@@ -52,7 +52,10 @@ type DepthGraph = {
   depth: Map<string, number>;
 };
 
-function createDepthGraph(nodes: readonly ImportedGraphNode[], edges: readonly ImportedGraphEdge[]): DepthGraph {
+function createDepthGraph(
+  nodes: readonly ImportedGraphNode[],
+  edges: readonly ImportedGraphEdge[],
+): DepthGraph {
   const indegree = new Map(nodes.map(({ key }) => [key, 0]));
   const outgoing = new Map(nodes.map(({ key }) => [key, [] as string[]]));
   for (const edge of edges) {
@@ -76,7 +79,10 @@ function processAcyclicDepths(queue: string[], graph: DepthGraph) {
 
 function updateOutgoingDepths(key: string, graph: DepthGraph, queue: string[]) {
   for (const target of graph.outgoing.get(key) ?? []) {
-    graph.depth.set(target, Math.max(graph.depth.get(target) ?? 0, (graph.depth.get(key) ?? 0) + 1));
+    graph.depth.set(
+      target,
+      Math.max(graph.depth.get(target) ?? 0, (graph.depth.get(key) ?? 0) + 1),
+    );
     graph.indegree.set(target, (graph.indegree.get(target) ?? 1) - 1);
     if (graph.indegree.get(target) === 0) {
       queue.push(target);

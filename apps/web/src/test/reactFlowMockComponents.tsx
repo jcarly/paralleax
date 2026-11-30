@@ -283,10 +283,9 @@ function TestSelectionControl({
   onSelectionChange,
   onSelectionEnd,
   onSelectionStart,
-}: Pick<
-  TestReactFlowProps,
-  'onSelectionChange' | 'onSelectionEnd' | 'onSelectionStart'
-> & { nodes: TestFlowNode[] }) {
+}: Pick<TestReactFlowProps, 'onSelectionChange' | 'onSelectionEnd' | 'onSelectionStart'> & {
+  nodes: TestFlowNode[];
+}) {
   return (
     <button
       data-testid="box-select-first-branch"
@@ -385,8 +384,7 @@ function TestConnectionButtons({
 function TestFlowEdge({ edge }: { edge: TestFlowEdge }) {
   const inputInteractionId = edge.data?.inputInteractionId;
   const interactionId = edge.data?.interactionId;
-  const hasTriggerInput =
-    isNonEmptyString(inputInteractionId) && isNonEmptyString(interactionId);
+  const hasTriggerInput = isNonEmptyString(inputInteractionId) && isNonEmptyString(interactionId);
 
   return (
     <div>
@@ -404,11 +402,7 @@ function TestFlowEdge({ edge }: { edge: TestFlowEdge }) {
           onClick={() => {
             (edge.data?.triggerIds ?? [edge.data?.triggerId]).forEach((triggerId) => {
               if (isNonEmptyString(triggerId)) {
-                edge.data?.onDeleteTriggerInput?.(
-                  interactionId,
-                  triggerId,
-                  inputInteractionId,
-                );
+                edge.data?.onDeleteTriggerInput?.(interactionId, triggerId, inputInteractionId);
               }
             });
           }}
@@ -419,9 +413,7 @@ function TestFlowEdge({ edge }: { edge: TestFlowEdge }) {
 }
 
 function TestFlowEdges({ edges }: { edges: TestFlowEdge[] }) {
-  return edges.map((edge) => (
-    <TestFlowEdge key={edge.id} edge={edge} />
-  ));
+  return edges.map((edge) => <TestFlowEdge key={edge.id} edge={edge} />);
 }
 
 type TriggerDropCallbacks = Pick<TestReactFlowProps, 'onConnectEnd' | 'onConnectStart'>;
@@ -462,9 +454,7 @@ function TestTriggerDropTargets({
 }: TriggerDropCallbacks & { nodes: TestFlowNode[] }) {
   const interactions = nodes.filter((node) => node.type === 'interaction');
   const triggerTargets = nodes.filter((node) => node.type === 'trigger');
-  const rootTriggerTargets = interactions.filter(
-    (node) => node.data.rootTriggerId !== undefined,
-  );
+  const rootTriggerTargets = interactions.filter((node) => node.data.rootTriggerId !== undefined);
 
   return (
     <>

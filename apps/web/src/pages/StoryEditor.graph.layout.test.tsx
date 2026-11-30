@@ -25,7 +25,6 @@ vi.mock('@xyflow/react', async () => {
   return createReactFlowMock();
 });
 
-
 setupStoryEditorTestSuite();
 
 type Deferred<T> = { promise: Promise<T>; resolve: (value: T) => void };
@@ -102,7 +101,9 @@ it('awaits ELK organization and applies the saved interaction and trigger positi
   const story = storyWithTwoInteractions();
   const expected = expectedGraphLayout();
   const layout = createDeferred<StoryGraphLayoutResult>();
-  const computeLayout = vi.spyOn(elkLayout, 'computeStoryGraphElkLayout').mockReturnValueOnce(layout.promise);
+  const computeLayout = vi
+    .spyOn(elkLayout, 'computeStoryGraphElkLayout')
+    .mockReturnValueOnce(layout.promise);
   const save = createDeferred<{ revision: number; updatedAt: string }>();
   vi.mocked(api.updateStoryGraphPositions).mockReturnValueOnce(save.promise);
 
@@ -161,9 +162,7 @@ it('clears the busy state after an ELK failure and allows organization to be ret
     const canvas = screen.getByTestId('react-flow').closest('.canvas');
     await user.click(organize);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'The graph could not be organized.',
-    );
+    expect(await screen.findByRole('alert')).toHaveTextContent('The graph could not be organized.');
     await waitFor(() => {
       expect(canvas).toHaveAttribute('aria-busy', 'false');
     });
@@ -262,9 +261,7 @@ it('automatically organizes only the selected linked trigger marker', async () =
         expect.objectContaining({
           scope: {
             kind: 'selection',
-            targets: [
-              { type: 'trigger', interactionId: 'interaction-2', triggerId: 'trigger-2' },
-            ],
+            targets: [{ type: 'trigger', interactionId: 'interaction-2', triggerId: 'trigger-2' }],
           },
         }),
       );
@@ -411,9 +408,7 @@ it('previews and persists an elastic movement for a positioned trigger', async (
 
   await waitFor(() => {
     expect(api.updateStoryGraphPositions).toHaveBeenCalledWith('story-1', {
-      interactionUpdates: [
-        { interactionId: 'interaction-1', position: finalInteractionPosition },
-      ],
+      interactionUpdates: [{ interactionId: 'interaction-1', position: finalInteractionPosition }],
       triggerUpdates: [
         {
           interactionId: 'interaction-2',

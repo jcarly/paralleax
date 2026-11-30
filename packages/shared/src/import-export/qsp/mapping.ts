@@ -193,7 +193,11 @@ function mapQspInteraction({
   options: QspImportOptions;
   reportProgress: QspMappingProgress['report'];
 }): Interaction {
-  const routeGroups = mapQspNodeRoutes(node, context.incoming.get(node.key) ?? [], context.returnVariables);
+  const routeGroups = mapQspNodeRoutes(
+    node,
+    context.incoming.get(node.key) ?? [],
+    context.returnVariables,
+  );
   const statEffects = mapQspEffects(node.effects, context.variableIds);
   const interaction: Interaction = {
     id: requireMappedValue(context.ids.get(node.key), `QSP interaction "${node.key}"`),
@@ -235,7 +239,11 @@ function mapQspEdgeRoute(edge: QspDraftEdge, nodeGroups?: QspSourceCondition[][]
   };
 }
 
-function toQspRouteCondition({ variableName, operator, value }: QspSourceCondition): QspRouteCondition {
+function toQspRouteCondition({
+  variableName,
+  operator,
+  value,
+}: QspSourceCondition): QspRouteCondition {
   return { variableName, operator, value };
 }
 
@@ -250,7 +258,9 @@ function mapQspTrigger(
     route.inputInteractionIds.map((key) =>
       requireMappedValue(context.ids.get(key), `QSP interaction "${key}"`),
     ),
-    route.conditionGroups.map((group) => group.map((condition) => mapQspCondition(condition, context))),
+    route.conditionGroups.map((group) =>
+      group.map((condition) => mapQspCondition(condition, context)),
+    ),
   );
   // Disconnected generated nodes remain inspectable without becoming roots.
   if (!route.inputInteractionIds.length && !/^location:\d+$/.test(node.key)) {

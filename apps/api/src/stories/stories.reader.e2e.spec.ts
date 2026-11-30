@@ -21,8 +21,7 @@ import {
   responseValueAt,
   type ApiJsonObject,
 } from './test/api-json';
-import {
-} from '@paralleax/shared';
+import {} from '@paralleax/shared';
 
 it('GET /api/stories/:storyId returns a story', async () => {
   const story = await createStory('Story to read');

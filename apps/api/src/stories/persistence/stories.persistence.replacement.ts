@@ -1,11 +1,28 @@
-import { getTriggerAppearanceProbability, getTriggerConditionGroups, getTriggerTimerSeconds, isNonEmptyString, type Interaction, type Story, type Trigger } from "@paralleax/shared";
-import { type Queryable } from "./stories.persistence.types";
-import { insertStatAssignments } from "./stories.persistence.stats";
-import { insertLocation, insertStatDefinition, insertItemDefinition, insertCharacter } from "./stories.persistence.catalog";
-import { itemEntries, insertItemInstance, insertItemRelationship } from "./stories.persistence.items";
-import { insertGraphDecoration } from "./stories.persistence.decorations";
-import { insertGroup } from "./stories.persistence.groups";
-import { insertJsonRows } from "./stories.persistence.json-rows";
+import {
+  getTriggerAppearanceProbability,
+  getTriggerConditionGroups,
+  getTriggerTimerSeconds,
+  isNonEmptyString,
+  type Interaction,
+  type Story,
+  type Trigger,
+} from '@paralleax/shared';
+import { type Queryable } from './stories.persistence.types';
+import { insertStatAssignments } from './stories.persistence.stats';
+import {
+  insertLocation,
+  insertStatDefinition,
+  insertItemDefinition,
+  insertCharacter,
+} from './stories.persistence.catalog';
+import {
+  itemEntries,
+  insertItemInstance,
+  insertItemRelationship,
+} from './stories.persistence.items';
+import { insertGraphDecoration } from './stories.persistence.decorations';
+import { insertGroup } from './stories.persistence.groups';
+import { insertJsonRows } from './stories.persistence.json-rows';
 
 export async function replaceStoryGraph(client: Queryable, story: Story) {
   await clearStoryGraph(client, story.id);

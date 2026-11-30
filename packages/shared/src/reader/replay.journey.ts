@@ -141,7 +141,9 @@ type BuildReaderProgressStateArgs = [
   stepStartedAt?: string[],
 ];
 
-export function buildReaderProgressState(...args: BuildReaderProgressStateArgs): ReaderProgressState {
+export function buildReaderProgressState(
+  ...args: BuildReaderProgressStateArgs
+): ReaderProgressState {
   const story = args[0];
   const journeyInteractionIds = args[1];
   const randomSeed = args[3] ?? `legacy-reader:${story.id}`;

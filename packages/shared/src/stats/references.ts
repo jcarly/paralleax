@@ -8,8 +8,8 @@ export function removeStatConditionsReferencing(
   assignmentIds: ReadonlySet<string>,
   itemIds: ReadonlySet<string> = new Set(),
 ): TriggerCondition[] {
-  return conditions.filter((condition) =>
-    !referencesRemovedStat(condition, assignmentIds, itemIds),
+  return conditions.filter(
+    (condition) => !referencesRemovedStat(condition, assignmentIds, itemIds),
   );
 }
 

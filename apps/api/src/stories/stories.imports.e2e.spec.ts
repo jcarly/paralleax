@@ -1,10 +1,5 @@
 import * as request from 'supertest';
-import {
-  it,
-  httpServer,
-  getApi,
-  postApi,
-} from './stories.e2e.harness';
+import { it, httpServer, getApi, postApi } from './stories.e2e.harness';
 import {
   parseResponse,
   required,
@@ -14,9 +9,7 @@ import {
   responseStringAt,
   type ApiJsonObject,
 } from './test/api-json';
-import {
-  serializeQspLocationBundle,
-} from '@paralleax/shared';
+import { serializeQspLocationBundle } from '@paralleax/shared';
 
 const choicescriptStartup = `*title Imported mystery
 An envelope waits on the table.

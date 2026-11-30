@@ -1,8 +1,25 @@
 import { validateStoryGroups } from '../operations/groups.js';
 import type { Story } from '../model/stories.js';
-import { cloneJson, isEntityArray, isEntityJsonObject, isJsonObject, jsonEquals } from './story-history.json.js';
+import {
+  cloneJson,
+  isEntityArray,
+  isEntityJsonObject,
+  isJsonObject,
+  jsonEquals,
+} from './story-history.json.js';
 import { authoredStoryProjection, authoredStoryKeys } from './story-history.delta.js';
-import type { EntityArrayDelta, EntityDeltaEntry, EntityJsonObject, EntityPlacement, JsonValue, ObjectDelta, StoryChangeApplication, StoryChangeConflict, StoryChangeDelta, ValueDelta } from './story-history.types.js';
+import type {
+  EntityArrayDelta,
+  EntityDeltaEntry,
+  EntityJsonObject,
+  EntityPlacement,
+  JsonValue,
+  ObjectDelta,
+  StoryChangeApplication,
+  StoryChangeConflict,
+  StoryChangeDelta,
+  ValueDelta,
+} from './story-history.types.js';
 
 export function applyStoryChangeDelta(
   current: Story,

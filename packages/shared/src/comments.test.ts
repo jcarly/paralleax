@@ -56,9 +56,7 @@ it('validates supported comment anchor structures', () => {
   expect(isCommentAnchor({ kind: 'canvas', position: { x: Number.NaN, y: 2 } })).toBe(false);
   expect(isCommentAnchor({ kind: 'entity', targetType: 'unknown', targetId: 'id' })).toBe(false);
   expect(isCommentAnchor({ kind: 'entity', targetType: 'character', targetId: '' })).toBe(false);
-  expect(isCommentAnchor({ kind: 'text', targetType: 'interaction', targetId: 'id' })).toBe(
-    false,
-  );
+  expect(isCommentAnchor({ kind: 'text', targetType: 'interaction', targetId: 'id' })).toBe(false);
   expect(
     isCommentAnchor({
       kind: 'text',
@@ -185,9 +183,7 @@ it('marks missing or ambiguous text anchors as detached', () => {
       selector: { ...selector, prefix: '', suffix: '' },
     }),
   ).toBe(true);
-  expect(isCommentAnchorDetached(story, { kind: 'canvas', position: { x: 0, y: 0 } })).toBe(
-    false,
-  );
+  expect(isCommentAnchorDetached(story, { kind: 'canvas', position: { x: 0, y: 0 } })).toBe(false);
   expect(
     isCommentAnchorDetached(story, {
       kind: 'entity',

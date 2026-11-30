@@ -123,12 +123,14 @@ function createElkLayoutInput(story: Story, options: StoryGraphElkLayoutOptions)
   const knownInteractionIds = new Set(story.interactions.map(({ id }) => id));
   const vertices = story.interactions.map((interaction) => {
     const measured = options.interactionSizes?.get(interaction.id);
-    const width = measured?.width !== undefined && measured.width > 0
-      ? Math.ceil(measured.width)
-      : interactionNodeWidth;
-    const height = measured?.height !== undefined && measured.height > 0
-      ? Math.ceil(measured.height)
-      : interactionNodeHeight;
+    const width =
+      measured?.width !== undefined && measured.width > 0
+        ? Math.ceil(measured.width)
+        : interactionNodeWidth;
+    const height =
+      measured?.height !== undefined && measured.height > 0
+        ? Math.ceil(measured.height)
+        : interactionNodeHeight;
     return {
       key: interactionKey(interaction.id),
       nodeId: interaction.id,
@@ -151,8 +153,22 @@ function createTriggerLayoutInput(story: Story, knownInteractionIds: ReadonlySet
     for (const group of getLinkedTriggerGroups(target)) {
       const triggerKey = getTriggerKey(target.id, group.primaryTrigger.id);
       const triggerNodeId = getTriggerNodeId(target.id, group.primaryTrigger.id);
-      vertices.push(createTriggerVertex(target.id, group.triggers.map(({ id }) => id), triggerKey, triggerNodeId));
-      edges.push(...createTriggerInputEdges(triggerNodeId, triggerKey, group.inputInteractionIds, knownInteractionIds));
+      vertices.push(
+        createTriggerVertex(
+          target.id,
+          group.triggers.map(({ id }) => id),
+          triggerKey,
+          triggerNodeId,
+        ),
+      );
+      edges.push(
+        ...createTriggerInputEdges(
+          triggerNodeId,
+          triggerKey,
+          group.inputInteractionIds,
+          knownInteractionIds,
+        ),
+      );
       edges.push({
         id: `${triggerNodeId}-output`,
         sources: [triggerKey],
@@ -192,15 +208,21 @@ function createTriggerInputEdges(
     if (!knownInteractionIds.has(inputId)) {
       return [];
     }
-    return [{
-      id: `${triggerNodeId}-${inputId}`,
-      sources: [`${interactionKey(inputId)}:output`],
-      targets: [triggerKey],
-    }];
+    return [
+      {
+        id: `${triggerNodeId}-${inputId}`,
+        sources: [`${interactionKey(inputId)}:output`],
+        targets: [triggerKey],
+      },
+    ];
   });
 }
 
-function layoutWithElk(elk: Awaited<ReturnType<typeof getElk>>, vertices: ElkLayoutVertex[], edges: ElkExtendedEdge[]) {
+function layoutWithElk(
+  elk: Awaited<ReturnType<typeof getElk>>,
+  vertices: ElkLayoutVertex[],
+  edges: ElkExtendedEdge[],
+) {
   return elk.layout({
     id: 'root',
     layoutOptions: {

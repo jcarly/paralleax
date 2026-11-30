@@ -25,7 +25,6 @@ vi.mock('@xyflow/react', async () => {
   return createReactFlowMock();
 });
 
-
 setupStoryEditorTestSuite();
 
 const flowPosition = { x: 350, y: 260 };

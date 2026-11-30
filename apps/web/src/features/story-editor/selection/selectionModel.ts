@@ -15,10 +15,15 @@ export function getGraphSelectionBase(
   if (graphSelection !== undefined) {
     return graphSelection;
   }
-  return hasNonEmptyIdentifier(selectedId) ? { interactionIds: [selectedId], triggers: [] } : undefined;
+  return hasNonEmptyIdentifier(selectedId)
+    ? { interactionIds: [selectedId], triggers: [] }
+    : undefined;
 }
 
-export function getSelectionGestureMode(event?: { shiftKey: boolean; altKey: boolean }): SelectionGestureMode {
+export function getSelectionGestureMode(event?: {
+  shiftKey: boolean;
+  altKey: boolean;
+}): SelectionGestureMode {
   if (event?.altKey === true) {
     return 'remove';
   }
@@ -35,7 +40,9 @@ export function getNextGraphSelection(
   }
   const interactionIds = combineInteractionSelection(candidate, base, mode);
   const triggers = combineTriggerSelection(candidate, base, mode);
-  return interactionIds.length > 0 || triggers.length > 0 ? { interactionIds, triggers } : undefined;
+  return interactionIds.length > 0 || triggers.length > 0
+    ? { interactionIds, triggers }
+    : undefined;
 }
 
 function combineInteractionSelection(

@@ -22,9 +22,7 @@ import {
   responseValueAt,
   type ApiJsonObject,
 } from './test/api-json';
-import {
-  type Story,
-} from '@paralleax/shared';
+import { type Story } from '@paralleax/shared';
 
 it('GET /api/stories lists stories', async () => {
   const response = await getApi('/api/stories', 200);

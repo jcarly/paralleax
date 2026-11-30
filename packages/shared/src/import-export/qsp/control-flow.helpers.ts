@@ -1,10 +1,6 @@
 import { MAX_INTERACTION_BODY_LENGTH } from '../../model/interactions.js';
 import { escapeImportedHtml, truncateImportedText } from '../source-utils.js';
-import type {
-  AnalyzedQspLocation,
-  QspAnalyzedStatement,
-  QspCodeAnalysis,
-} from './models.js';
+import type { AnalyzedQspLocation, QspAnalyzedStatement, QspCodeAnalysis } from './models.js';
 import { normalizeQspName } from './parser.js';
 
 type ActionMapping = {
@@ -19,7 +15,11 @@ export function analyses(entry: AnalyzedQspLocation) {
   return [entry.analysis, ...entry.actions.map((action) => action.analysis)];
 }
 
-export function isOrdered(owner: number, analysis: QspCodeAnalysis, returnVariables: Map<number, string>) {
+export function isOrdered(
+  owner: number,
+  analysis: QspCodeAnalysis,
+  returnVariables: Map<number, string>,
+) {
   return (
     returnVariables.has(owner) || analysis.statements.some((statement) => statement.kind === 'call')
   );
@@ -41,7 +41,10 @@ export function requiresSharedExit(sourceCount: number, continuationCount: numbe
   return sourceCount * continuationCount > sourceCount + continuationCount + 1;
 }
 
-export function hasSharedBaseState(locations: AnalyzedQspLocation[], baseIndex: number | undefined) {
+export function hasSharedBaseState(
+  locations: AnalyzedQspLocation[],
+  baseIndex: number | undefined,
+) {
   const base = requireValue(
     baseIndex === undefined ? undefined : locations[baseIndex],
     'QSP base location',

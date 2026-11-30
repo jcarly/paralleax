@@ -244,7 +244,9 @@ export function getInputReachableInteractions(
   );
 }
 
-export function getTriggerConditionFailures(...args: TriggerConditionFailuresArgs): TriggerConditionFailure[] {
+export function getTriggerConditionFailures(
+  ...args: TriggerConditionFailuresArgs
+): TriggerConditionFailure[] {
   const [
     interaction,
     currentInteractionId,
@@ -287,7 +289,9 @@ export function getTriggerConditionFailures(...args: TriggerConditionFailuresArg
   );
 }
 
-export function getTriggerProbabilityFailures(...args: TriggerProbabilityFailuresArgs): TriggerProbabilityFailure[] {
+export function getTriggerProbabilityFailures(
+  ...args: TriggerProbabilityFailuresArgs
+): TriggerProbabilityFailure[] {
   const [
     interaction,
     currentInteractionId,

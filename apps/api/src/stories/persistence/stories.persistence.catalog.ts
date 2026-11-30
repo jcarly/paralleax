@@ -1,7 +1,14 @@
-import { isNonEmptyString, type Character, type ItemDefinition, type Location, type StatDefinition, type Story } from "@paralleax/shared";
-import { type Queryable } from "./stories.persistence.types";
-import { persistEntityRows, updateEntityFields } from "./stories.persistence.entity-common";
-import { persistItemInstanceDifference } from "./stories.persistence.items";
+import {
+  isNonEmptyString,
+  type Character,
+  type ItemDefinition,
+  type Location,
+  type StatDefinition,
+  type Story,
+} from '@paralleax/shared';
+import { type Queryable } from './stories.persistence.types';
+import { persistEntityRows, updateEntityFields } from './stories.persistence.entity-common';
+import { persistItemInstanceDifference } from './stories.persistence.items';
 
 export async function insertLocation(
   client: Queryable,
@@ -122,7 +129,11 @@ export async function insertItemDefinition(
   );
 }
 
-export async function persistStatDefinitionDifference(client: Queryable, before: Story, after: Story) {
+export async function persistStatDefinitionDifference(
+  client: Queryable,
+  before: Story,
+  after: Story,
+) {
   await persistEntityRows({
     client,
     storyId: after.id,
@@ -162,7 +173,11 @@ async function updateStatDefinitionDifference(input: {
   ]);
 }
 
-export async function persistItemDefinitionDifference(client: Queryable, before: Story, after: Story) {
+export async function persistItemDefinitionDifference(
+  client: Queryable,
+  before: Story,
+  after: Story,
+) {
   await persistEntityRows({
     client,
     storyId: after.id,

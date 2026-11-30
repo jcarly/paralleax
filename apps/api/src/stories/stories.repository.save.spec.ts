@@ -1,17 +1,19 @@
-
 import type { Story } from '@paralleax/shared';
 import {
-  mockClientQuery, mockQuery, ownerId, repository, resetRepositoryMocks,
+  mockClientQuery,
+  mockQuery,
+  ownerId,
+  repository,
+  resetRepositoryMocks,
 } from './stories.repository.test-db';
 import { graphStory, story } from './stories.repository.test-fixtures';
 
-
-describe("StoriesRepository saves", () => {
+describe('StoriesRepository saves', () => {
   beforeEach(resetRepositoryMocks);
-  it("saves the story metadata and graph transactionally", runTransactionalSave);
-  it("saves a demo catalog in one transaction", runTransactionalCatalogSave);
-  it("inserts relational interactions, triggers, inputs, and conditions", runRelationalGraphInsert);
-  it("deletes stories by owner and id", runDeleteByOwner);
+  it('saves the story metadata and graph transactionally', runTransactionalSave);
+  it('saves a demo catalog in one transaction', runTransactionalCatalogSave);
+  it('inserts relational interactions, triggers, inputs, and conditions', runRelationalGraphInsert);
+  it('deletes stories by owner and id', runDeleteByOwner);
 });
 
 export async function runTransactionalSave() {

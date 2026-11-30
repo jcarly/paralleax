@@ -107,12 +107,12 @@ async function openScrollableInspector(page: Page, width: number) {
   const canvas = page.locator('.canvas');
   const viewport = page.locator('.react-flow__viewport');
   const canvasBefore = await canvas.boundingBox();
-  const transformBefore = await viewport.evaluate(
-    (element) => getComputedStyle(element).transform,
-  );
+  const transformBefore = await viewport.evaluate((element) => getComputedStyle(element).transform);
   const pageScrollBefore = await page.evaluate(() => ({ x: scrollX, y: scrollY }));
   expect(inspectorBox.y + inspectorBox.height).toBeLessThanOrEqual(540);
-  expect(await content.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+  expect(await content.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(
+    true,
+  );
 
   return {
     content,
@@ -137,7 +137,11 @@ function expectCommentToggleGeometry(state: Awaited<ReturnType<typeof openScroll
   ).toBeLessThanOrEqual(1);
 }
 
-async function toggleCommentRail(toggle: Locator, rail: Locator, graphSide: { x: number; y: number }) {
+async function toggleCommentRail(
+  toggle: Locator,
+  rail: Locator,
+  graphSide: { x: number; y: number },
+) {
   // Clicking from the graph side checks that overflow clipping leaves the toggle usable.
   await toggle.click({ position: graphSide });
   await expect(rail).toBeVisible();
@@ -155,7 +159,8 @@ async function scrollInspectorBody(page: Page, content: Locator) {
   });
   await page.mouse.wheel(0, 600);
   await page.evaluate(
-    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    () =>
+      new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
   );
 }
 

@@ -222,9 +222,7 @@ export const storyHistorySchema = z.object({
 
 const positionSchema = z.object({ x: z.number(), y: z.number() });
 const graphPositionPatchSchema = z.object({
-  interactionUpdates: z.array(
-    z.object({ interactionId: z.string(), position: positionSchema }),
-  ),
+  interactionUpdates: z.array(z.object({ interactionId: z.string(), position: positionSchema })),
   triggerUpdates: z.array(
     z.object({
       interactionId: z.string(),

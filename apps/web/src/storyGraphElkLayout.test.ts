@@ -63,90 +63,90 @@ beforeEach(() => {
 });
 
 const expectedTriggerInputAndOutputEdges = [
+  {
+    id: 'trigger:target:merge-root',
+    sources: ['interaction:root:output'],
+    targets: ['trigger:target:merge'],
+  },
+  {
+    id: 'trigger:target:merge-other',
+    sources: ['interaction:other:output'],
+    targets: ['trigger:target:merge'],
+  },
+  {
+    id: 'trigger:target:merge-output',
+    sources: ['trigger:target:merge'],
+    targets: ['interaction:target:input'],
+  },
+  {
+    id: 'trigger:target:alternative-root',
+    sources: ['interaction:root:output'],
+    targets: ['trigger:target:alternative'],
+  },
+  {
+    id: 'trigger:target:alternative-output',
+    sources: ['trigger:target:alternative'],
+    targets: ['interaction:target:input'],
+  },
+];
+
+const isolatedSelectionLayout = {
+  id: 'root',
+  children: [
+    { id: 'interaction:root', x: 0, y: 100 },
+    { id: 'trigger:root:start', x: 0, y: 0 },
+    { id: 'interaction:other', x: 400, y: 100 },
+    { id: 'trigger:other:other-start', x: 400, y: 0 },
+    { id: 'interaction:target', x: 200, y: 500 },
+    { id: 'trigger:target:merge', x: 210, y: 350 },
+    { id: 'trigger:target:alternative', x: 410, y: 350 },
+    { id: 'interaction:isolated', x: 120, y: 100 },
+    { id: 'trigger:isolated:isolated-start', x: 120, y: 0 },
+    { id: 'interaction:isolated-second', x: 620, y: 100 },
+    { id: 'trigger:isolated-second:isolated-second-start', x: 620, y: 0 },
+  ],
+};
+
+const translatedRoutedLayout = {
+  id: 'root',
+  children: [
+    { id: 'interaction:root', x: 12.25, y: 23.75 },
+    { id: 'interaction:other', x: 312.75, y: 23.75 },
+    { id: 'interaction:target', x: 212.4, y: 423.9 },
+    { id: 'trigger:target:merge', x: 102.6, y: 283.3 },
+    { id: 'trigger:target:alternative', x: 307.4, y: 283.3 },
+  ],
+  edges: [
     {
       id: 'trigger:target:merge-root',
       sources: ['interaction:root:output'],
       targets: ['trigger:target:merge'],
-    },
-    {
-      id: 'trigger:target:merge-other',
-      sources: ['interaction:other:output'],
-      targets: ['trigger:target:merge'],
-    },
-    {
-      id: 'trigger:target:merge-output',
-      sources: ['trigger:target:merge'],
-      targets: ['interaction:target:input'],
-    },
-    {
-      id: 'trigger:target:alternative-root',
-      sources: ['interaction:root:output'],
-      targets: ['trigger:target:alternative'],
+      sections: [
+        {
+          id: 'input-route',
+          startPoint: { x: 117.25, y: 139.75 },
+          bendPoints: [
+            { x: 117.25, y: 213.5 },
+            { x: 112.6, y: 213.5 },
+          ],
+          endPoint: { x: 112.6, y: 283.3 },
+        },
+      ],
     },
     {
       id: 'trigger:target:alternative-output',
       sources: ['trigger:target:alternative'],
       targets: ['interaction:target:input'],
+      sections: [
+        {
+          id: 'output-route',
+          startPoint: { x: 317.4, y: 303.3 },
+          endPoint: { x: 317.4, y: 423.9 },
+        },
+      ],
     },
-  ];
-
-const isolatedSelectionLayout = {
-    id: 'root',
-    children: [
-      { id: 'interaction:root', x: 0, y: 100 },
-      { id: 'trigger:root:start', x: 0, y: 0 },
-      { id: 'interaction:other', x: 400, y: 100 },
-      { id: 'trigger:other:other-start', x: 400, y: 0 },
-      { id: 'interaction:target', x: 200, y: 500 },
-      { id: 'trigger:target:merge', x: 210, y: 350 },
-      { id: 'trigger:target:alternative', x: 410, y: 350 },
-      { id: 'interaction:isolated', x: 120, y: 100 },
-      { id: 'trigger:isolated:isolated-start', x: 120, y: 0 },
-      { id: 'interaction:isolated-second', x: 620, y: 100 },
-      { id: 'trigger:isolated-second:isolated-second-start', x: 620, y: 0 },
-    ],
-  };
-
-const translatedRoutedLayout = {
-    id: 'root',
-    children: [
-      { id: 'interaction:root', x: 12.25, y: 23.75 },
-      { id: 'interaction:other', x: 312.75, y: 23.75 },
-      { id: 'interaction:target', x: 212.4, y: 423.9 },
-      { id: 'trigger:target:merge', x: 102.6, y: 283.3 },
-      { id: 'trigger:target:alternative', x: 307.4, y: 283.3 },
-    ],
-    edges: [
-      {
-        id: 'trigger:target:merge-root',
-        sources: ['interaction:root:output'],
-        targets: ['trigger:target:merge'],
-        sections: [
-          {
-            id: 'input-route',
-            startPoint: { x: 117.25, y: 139.75 },
-            bendPoints: [
-              { x: 117.25, y: 213.5 },
-              { x: 112.6, y: 213.5 },
-            ],
-            endPoint: { x: 112.6, y: 283.3 },
-          },
-        ],
-      },
-      {
-        id: 'trigger:target:alternative-output',
-        sources: ['trigger:target:alternative'],
-        targets: ['interaction:target:input'],
-        sections: [
-          {
-            id: 'output-route',
-            startPoint: { x: 317.4, y: 303.3 },
-            endPoint: { x: 317.4, y: 423.9 },
-          },
-        ],
-      },
-    ],
-  };
+  ],
+};
 
 it('preloads the cached ELK instance before connecting alternative triggers to their owner', async () => {
   const story = createLayoutStory();

@@ -16,8 +16,7 @@ export interface AuthUser {
 }
 
 export type RegistrationResult =
-  | { email: string; verificationRequired: true }
-  | { user: AuthUser; verificationRequired: false };
+  { email: string; verificationRequired: true } | { user: AuthUser; verificationRequired: false };
 
 export interface ManagedUser {
   id: string;

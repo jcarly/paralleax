@@ -1,26 +1,39 @@
-
 import { toCanonicalTrigger, type Story } from '@paralleax/shared';
 import {
-  mockClientQuery, mockQuery, ownerId, repository, resetRepositoryMocks,
+  mockClientQuery,
+  mockQuery,
+  ownerId,
+  repository,
+  resetRepositoryMocks,
 } from './stories.repository.test-db';
 import {
-  firstRequired, graphStory, story, storyRow,
-  invalidDecorationRow, type InvalidDecorationCase, invalidDecorationCases,
+  firstRequired,
+  graphStory,
+  story,
+  storyRow,
+  invalidDecorationRow,
+  type InvalidDecorationCase,
+  invalidDecorationCases,
 } from './stories.repository.test-fixtures';
 import { relationalRead } from './stories.repository.test-relational';
 
-
-describe("StoriesRepository reads", () => {
+describe('StoriesRepository reads', () => {
   beforeEach(resetRepositoryMocks);
-  it("lists lightweight story summaries without assembling graphs", runListLightweightSummaries);
-  it("lists only public story summaries with anonymous capabilities", runListPublicSummaries);
-  it("finds and assembles a story by id", runFindAndAssembleStory);
+  it('lists lightweight story summaries without assembling graphs', runListLightweightSummaries);
+  it('lists only public story summaries with anonymous capabilities', runListPublicSummaries);
+  it('finds and assembles a story by id', runFindAndAssembleStory);
   it.each(invalidDecorationCases)(
     'rejects persisted $kind decorations with missing required fields',
     rejectInvalidDecoration,
   );
-  it("assembles typed stat definitions, owner assignments, and interaction effects", runTypedStatAssignments);
-  it("returns no stories without querying graph tables when metadata is empty", runEmptyStoryListing);
+  it(
+    'assembles typed stat definitions, owner assignments, and interaction effects',
+    runTypedStatAssignments,
+  );
+  it(
+    'returns no stories without querying graph tables when metadata is empty',
+    runEmptyStoryListing,
+  );
 });
 
 export async function rejectInvalidDecoration(decoration: InvalidDecorationCase) {

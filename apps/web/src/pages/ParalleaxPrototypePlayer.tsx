@@ -85,7 +85,9 @@ export function Player({ onExit }: { onExit: () => void }) {
       <PlayerScene
         session={session}
         actions={actions}
-        onForce={(forced) => { setSession({ ...session, forced }); }}
+        onForce={(forced) => {
+          setSession({ ...session, forced });
+        }}
       />
     </div>
   );
@@ -96,42 +98,83 @@ function createPlayerActions(
   setSession: Dispatch<SetStateAction<PlayerSession>>,
 ): PlayerActions {
   return {
-    restart: () => { setSession(initialSession(true)); },
-    openDoor: () => { updateSession(setSession, session, {
+    restart: () => {
+      setSession(initialSession(true));
+    },
+    ...createDoorActions(session, setSession),
+    ...createWarningActions(session, setSession),
+    ...createArchiveActions(session, setSession),
+  };
+}
+
+function createDoorActions(
+  session: PlayerSession,
+  setSession: Dispatch<SetStateAction<PlayerSession>>,
+): Pick<PlayerActions, 'openDoor'> {
+  return {
+    openDoor: () => {
+      updateSession(setSession, session, {
         scene: 'passage',
         trust: session.trust + 2,
         hasKey: true,
         storyTime: '23:55',
         log: `23:55 · Door opened${session.forced && session.trust < 4 ? ' (forced)' : ''} · Trust +2 · Key obtained`,
-      }); },
-    returnUpstairs: () => { updateSession(setSession, session, {
+      });
+    },
+  };
+}
+
+function createWarningActions(
+  session: PlayerSession,
+  setSession: Dispatch<SetStateAction<PlayerSession>>,
+): Pick<PlayerActions, 'returnUpstairs' | 'listenToIvo' | 'ignoreWarning'> {
+  return {
+    returnUpstairs: () => {
+      updateSession(setSession, session, {
         scene: 'warning',
         storyTime: '23:50',
         log: '23:50 · Fallback selected · Time +10 min',
-      }); },
-    listenToIvo: () => { updateSession(setSession, session, {
+      });
+    },
+    listenToIvo: () => {
+      updateSession(setSession, session, {
         scene: 'hidden',
         trust: session.trust + 1,
         storyTime: '00:00',
         log: '00:00 · Listened to Ivo · Trust +1 · Door option unlocked',
-      }); },
-    ignoreWarning: () => { updateSession(setSession, session, {
+      });
+    },
+    ignoreWarning: () => {
+      updateSession(setSession, session, {
         scene: 'hidden',
         storyTime: '23:55',
         log: '23:55 · Warning ignored · No effects',
-      }); },
-    useKey: () => { updateSession(setSession, session, {
+      });
+    },
+  };
+}
+
+function createArchiveActions(
+  session: PlayerSession,
+  setSession: Dispatch<SetStateAction<PlayerSession>>,
+): Pick<PlayerActions, 'useKey' | 'readFinalEntry'> {
+  return {
+    useKey: () => {
+      updateSession(setSession, session, {
         scene: 'archive',
         keyCharge: 1,
         storyTime: '00:10',
         log: '00:10 · Key used · Charge −1 · Time +15 min',
-      }); },
-    readFinalEntry: () => { updateSession(setSession, session, {
+      });
+    },
+    readFinalEntry: () => {
+      updateSession(setSession, session, {
         scene: 'ending',
         insight: session.insight + 2,
         storyTime: '00:30',
         log: '00:30 · Fixed story time applied · Insight +2',
-      }); },
+      });
+    },
   };
 }
 
@@ -328,7 +371,9 @@ function ForceOptions({
       <input
         type="checkbox"
         checked={checked}
-        onChange={(event) => { onChange(event.target.checked); }}
+        onChange={(event) => {
+          onChange(event.target.checked);
+        }}
       />{' '}
       Force unavailable options <small>Simulation only</small>
     </label>

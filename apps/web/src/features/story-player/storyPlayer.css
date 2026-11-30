@@ -583,7 +583,12 @@ span.conditional-text {
   overflow: hidden;
   background:
     radial-gradient(circle at 70% 28%, var(--color-reader-scene-highlight), transparent 25%),
-    linear-gradient(140deg, var(--color-reader-scene-deep), var(--color-reader-scene-accent) 57%, var(--color-reader-scene-shadow));
+    linear-gradient(
+      140deg,
+      var(--color-reader-scene-deep),
+      var(--color-reader-scene-accent) 57%,
+      var(--color-reader-scene-shadow)
+    );
 }
 
 .player-scene-visual::after {

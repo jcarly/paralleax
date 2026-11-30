@@ -10,7 +10,16 @@ import type {
   QspSourcePosition,
 } from './models.js';
 import { addQspSourceIssue } from './report.js';
-import type { Call, Exit, AnalyzedAction, BuildPathInput, OrderedPathState, OrderedStepResult, LocationMapping, ActionMapping } from './control-flow.types.js';
+import type {
+  Call,
+  Exit,
+  AnalyzedAction,
+  BuildPathInput,
+  OrderedPathState,
+  OrderedStepResult,
+  LocationMapping,
+  ActionMapping,
+} from './control-flow.types.js';
 
 export class QspDraftGraphMapper {
   constructor(
@@ -216,7 +225,10 @@ export class QspDraftGraphMapper {
     path: OrderedPathState,
   ) {
     this.state.translatedCalls.add(statement);
-    const variable = requireValue(this.state.returnVariables.get(call.target), 'QSP return variable');
+    const variable = requireValue(
+      this.state.returnVariables.get(call.target),
+      'QSP return variable',
+    );
     path.segment += 1;
     const continuation = path.key + ':continue:' + path.segment;
     this.setEffect(path.node, variable, continuation, statement.source);
@@ -258,5 +270,4 @@ export class QspDraftGraphMapper {
   ) {
     node.effects.push({ variableName, operation: 'set', value, source });
   }
-
 }

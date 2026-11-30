@@ -14,3 +14,13 @@ export type InteractionInspectorProps = {
   onAddOption?: () => void | Promise<void>;
 } & InspectorTextCommentProps &
   InspectorSemanticCommentProps;
+
+export type InteractionInspectorContextProps = Pick<
+  InteractionInspectorProps,
+  | 'story'
+  | 'interaction'
+  | 'onChange'
+  | 'onPatch'
+  | 'semanticCommentCounts'
+  | 'onOpenSemanticComments'
+>;

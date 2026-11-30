@@ -24,29 +24,29 @@ const story: Story = {
 };
 
 it('edits and persists a positive or negative hourly change', () => {
-    const onChange = vi.fn();
-    const onPatch = vi.fn().mockResolvedValue(undefined);
-    render(
-      <StatDefinitionInspector
-        story={story}
-        statDefinition={{ id: 'energy', name: 'Energy', changePerHour: -1 }}
-        onChange={onChange}
-        onPatch={onPatch}
-        onCreate={vi.fn().mockResolvedValue(undefined)}
-        onStory={vi.fn()}
-        onClose={vi.fn()}
-      />,
-    );
+  const onChange = vi.fn();
+  const onPatch = vi.fn().mockResolvedValue(undefined);
+  render(
+    <StatDefinitionInspector
+      story={story}
+      statDefinition={{ id: 'energy', name: 'Energy', changePerHour: -1 }}
+      onChange={onChange}
+      onPatch={onPatch}
+      onCreate={vi.fn().mockResolvedValue(undefined)}
+      onStory={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
 
-    const rate = screen.getByLabelText('Change per story hour');
-    fireEvent.change(rate, { target: { value: '2.5' } });
-    expect(onChange).toHaveBeenLastCalledWith({
-      id: 'energy',
-      name: 'Energy',
-      changePerHour: 2.5,
-    });
-    fireEvent.blur(rate, { target: { value: '-1.5' } });
-    expect(onPatch).toHaveBeenLastCalledWith('energy', { changePerHour: -1.5 });
+  const rate = screen.getByLabelText('Change per story hour');
+  fireEvent.change(rate, { target: { value: '2.5' } });
+  expect(onChange).toHaveBeenLastCalledWith({
+    id: 'energy',
+    name: 'Energy',
+    changePerHour: 2.5,
+  });
+  fireEvent.blur(rate, { target: { value: '-1.5' } });
+  expect(onPatch).toHaveBeenLastCalledWith('energy', { changePerHour: -1.5 });
 });
 
 function mockAssignmentApi() {
@@ -102,7 +102,10 @@ function editDefinitionFields(onPatch: ReturnType<typeof vi.fn>) {
   expect(onPatch).toHaveBeenCalledWith('energy', { category: 'Relationships' });
 }
 
-async function saveDefinitionImage(user: ReturnType<typeof userEvent.setup>, onPatch: ReturnType<typeof vi.fn>) {
+async function saveDefinitionImage(
+  user: ReturnType<typeof userEvent.setup>,
+  onPatch: ReturnType<typeof vi.fn>,
+) {
   await user.click(screen.getByRole('button', { name: 'Add image' }));
   await user.type(screen.getByLabelText('Image URL'), 'https://images.example/energy.svg');
   await user.click(screen.getByRole('button', { name: 'Save image' }));

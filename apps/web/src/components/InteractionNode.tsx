@@ -200,7 +200,9 @@ function InteractionNodeEffects({ data }: { data: InteractionNodeData }) {
           aria-label={`${t('interactionInspector.statEffects')}: ${statCount}`}
           title={t('interactionInspector.statEffects')}
         >
-          <i className="interaction-node-effect-icon" aria-hidden="true">Δ</i>
+          <i className="interaction-node-effect-icon" aria-hidden="true">
+            Δ
+          </i>
           {statCount}
         </div>
       ) : null}
@@ -211,7 +213,9 @@ function InteractionNodeEffects({ data }: { data: InteractionNodeData }) {
           aria-label={`${t('interactionInspector.itemEffects')}: ${itemCount}`}
           title={t('interactionInspector.itemEffects')}
         >
-          <i className="interaction-node-effect-icon" aria-hidden="true">◇</i>
+          <i className="interaction-node-effect-icon" aria-hidden="true">
+            ◇
+          </i>
           {itemCount}
         </div>
       ) : null}
@@ -306,14 +310,8 @@ function useInteractionNodePresentation(data: InteractionNodeData) {
 export function InteractionNode({ id, data }: NodeProps<Node<InteractionNodeData>>) {
   const d = data;
   useCreationHandleRegistration(id, d.onCreateChild !== undefined, d.onCreateParent !== undefined);
-  const {
-    rootTriggerId,
-    authoredTitle,
-    needsChoiceLabel,
-    title,
-    commentEntityTitle,
-    characters,
-  } = useInteractionNodePresentation(d);
+  const { rootTriggerId, authoredTitle, needsChoiceLabel, title, commentEntityTitle, characters } =
+    useInteractionNodePresentation(d);
 
   return (
     <div

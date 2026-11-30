@@ -97,7 +97,11 @@ const commentSectionAnchorSchema = z.discriminatedUnion('targetType', [
 
 export const commentAnchorSchema = z.union([
   z.object({ kind: z.literal('canvas'), position: z.object({ x: z.number(), y: z.number() }) }),
-  z.object({ kind: z.literal('entity'), targetType: commentTargetTypeSchema, targetId: z.string() }),
+  z.object({
+    kind: z.literal('entity'),
+    targetType: commentTargetTypeSchema,
+    targetId: z.string(),
+  }),
   commentFieldAnchorSchema,
   commentSectionAnchorSchema,
   z.object({

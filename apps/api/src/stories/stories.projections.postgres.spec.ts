@@ -4,13 +4,16 @@ import { persistedStory } from './stories.postgres.test-fixtures';
 import { StoriesRepository } from './stories.repository';
 const harness = createPostgresTestHarness();
 const { ownerId, collaboratorId, adminId, database, repository, storyIds } = harness;
-harness.registerSuite("StoriesRepository PostgreSQL projection, history and access", () => {
-  it("reads paginated editor projections and a targeted runtime slice", runPaginatedProjections);
-  it("merges concurrent field-level mutations without losing fields", runConcurrentMutations);
-  it("keeps reversible authored history across repository instances", runAuthoredHistory);
-  it("round-trips versioned reader progress JSON per user and story", runReaderProgressRoundTrip);
-  it("enforces private, invitation, editor, public, and administrator access in SQL", runAccessPolicies);
-  it("allows unlisted URL reads without adding ungranted stories to libraries", runUnlistedReads);
+harness.registerSuite('StoriesRepository PostgreSQL projection, history and access', () => {
+  it('reads paginated editor projections and a targeted runtime slice', runPaginatedProjections);
+  it('merges concurrent field-level mutations without losing fields', runConcurrentMutations);
+  it('keeps reversible authored history across repository instances', runAuthoredHistory);
+  it('round-trips versioned reader progress JSON per user and story', runReaderProgressRoundTrip);
+  it(
+    'enforces private, invitation, editor, public, and administrator access in SQL',
+    runAccessPolicies,
+  );
+  it('allows unlisted URL reads without adding ungranted stories to libraries', runUnlistedReads);
 });
 
 async function runPaginatedProjections() {

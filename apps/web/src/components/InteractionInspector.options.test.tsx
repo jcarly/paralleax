@@ -6,7 +6,6 @@ import { registerInteractionInspectorTestHooks } from './InteractionInspector.te
 
 registerInteractionInspectorTestHooks();
 
-
 function storyWithOptions(titles: string[]): {
   story: Story;
   interaction: Story['interactions'][number];

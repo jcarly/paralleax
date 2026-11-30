@@ -3,9 +3,7 @@ import type {
   StoryAccessSettings,
   StoryCollaboratorRole,
 } from '@paralleax/shared';
-import {
-  storyManageableSql,
-} from './persistence/story-access-sql';
+import { storyManageableSql } from './persistence/story-access-sql';
 import { accessSettings } from './stories.repository.summary';
 import { storyAccessSelect } from './stories.repository.sql';
 import type { StoryRow } from './stories.repository.types';

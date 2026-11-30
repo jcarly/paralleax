@@ -66,21 +66,22 @@ async function readViewportGeometry(page: Page): Promise<ViewportGeometry> {
 }
 
 async function readRenderedNodes(page: Page, geometry: ViewportGeometry) {
-  return page.locator('.react-flow__node').evaluateAll((elements, position) =>
-    elements.map((element) => {
-      const box = element.getBoundingClientRect();
-      const id = element.getAttribute('data-id');
-      if (id === null || id.length === 0) {
-        throw new Error('Expected rendered node identifier');
-      }
-      return {
-        id,
-        x: (box.x - position.origin.x) / position.scale,
-        y: (box.y - position.origin.y) / position.scale,
-        width: box.width / position.scale,
-        height: box.height / position.scale,
-      };
-    }),
+  return page.locator('.react-flow__node').evaluateAll(
+    (elements, position) =>
+      elements.map((element) => {
+        const box = element.getBoundingClientRect();
+        const id = element.getAttribute('data-id');
+        if (id === null || id.length === 0) {
+          throw new Error('Expected rendered node identifier');
+        }
+        return {
+          id,
+          x: (box.x - position.origin.x) / position.scale,
+          y: (box.y - position.origin.y) / position.scale,
+          width: box.width / position.scale,
+          height: box.height / position.scale,
+        };
+      }),
     geometry,
   );
 }
@@ -155,27 +156,33 @@ async function samplePathPoints(
   requests: PathSampleRequest[],
   geometry: ViewportGeometry,
 ): Promise<Point[]> {
-  return page.locator('.react-flow__edge').evaluateAll((elements, input) => {
-    const paths = new Map(
-      elements.map((element) => [element.getAttribute('data-id'), element.querySelector('.react-flow__edge-path')]),
-    );
-    return input.requests.map(({ edgeId, distance }) => {
-      const path = paths.get(edgeId);
-      if (!(path instanceof SVGPathElement)) {
-        throw new Error(`Missing rendered edge path: ${edgeId}`);
-      }
-      const matrix = path.getScreenCTM();
-      if (!matrix) {
-        throw new Error(`Invalid rendered edge path: ${edgeId}`);
-      }
-      const local = path.getPointAtLength(distance);
-      const screen = new DOMPoint(local.x, local.y).matrixTransform(matrix);
-      return {
-        x: (screen.x - input.geometry.origin.x) / input.geometry.scale,
-        y: (screen.y - input.geometry.origin.y) / input.geometry.scale,
-      };
-    });
-  }, { requests, geometry });
+  return page.locator('.react-flow__edge').evaluateAll(
+    (elements, input) => {
+      const paths = new Map(
+        elements.map((element) => [
+          element.getAttribute('data-id'),
+          element.querySelector('.react-flow__edge-path'),
+        ]),
+      );
+      return input.requests.map(({ edgeId, distance }) => {
+        const path = paths.get(edgeId);
+        if (!(path instanceof SVGPathElement)) {
+          throw new Error(`Missing rendered edge path: ${edgeId}`);
+        }
+        const matrix = path.getScreenCTM();
+        if (!matrix) {
+          throw new Error(`Invalid rendered edge path: ${edgeId}`);
+        }
+        const local = path.getPointAtLength(distance);
+        const screen = new DOMPoint(local.x, local.y).matrixTransform(matrix);
+        return {
+          x: (screen.x - input.geometry.origin.x) / input.geometry.scale,
+          y: (screen.y - input.geometry.origin.y) / input.geometry.scale,
+        };
+      });
+    },
+    { requests, geometry },
+  );
 }
 
 function refinePathSegments(
@@ -196,7 +203,10 @@ function refinePathSegments(
         { ...segment, to: half, end: midpoint, depth: segment.depth + 1 },
       );
     } else {
-      const samples = requireValue(samplesByEdge.get(segment.edgeId), `samples for ${segment.edgeId}`);
+      const samples = requireValue(
+        samplesByEdge.get(segment.edgeId),
+        `samples for ${segment.edgeId}`,
+      );
       samples.push({ distance: segment.to, point: segment.end });
     }
   }

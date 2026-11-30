@@ -1,4 +1,4 @@
-import { type Queryable } from "./stories.persistence.types";
+import { type Queryable } from './stories.persistence.types';
 
 export async function insertJsonRows(client: Queryable, sql: string, rows: object[]) {
   if (rows.length === 0) {

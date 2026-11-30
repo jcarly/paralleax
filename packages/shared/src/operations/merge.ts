@@ -65,9 +65,10 @@ function mergeServerTriggers(
     deletedTriggerInputKeys?: ReadonlySet<string>;
   },
 ) {
-  const triggers = options.preserveCurrentTriggers === true && current !== undefined
-    ? current.triggers
-    : incoming.triggers;
+  const triggers =
+    options.preserveCurrentTriggers === true && current !== undefined
+      ? current.triggers
+      : incoming.triggers;
   return triggers
     .filter((trigger) => options.deletedTriggerIds?.has(trigger.id) !== true)
     .map((trigger) => ({

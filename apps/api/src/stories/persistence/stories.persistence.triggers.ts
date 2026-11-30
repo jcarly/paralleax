@@ -14,7 +14,9 @@ type InsertTriggerArgs = [
   sortOrder: number,
 ];
 
-export async function insertTrigger(...[client, storyId, outputInteractionId, trigger, sortOrder]: InsertTriggerArgs) {
+export async function insertTrigger(
+  ...[client, storyId, outputInteractionId, trigger, sortOrder]: InsertTriggerArgs
+) {
   await client.query(
     `INSERT INTO triggers
      (id, story_id, output_interaction_id, position_x, position_y, condition_groups,

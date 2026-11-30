@@ -67,7 +67,9 @@ function InteractionTitleField({
                 needsChoiceLabel,
                 onChange: updateLocalTitle,
                 onPatch,
-                onFinish: () => { setEditing(false); },
+                onFinish: () => {
+                  setEditing(false);
+                },
               })
             : undefined
         }

@@ -1,5 +1,5 @@
-import { type Queryable } from "./stories.persistence.types";
-import { addChange } from "./stories.persistence.fields";
+import { type Queryable } from './stories.persistence.types';
+import { addChange } from './stories.persistence.fields';
 
 type PersistEntityRowsInput<T extends { id: string }> = {
   client: Queryable;
@@ -11,7 +11,9 @@ type PersistEntityRowsInput<T extends { id: string }> = {
   update: (previous: T, current: T, previousSortOrder: number, sortOrder: number) => Promise<void>;
 };
 
-export async function persistEntityRows<T extends { id: string }>(input: PersistEntityRowsInput<T>) {
+export async function persistEntityRows<T extends { id: string }>(
+  input: PersistEntityRowsInput<T>,
+) {
   const beforeById = new Map(input.before.map((item) => [item.id, item]));
   const afterIds = new Set(input.after.map(({ id }) => id));
   const beforeIndexes = new Map(input.before.map(({ id }, index) => [id, index]));

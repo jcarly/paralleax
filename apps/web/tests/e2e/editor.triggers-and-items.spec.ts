@@ -100,9 +100,7 @@ test('edits root trigger path conditions from the root trigger marker', async ({
   await expect(page.getByLabel('Interaction condition operator')).toHaveValue('visited');
 });
 
-test('deletes one OR group without confirmation and keeps the inspector open', async ({
-  page,
-}) => {
+test('deletes one OR group without confirmation and keeps the inspector open', async ({ page }) => {
   await mockTwoOrGroupDeletion(page);
   let dialogCount = 0;
   page.on('dialog', async (dialog) => {

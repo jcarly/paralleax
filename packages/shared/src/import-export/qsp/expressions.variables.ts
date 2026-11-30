@@ -185,8 +185,6 @@ export function readStringToken(value: string): { value: string; length: number 
   return undefined;
 }
 
-
-
 const QSP_SYSTEM_VARIABLES = new Set([
   '$args',
   '$counter',

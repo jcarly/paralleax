@@ -1,4 +1,3 @@
-
 import { createStoryChangeDelta, type Story } from '@paralleax/shared';
 import {
   mockClientQuery,
@@ -15,15 +14,20 @@ import {
 } from './stories.repository.test-fixtures';
 import { relationalRead } from './stories.repository.test-relational';
 
-
-describe("StoriesRepository mutations", () => {
+describe('StoriesRepository mutations', () => {
   beforeEach(resetRepositoryMocks);
-  it("writes only changed story fields during a mutation", runFieldLevelMutation);
-  it("records a versioned authored mutation in the same transaction", runVersionedMutation);
-  it("applies a compatible history inverse and appends its undo event", runHistoryInverse);
-  it("writes typed stat effects without replacing unchanged definitions or assignments", runTypedStatMutation);
-  it("writes expression stat effects through the relational mutation path", runExpressionStatMutation);
-  it("persists interaction and trigger graph differences", runGraphDifferences);
+  it('writes only changed story fields during a mutation', runFieldLevelMutation);
+  it('records a versioned authored mutation in the same transaction', runVersionedMutation);
+  it('applies a compatible history inverse and appends its undo event', runHistoryInverse);
+  it(
+    'writes typed stat effects without replacing unchanged definitions or assignments',
+    runTypedStatMutation,
+  );
+  it(
+    'writes expression stat effects through the relational mutation path',
+    runExpressionStatMutation,
+  );
+  it('persists interaction and trigger graph differences', runGraphDifferences);
 });
 
 export async function runFieldLevelMutation() {

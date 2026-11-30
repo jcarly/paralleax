@@ -20,7 +20,6 @@ vi.mock('@xyflow/react', async () => {
   return createReactFlowMock();
 });
 
-
 setupStoryEditorTestSuite();
 
 function createTextDecorationStory() {
@@ -42,13 +41,11 @@ function createTextDecorationStory() {
 }
 
 function mockTextDecorationApi(story: ReturnType<typeof createTextDecorationStory>) {
-  vi.mocked(api.updateGraphDecoration).mockImplementation(
-    async (_storyId, decorationId, patch) => {
-      const updated = updateGraphDecorationInStory(story, decorationId, patch);
-      story.graphDecorations = updated.graphDecorations;
-      return graphDecorationMutation(story, decorationId);
-    },
-  );
+  vi.mocked(api.updateGraphDecoration).mockImplementation(async (_storyId, decorationId, patch) => {
+    const updated = updateGraphDecorationInStory(story, decorationId, patch);
+    story.graphDecorations = updated.graphDecorations;
+    return graphDecorationMutation(story, decorationId);
+  });
   vi.mocked(api.deleteGraphDecoration).mockImplementation(async () => {
     story.graphDecorations = [];
     return {
@@ -112,16 +109,12 @@ it('adds, moves, and resizes a frame behind narrative nodes', async () => {
       height: 240,
     },
   ];
-  vi.mocked(api.createGraphDecoration).mockResolvedValue(
-    graphDecorationMutation(saved, 'frame-1'),
-  );
-  vi.mocked(api.updateGraphDecoration).mockImplementation(
-    async (_storyId, decorationId, patch) => {
-      const updated = updateGraphDecorationInStory(saved, decorationId, patch);
-      saved.graphDecorations = updated.graphDecorations;
-      return graphDecorationMutation(saved, decorationId);
-    },
-  );
+  vi.mocked(api.createGraphDecoration).mockResolvedValue(graphDecorationMutation(saved, 'frame-1'));
+  vi.mocked(api.updateGraphDecoration).mockImplementation(async (_storyId, decorationId, patch) => {
+    const updated = updateGraphDecorationInStory(saved, decorationId, patch);
+    saved.graphDecorations = updated.graphDecorations;
+    return graphDecorationMutation(saved, decorationId);
+  });
 
   await renderEditor();
   await user.click(screen.getByRole('button', { name: 'Add frame' }));

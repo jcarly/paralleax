@@ -39,7 +39,11 @@ import {
   storySummaryOrder,
 } from './stories.repository.summary';
 import { storyAccessSelect } from './stories.repository.sql';
-import type { PublicStorySummaryRow, StoryEditorBootstrapRow, StorySummaryRow } from './stories.repository.types';
+import type {
+  PublicStorySummaryRow,
+  StoryEditorBootstrapRow,
+  StorySummaryRow,
+} from './stories.repository.types';
 import { StoriesRepositoryCore } from './stories.repository.core';
 
 export class StoriesRepositoryRead extends StoriesRepositoryCore {

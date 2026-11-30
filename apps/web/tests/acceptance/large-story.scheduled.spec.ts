@@ -167,9 +167,9 @@ async function createLargeStoryLocation(page: Page) {
   const creation = waitForApiResponse(page, 'POST', /\/api\/stories\/[^/]+\/locations$/);
   await page.getByRole('button', { name: 'Add location' }).click();
   const response = await expectSuccessful(creation);
-  await expect(page.getByRole('complementary', { name: 'Inspector' }).getByLabel('Name')).toHaveValue(
-    'New location',
-  );
+  await expect(
+    page.getByRole('complementary', { name: 'Inspector' }).getByLabel('Name'),
+  ).toHaveValue('New location');
   return {
     creationMs: performance.now() - startedAt,
     metric: await apiResponseMetric(response),
@@ -181,9 +181,9 @@ async function createLargeStoryCharacter(page: Page) {
   const creation = waitForApiResponse(page, 'POST', /\/api\/stories\/[^/]+\/characters$/);
   await page.getByRole('button', { name: 'Add character' }).click();
   const response = await expectSuccessful(creation);
-  await expect(page.getByRole('complementary', { name: 'Inspector' }).getByLabel('Name')).toHaveValue(
-    'New character',
-  );
+  await expect(
+    page.getByRole('complementary', { name: 'Inspector' }).getByLabel('Name'),
+  ).toHaveValue('New character');
   return {
     creationMs: performance.now() - startedAt,
     metric: await apiResponseMetric(response),
@@ -212,8 +212,14 @@ async function reloadAndSimulateLargeStory(page: Page, persistedTitle: string) {
 }
 
 function logLargeStoryMetrics(source: string, metrics: LargeStoryAcceptanceMetrics) {
-  const { importMs, editorMetrics, selectionMetrics, dragMetrics, locationMetrics, characterMetrics } =
-    metrics;
+  const {
+    importMs,
+    editorMetrics,
+    selectionMetrics,
+    dragMetrics,
+    locationMetrics,
+    characterMetrics,
+  } = metrics;
   console.info(
     'LARGE_STORY_ACCEPTANCE ' +
       JSON.stringify({
@@ -228,7 +234,10 @@ function logLargeStoryMetrics(source: string, metrics: LargeStoryAcceptanceMetri
           0,
         ),
         editorApiTotalMs: Math.round(
-          editorMetrics.editorResponses.reduce((total, measurement) => total + measurement.apiMs, 0),
+          editorMetrics.editorResponses.reduce(
+            (total, measurement) => total + measurement.apiMs,
+            0,
+          ),
         ),
         editorApiMaxMs: Math.round(
           Math.max(...editorMetrics.editorResponses.map((measurement) => measurement.apiMs), 0),

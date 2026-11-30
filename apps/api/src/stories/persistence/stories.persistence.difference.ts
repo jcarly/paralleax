@@ -1,12 +1,20 @@
-import { isStoryGraphPositionDelta, type Story, type StoryChangeDelta } from "@paralleax/shared";
-import { type Queryable } from "./stories.persistence.types";
-import { persistGraphPositionDifference } from "./stories.persistence.positions";
-import { persistStatAssignmentDifference, insertInteractionStatEffects } from "./stories.persistence.stats";
-import { persistInteractionDifferences } from "./stories.persistence.interactions";
-import { persistGroupDifference } from "./stories.persistence.groups";
-import { addChange } from "./stories.persistence.fields";
-import { persistLocationDifference, persistStatDefinitionDifference, persistItemDefinitionDifference, persistCharacterDifference } from "./stories.persistence.catalog";
-import { persistGraphDecorationDifference } from "./stories.persistence.decorations";
+import { isStoryGraphPositionDelta, type Story, type StoryChangeDelta } from '@paralleax/shared';
+import { type Queryable } from './stories.persistence.types';
+import { persistGraphPositionDifference } from './stories.persistence.positions';
+import {
+  persistStatAssignmentDifference,
+  insertInteractionStatEffects,
+} from './stories.persistence.stats';
+import { persistInteractionDifferences } from './stories.persistence.interactions';
+import { persistGroupDifference } from './stories.persistence.groups';
+import { addChange } from './stories.persistence.fields';
+import {
+  persistLocationDifference,
+  persistStatDefinitionDifference,
+  persistItemDefinitionDifference,
+  persistCharacterDifference,
+} from './stories.persistence.catalog';
+import { persistGraphDecorationDifference } from './stories.persistence.decorations';
 
 export async function persistStoryDifference(
   client: Queryable,

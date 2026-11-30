@@ -10,9 +10,7 @@ import {
   updateTriggerInStory,
   updateGraphDecorationInStory,
 } from './index.js';
-import {
-  storyFixture,
-} from './story-operations.fixtures.js';
+import { storyFixture } from './story-operations.fixtures.js';
 
 it('updates and deletes graph decorations without changing narrative interactions', () => {
   const story = storyFixture();

@@ -17,7 +17,10 @@ import type {
   PublicStorySummaryRow,
 } from './stories.repository.types';
 
-export function editorBootstrap(row: StoryEditorBootstrapRow, userId: string): StoryEditorBootstrap {
+export function editorBootstrap(
+  row: StoryEditorBootstrapRow,
+  userId: string,
+): StoryEditorBootstrap {
   return {
     id: row.id,
     revision: row.revision,
@@ -47,13 +50,16 @@ export function iso(value: Date | string) {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
-export function readerSave(row: ReaderProgressRow): ReaderSave & { currentInteractionTitle?: string } {
+export function readerSave(
+  row: ReaderProgressRow,
+): ReaderSave & { currentInteractionTitle?: string } {
   return {
     id: row.slot_id,
     kind: readerSaveKind(row.slot_id),
     ...(typeof row.name === 'string' && row.name.length > 0 ? { name: row.name } : {}),
     state: row.state,
-    ...(typeof row.current_interaction_title === 'string' && row.current_interaction_title.length > 0
+    ...(typeof row.current_interaction_title === 'string' &&
+    row.current_interaction_title.length > 0
       ? { currentInteractionTitle: row.current_interaction_title }
       : {}),
     createdAt: iso(row.created_at),

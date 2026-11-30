@@ -191,10 +191,7 @@ function StoryViewControls({
   );
 }
 
-function StorySortControl({
-  sort,
-  setSort,
-}: Pick<StoryListViewProps, 'sort' | 'setSort'>) {
+function StorySortControl({ sort, setSort }: Pick<StoryListViewProps, 'sort' | 'setSort'>) {
   return (
     <label className="pp-library-sort">
       <span>Sort by</span>

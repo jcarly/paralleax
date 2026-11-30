@@ -4,9 +4,15 @@ import { persistedStory } from './stories.postgres.test-fixtures';
 import { StoriesRepository } from './stories.repository';
 const harness = createPostgresTestHarness();
 const { ownerId, pool, database, repository, storyIds } = harness;
-harness.registerSuite("StoriesRepository PostgreSQL group persistence", () => {
-  it("round trips nested groups, promotes children and preserves same-Story parent constraints", runNestedGroupMoves);
-  it("persists moved sibling order through the existing sort_order column and editor reload", runSiblingGroupOrder);
+harness.registerSuite('StoriesRepository PostgreSQL group persistence', () => {
+  it(
+    'round trips nested groups, promotes children and preserves same-Story parent constraints',
+    runNestedGroupMoves,
+  );
+  it(
+    'persists moved sibling order through the existing sort_order column and editor reload',
+    runSiblingGroupOrder,
+  );
 });
 
 async function runNestedGroupMoves() {

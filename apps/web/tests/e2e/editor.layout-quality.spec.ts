@@ -24,11 +24,7 @@ test('audits real routes after organizing a tangled 100-interaction story', asyn
   const organized = await organizeComplexLayout(page, setup);
   const afterReport = analyzeLayoutGeometry(organized.after.nodes, organized.after.edges);
   await expectSavedGraphGeometry(setup, organized.after, organized.saved);
-  const cycles = buildTwoInteractionCycleAudits(
-    setup.story,
-    setup.connections,
-    afterReport,
-  );
+  const cycles = buildTwoInteractionCycleAudits(setup.story, setup.connections, afterReport);
   const summary = {
     interactions: setup.story.interactions.length,
     triggers: setup.storyTriggers.length,
@@ -174,9 +170,13 @@ async function expectSavedGraphGeometry(
       0.25,
     );
   }
-  expect(after.edges.every((edge) =>
-    edge.points.length > 1 && edge.points.every(({ x, y }) => Number.isFinite(x) && Number.isFinite(y)),
-  )).toBe(true);
+  expect(
+    after.edges.every(
+      (edge) =>
+        edge.points.length > 1 &&
+        edge.points.every(({ x, y }) => Number.isFinite(x) && Number.isFinite(y)),
+    ),
+  ).toBe(true);
   expect(saved.interactionUpdates.length).toBeGreaterThan(0);
   const appliedNodes = new Map(after.nodes.map((node) => [node.id, node]));
   const updates = getSavedNodeUpdates(saved);
@@ -185,15 +185,20 @@ async function expectSavedGraphGeometry(
     expect(Math.abs(applied.x - position.x), `${id}: saved x is applied`).toBeLessThan(0.25);
     expect(Math.abs(applied.y - position.y), `${id}: saved y is applied`).toBeLessThan(0.25);
   }
-  expect(updates.some(({ id, position }) => {
-    const original = requireValue(originalNodes.get(id), `original layout node ${id}`);
-    return Math.hypot(original.x - position.x, original.y - position.y) > 1;
-  })).toBe(true);
+  expect(
+    updates.some(({ id, position }) => {
+      const original = requireValue(originalNodes.get(id), `original layout node ${id}`);
+      return Math.hypot(original.x - position.x, original.y - position.y) > 1;
+    }),
+  ).toBe(true);
 }
 
 function getSavedNodeUpdates(saved: StoryGraphPositionUpdates) {
   return [
-    ...saved.interactionUpdates.map(({ interactionId, position }) => ({ id: interactionId, position })),
+    ...saved.interactionUpdates.map(({ interactionId, position }) => ({
+      id: interactionId,
+      position,
+    })),
     ...saved.triggerUpdates.flatMap(({ interactionId, triggerIds, position }) =>
       triggerIds.map((triggerId) => ({ id: getTriggerNodeId(interactionId, triggerId), position })),
     ),
@@ -260,13 +265,46 @@ async function attachComplexLayoutArtifacts(
   },
 ) {
   const { story, saved, before, beforeReport, after, afterReport, summary, cycles } = artifacts;
-  await attachArtifact(testInfo, 'layout-quality.json', JSON.stringify({ summary, before: beforeReport, after: afterReport }, null, 2), 'application/json');
-  await attachArtifact(testInfo, 'layout-story.json', JSON.stringify({ story, savedPositions: saved }, null, 2), 'application/json');
-  await attachArtifact(testInfo, 'layout-two-interaction-cycles.json', JSON.stringify(cycles, null, 2), 'application/json');
-  for (const [name, layout, report] of [['before', before, beforeReport], ['after', after, afterReport]] as const) {
-    await attachArtifact(testInfo, `layout-${name}.svg`, renderLayoutSvg(layout, report, `Layout ${name}`), 'image/svg+xml');
-    await attachArtifact(testInfo, `layout-${name}-geometry.json`, JSON.stringify(layout), 'application/json');
-  }
+  await attachArtifact(
+    testInfo,
+    'layout-quality.json',
+    JSON.stringify({ summary, before: beforeReport, after: afterReport }, null, 2),
+    'application/json',
+  );
+  await attachArtifact(
+    testInfo,
+    'layout-story.json',
+    JSON.stringify({ story, savedPositions: saved }, null, 2),
+    'application/json',
+  );
+  await attachArtifact(
+    testInfo,
+    'layout-two-interaction-cycles.json',
+    JSON.stringify(cycles, null, 2),
+    'application/json',
+  );
+  await attachLayoutPhaseArtifacts(testInfo, 'before', before, beforeReport);
+  await attachLayoutPhaseArtifacts(testInfo, 'after', after, afterReport);
+}
+
+async function attachLayoutPhaseArtifacts(
+  testInfo: TestInfo,
+  name: 'before' | 'after',
+  layout: LayoutSnapshot,
+  report: LayoutReport,
+) {
+  await attachArtifact(
+    testInfo,
+    `layout-${name}.svg`,
+    renderLayoutSvg(layout, report, `Layout ${name}`),
+    'image/svg+xml',
+  );
+  await attachArtifact(
+    testInfo,
+    `layout-${name}-geometry.json`,
+    JSON.stringify(layout),
+    'application/json',
+  );
 }
 
 function createTwoInteractionCycleAudit() {
@@ -279,7 +317,11 @@ function createTwoInteractionCycleAudit() {
       delete trigger.position;
     }
   });
-  const connections = buildTriggerEdges(story).map(({ id, source, target }) => ({ id, source, target }));
+  const connections = buildTriggerEdges(story).map(({ id, source, target }) => ({
+    id,
+    source,
+    target,
+  }));
   expect(connections).toHaveLength(4);
   return { story, interactionIds, connections };
 }
@@ -312,20 +354,33 @@ async function organizeAndReloadCycle(page: Page, setup: CycleSetup) {
 }
 
 function assertCycleLayoutPersistence(setup: CycleSetup, layouts: CycleLayouts) {
-  const expectedNodeIds = [...new Set(setup.connections.flatMap(({ source, target }) => [source, target]))].sort();
+  const expectedNodeIds = [
+    ...new Set(setup.connections.flatMap(({ source, target }) => [source, target])),
+  ].sort();
   for (const layout of [layouts.organized, layouts.reloaded]) {
     expect(layout.nodes.map(({ id }) => id).sort()).toEqual(expectedNodeIds);
-    expect(layout.edges.map(({ id }) => id).sort()).toEqual(setup.connections.map(({ id }) => id).sort());
+    expect(layout.edges.map(({ id }) => id).sort()).toEqual(
+      setup.connections.map(({ id }) => id).sort(),
+    );
     for (const interaction of layouts.story.interactions) {
-      const node = requireValue(layout.nodes.find(({ id }) => id === interaction.id), `layout node ${interaction.id}`);
+      const node = requireValue(
+        layout.nodes.find(({ id }) => id === interaction.id),
+        `layout node ${interaction.id}`,
+      );
       expect(Math.abs(node.x - interaction.position.x)).toBeLessThan(0.25);
       expect(Math.abs(node.y - interaction.position.y)).toBeLessThan(0.25);
     }
   }
   for (const node of layouts.reloaded.nodes) {
-    const original = requireValue(layouts.organized.nodes.find(({ id }) => id === node.id), `organized layout node ${node.id}`);
+    const original = requireValue(
+      layouts.organized.nodes.find(({ id }) => id === node.id),
+      `organized layout node ${node.id}`,
+    );
     for (const coordinate of ['x', 'y', 'width', 'height'] as const) {
-      expect(Math.abs(node[coordinate] - original[coordinate]), `${node.id}: reload preserves ${coordinate}`).toBeLessThan(0.25);
+      expect(
+        Math.abs(node[coordinate] - original[coordinate]),
+        `${node.id}: reload preserves ${coordinate}`,
+      ).toBeLessThan(0.25);
     }
   }
 }
@@ -336,7 +391,10 @@ async function analyzeAndAttachCycleLayouts(
   layouts: CycleLayouts,
 ) {
   const reports = [];
-  for (const [phase, layout] of [['organized', layouts.organized], ['reloaded', layouts.reloaded]] as const) {
+  for (const [phase, layout] of [
+    ['organized', layouts.organized],
+    ['reloaded', layouts.reloaded],
+  ] as const) {
     const report = analyzeLayoutGeometry(layout.nodes, layout.edges);
     const interactionIntersections = report.edgeNodeIntersections.filter(({ nodeId }) =>
       setup.interactionIds.includes(nodeId),
@@ -368,19 +426,18 @@ async function attachCycleLayoutArtifacts(
 ) {
   const artifacts = [
     [`cycle-${phase}.json`, JSON.stringify({ story, layout, report }, null, 2), 'application/json'],
-    [`cycle-${phase}.svg`, renderLayoutSvg(layout, report, `Two-interaction cycle: ${phase}`), 'image/svg+xml'],
+    [
+      `cycle-${phase}.svg`,
+      renderLayoutSvg(layout, report, `Two-interaction cycle: ${phase}`),
+      'image/svg+xml',
+    ],
   ] as const;
   for (const [name, body, contentType] of artifacts) {
     await attachArtifact(testInfo, name, body, contentType);
   }
 }
 
-async function attachArtifact(
-  testInfo: TestInfo,
-  name: string,
-  body: string,
-  contentType: string,
-) {
+async function attachArtifact(testInfo: TestInfo, name: string, body: string, contentType: string) {
   const path = testInfo.outputPath(name);
   await writeFile(path, body);
   await testInfo.attach(name, { path, contentType });

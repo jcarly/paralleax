@@ -1,26 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  isNonEmptyString,
-  updateInteractionInStory,
-  type Character,
-  type Location,
-} from '@paralleax/shared';
+import { isNonEmptyString, type Character, type Location } from '@paralleax/shared';
 import { FieldHelpTooltip } from './FieldHelpTooltip';
 import { InteractionMetadataIcon } from '../features/story/InteractionMetadataIcon';
 import { ContextThumbnail } from './StoryContextList';
 import { InspectorCommentSlot } from '../features/comments/InspectorCommentField';
-import type { InteractionInspectorProps } from './interactionInspector.types';
-
-type InteractionInspectorContextProps = Pick<
-  InteractionInspectorProps,
-  | 'story'
-  | 'interaction'
-  | 'onChange'
-  | 'onPatch'
-  | 'semanticCommentCounts'
-  | 'onOpenSemanticComments'
->;
+import {
+  getInitials,
+  updateCharacterPresence,
+  updateInteraction,
+} from './interactionInspectorContext.helpers';
+import type { InteractionInspectorContextProps } from './interactionInspector.types';
 
 export function InteractionInspectorContextSection(props: InteractionInspectorContextProps) {
   const { t } = useTranslation();
@@ -60,11 +50,19 @@ function LocationField(props: InteractionInspectorContextProps) {
       onOpenSemanticComments={props.onOpenSemanticComments}
     >
       {editing ? (
-        <LocationSelect props={props} inputRef={inputRef} onFinish={() => { setEditing(false); }} />
+        <LocationSelect
+          props={props}
+          inputRef={inputRef}
+          onFinish={() => {
+            setEditing(false);
+          }}
+        />
       ) : (
         <LocationReadout
           location={location}
-          onActivate={() => { setEditing(true); }}
+          onActivate={() => {
+            setEditing(true);
+          }}
           summary={location?.name ?? t('interactionInspector.noLocationChange')}
         />
       )}
@@ -158,13 +156,17 @@ function CharacterPresenceField(props: InteractionInspectorContextProps) {
         <CharacterPresenceEditor
           props={props}
           characters={characters}
-          onFinish={() => { setEditing(false); }}
+          onFinish={() => {
+            setEditing(false);
+          }}
         />
       ) : (
         <CharacterPresenceReadout
           present={present}
           summary={summary}
-          onActivate={() => { setEditing(true); }}
+          onActivate={() => {
+            setEditing(true);
+          }}
         />
       )}
     </InspectorCommentSlot>
@@ -192,7 +194,9 @@ function CharacterPresenceEditor({
             key={character.id}
             character={character}
             selected={(props.interaction.characterIds ?? []).includes(character.id)}
-            onChange={(selected) => { updateCharacterPresence(props, character.id, selected); }}
+            onChange={(selected) => {
+              updateCharacterPresence(props, character.id, selected);
+            }}
           />
         ))
       )}
@@ -217,7 +221,9 @@ function CharacterPresenceOption({
       <input
         checked={selected}
         type="checkbox"
-        onChange={(event) => { onChange(event.target.checked); }}
+        onChange={(event) => {
+          onChange(event.target.checked);
+        }}
       />
       {isNonEmptyString(character.imageUrl) ? (
         <img className="character-presence-avatar" src={character.imageUrl} alt="" />
@@ -293,12 +299,20 @@ function DurationField(props: InteractionInspectorContextProps) {
       onOpenSemanticComments={props.onOpenSemanticComments}
     >
       {editing ? (
-        <DurationEditor props={props} inputRef={inputRef} onFinish={() => { setEditing(false); }} />
+        <DurationEditor
+          props={props}
+          inputRef={inputRef}
+          onFinish={() => {
+            setEditing(false);
+          }}
+        />
       ) : (
         <DurationReadout
           hasDuration={hasDuration}
           summary={summary}
-          onActivate={() => { setEditing(true); }}
+          onActivate={() => {
+            setEditing(true);
+          }}
         />
       )}
     </InspectorCommentSlot>
@@ -370,34 +384,4 @@ function DurationReadout({
       {hasDuration ? <span className="interaction-metadata-duration-value">{summary}</span> : null}
     </FieldHelpTooltip>
   );
-}
-
-function updateCharacterPresence(
-  props: InteractionInspectorContextProps,
-  characterId: string,
-  selected: boolean,
-) {
-  const currentIds = props.interaction.characterIds ?? [];
-  const characterIds = selected
-    ? [...currentIds, characterId]
-    : currentIds.filter((id) => id !== characterId);
-  updateInteraction(props, { characterIds });
-  void props.onPatch(props.interaction.id, { characterIds });
-}
-
-function updateInteraction(
-  props: InteractionInspectorContextProps,
-  patch: Partial<InteractionInspectorProps['interaction']>,
-) {
-  props.onChange(updateInteractionInStory(props.story, props.interaction.id, patch));
-}
-
-function getInitials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join('')
-    .toLocaleUpperCase();
 }

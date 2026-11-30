@@ -15,7 +15,8 @@ export class QspDraftGraphConnector {
   reportUntranslatedCalls() {
     for (const call of this.state.calls.keys()) {
       if (!this.state.translatedCalls.has(call)) {
-        reportQspUnsupported(this.state,
+        reportQspUnsupported(
+          this.state,
           call.source,
           'subroutine_after_control_flow',
           'This static call follows an earlier termination, unresolved call, or unsupported control-flow boundary; it was not connected.',
@@ -59,7 +60,8 @@ export class QspDraftGraphConnector {
 
   private createSharedExit(target: number, sources: string[]) {
     const entry = requireValue(this.state.locations[target], 'QSP return target');
-    const exit = addNode(this.state,
+    const exit = addNode(
+      this.state,
       'location:' + target + ':return',
       entry.location.name + ' — Return',
       entry.location.source,
@@ -116,5 +118,4 @@ export class QspDraftGraphConnector {
     );
     this.state.report.approximatedStatementCount += 1;
   }
-
 }

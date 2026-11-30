@@ -129,7 +129,12 @@ function getDefaultInteractionPosition(index: number): Position {
 
 function hasPosition(interaction: Interaction): boolean {
   const position: unknown = Reflect.get(interaction, 'position');
-  if (typeof position !== 'object' || position === null || !('x' in position) || !('y' in position)) {
+  if (
+    typeof position !== 'object' ||
+    position === null ||
+    !('x' in position) ||
+    !('y' in position)
+  ) {
     return false;
   }
   return (

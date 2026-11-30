@@ -1,4 +1,3 @@
-
 import {
   isNonEmptyString,
   getTriggerAppearanceProbability,

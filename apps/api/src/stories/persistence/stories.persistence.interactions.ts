@@ -1,8 +1,8 @@
-import { type Interaction, type Story } from "@paralleax/shared";
-import { type Queryable } from "./stories.persistence.types";
-import { persistTriggerDifference } from "./stories.persistence.trigger-difference";
-import { insertTrigger } from "./stories.persistence.triggers";
-import { addChange } from "./stories.persistence.fields";
+import { type Interaction, type Story } from '@paralleax/shared';
+import { type Queryable } from './stories.persistence.types';
+import { persistTriggerDifference } from './stories.persistence.trigger-difference';
+import { insertTrigger } from './stories.persistence.triggers';
+import { addChange } from './stories.persistence.fields';
 
 export async function persistInteractionDifferences(
   client: Queryable,

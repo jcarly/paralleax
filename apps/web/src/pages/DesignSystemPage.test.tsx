@@ -58,7 +58,9 @@ function expectDesignTokens() {
   expect(
     screen.getByText(/var\(--type-size-heading\) \/ var\(--type-leading-heading\)/),
   ).toBeInTheDocument();
-  expect(screen.getByText(/var\(--type-size-body\) \/ var\(--type-leading-body\)/)).toBeInTheDocument();
+  expect(
+    screen.getByText(/var\(--type-size-body\) \/ var\(--type-leading-body\)/),
+  ).toBeInTheDocument();
 }
 
 function expectDesignControls() {

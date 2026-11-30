@@ -143,14 +143,20 @@ async function measureInteractionSelection(page: Page) {
   const selectedTitle = `Interaction ${Math.floor(interactionCount / 2)}`;
   const before = await readReactCommitSnapshot(page);
   const startedAt = performance.now();
-  await page.getByRole('searchbox', { name: 'Search story context and interactions' }).fill(selectedTitle);
+  await page
+    .getByRole('searchbox', { name: 'Search story context and interactions' })
+    .fill(selectedTitle);
   await page.getByRole('button', { name: 'Next interaction result' }).click();
   const inspector = page.getByRole('complementary', { name: 'Inspector' });
-  await expect(inspector.getByRole('button', { name: `Title: ${selectedTitle}`, exact: true })).toBeVisible();
+  await expect(
+    inspector.getByRole('button', { name: `Title: ${selectedTitle}`, exact: true }),
+  ).toBeVisible();
   const after = await waitForReactCommitQuiescence(page);
   return {
     inspector,
-    node: page.locator(`.react-flow__node[data-id="interaction-${Math.floor(interactionCount / 2)}"]`),
+    node: page.locator(
+      `.react-flow__node[data-id="interaction-${Math.floor(interactionCount / 2)}"]`,
+    ),
     operation: {
       durationMs: performance.now() - startedAt,
       react: reactCommitDifference(after, before),
@@ -163,12 +169,22 @@ async function measureInteractionDrag(
   selectedNode: Locator,
   savedGraphPositions: PerformanceSetup['savedGraphPositions'],
 ): Promise<OperationMeasurement> {
-  const selectedBox = requireValue(await selectedNode.boundingBox(), 'selected interaction bounding box');
+  const selectedBox = requireValue(
+    await selectedNode.boundingBox(),
+    'selected interaction bounding box',
+  );
   const before = await readReactCommitSnapshot(page);
   const startedAt = performance.now();
-  await page.mouse.move(selectedBox.x + selectedBox.width / 2, selectedBox.y + selectedBox.height / 2);
+  await page.mouse.move(
+    selectedBox.x + selectedBox.width / 2,
+    selectedBox.y + selectedBox.height / 2,
+  );
   await page.mouse.down();
-  await page.mouse.move(selectedBox.x + selectedBox.width / 2 + 80, selectedBox.y + selectedBox.height / 2 + 50, { steps: 8 });
+  await page.mouse.move(
+    selectedBox.x + selectedBox.width / 2 + 80,
+    selectedBox.y + selectedBox.height / 2 + 50,
+    { steps: 8 },
+  );
   await page.mouse.up();
   await expect.poll(() => savedGraphPositions.current).toBeDefined();
   const after = await waitForReactCommitQuiescence(page);
@@ -217,7 +233,10 @@ function buildPerformanceMeasurements({
     interactions: interactionCount,
     editorRequestCount: editorResponses.length,
     editorRequestsByPath: countByPath(editorResponses),
-    editorPayloadBytes: editorResponses.reduce((total, response) => total + response.payloadBytes, 0),
+    editorPayloadBytes: editorResponses.reduce(
+      (total, response) => total + response.payloadBytes,
+      0,
+    ),
     renderedNodes: load.renderedNodes,
     renderedEdges: load.renderedEdges,
     firstInteractionMs: round(load.firstInteractionMs),
@@ -237,23 +256,76 @@ function buildPerformanceMeasurements({
 }
 
 function expectPerformanceBudgets(measurements: EditorPerformanceMeasurements) {
-  const { project } = measurements;
+  expectEditorSizeBudgets(measurements);
+  expectOperationBudgets(measurements);
+  expectReactPerformanceBudgets(measurements);
+}
+
+function expectEditorSizeBudgets(measurements: EditorPerformanceMeasurements) {
   expect(measurements.renderedNodes).toBeGreaterThan(0);
   expect(measurements.renderedNodes).toBeLessThan(interactionCount);
   expect(measurements.renderedEdges).toBeLessThan(interactionCount);
-  expect(measurements.firstInteractionMs).toBeLessThan(budget('FIRST_INTERACTION', project, 15_000, 8_000));
+  expect(measurements.editorRequestCount).toBeLessThan(
+    positiveInteger(process.env.WEB_PERFORMANCE_EDITOR_REQUEST_BUDGET, 50),
+  );
+  expect(measurements.editorPayloadBytes).toBeLessThan(
+    positiveInteger(process.env.WEB_PERFORMANCE_EDITOR_PAYLOAD_BUDGET_BYTES, 5 * 1024 * 1024),
+  );
+}
+
+function expectOperationBudgets(measurements: EditorPerformanceMeasurements) {
+  const { project } = measurements;
+  expect(measurements.firstInteractionMs).toBeLessThan(
+    budget('FIRST_INTERACTION', project, 15_000, 8_000),
+  );
   expect(measurements.editorReadyMs).toBeLessThan(budget('EDITOR_READY', project, 25_000, 12_000));
   expect(measurements.selectionMs).toBeLessThan(budget('SELECTION', project, 5_000, 3_000));
   expect(measurements.dragSaveMs).toBeLessThan(budget('DRAG', project, 5_000, 3_000));
-  expect(measurements.locationCreationMs).toBeLessThan(budget('LOCATION_CREATION', project, 5_000, 3_000));
-  expect(measurements.characterCreationMs).toBeLessThan(budget('CHARACTER_CREATION', project, 5_000, 3_000));
-  expect(measurements.editorRequestCount).toBeLessThan(positiveInteger(process.env.WEB_PERFORMANCE_EDITOR_REQUEST_BUDGET, 50));
-  expect(measurements.editorPayloadBytes).toBeLessThan(positiveInteger(process.env.WEB_PERFORMANCE_EDITOR_PAYLOAD_BUDGET_BYTES, 5 * 1024 * 1024));
-  expectReactBudget({ measurement: measurements.react.load, operation: 'LOAD', project, commits: 45, renderedFibers: 80_000 });
-  expectReactBudget({ measurement: measurements.react.selection, operation: 'SELECTION', project, commits: 20, renderedFibers: 25_000 });
-  expectReactBudget({ measurement: measurements.react.drag, operation: 'DRAG', project, commits: 30, renderedFibers: 25_000 });
-  expectReactBudget({ measurement: measurements.react.locationCreation, operation: 'LOCATION_CREATION', project, commits: 10, renderedFibers: 6_000 });
-  expectReactBudget({ measurement: measurements.react.characterCreation, operation: 'CHARACTER_CREATION', project, commits: 10, renderedFibers: 6_000 });
+  expect(measurements.locationCreationMs).toBeLessThan(
+    budget('LOCATION_CREATION', project, 5_000, 3_000),
+  );
+  expect(measurements.characterCreationMs).toBeLessThan(
+    budget('CHARACTER_CREATION', project, 5_000, 3_000),
+  );
+}
+
+function expectReactPerformanceBudgets(measurements: EditorPerformanceMeasurements) {
+  const { project, react } = measurements;
+  expectReactBudget({
+    measurement: react.load,
+    operation: 'LOAD',
+    project,
+    commits: 45,
+    renderedFibers: 80_000,
+  });
+  expectReactBudget({
+    measurement: react.selection,
+    operation: 'SELECTION',
+    project,
+    commits: 20,
+    renderedFibers: 25_000,
+  });
+  expectReactBudget({
+    measurement: react.drag,
+    operation: 'DRAG',
+    project,
+    commits: 30,
+    renderedFibers: 25_000,
+  });
+  expectReactBudget({
+    measurement: react.locationCreation,
+    operation: 'LOCATION_CREATION',
+    project,
+    commits: 10,
+    renderedFibers: 6_000,
+  });
+  expectReactBudget({
+    measurement: react.characterCreation,
+    operation: 'CHARACTER_CREATION',
+    project,
+    commits: 10,
+    renderedFibers: 6_000,
+  });
 }
 
 function expectReactBudget({

@@ -120,119 +120,119 @@ it('projects the real location and ordered cast onto interaction cards', () => {
 
 const multiInputTriggerNodeId = getTriggerNodeId('interaction-2', 'trigger-linked');
 const expectedMultiInputTriggerEdges = [
-    {
-      id: 'trigger:interaction-2:trigger-linked-interaction-1',
-      type: 'trigger',
-      source: 'interaction-1',
-      sourceHandle: 'routing-output-bottom',
-      target: multiInputTriggerNodeId,
-      targetHandle: 'routing-input-top',
-      markerStart: { type: MarkerType.ArrowClosed, color: '#8d918f' },
-      markerEnd: { type: MarkerType.ArrowClosed, color: '#8d918f' },
-      className: 'trigger-edge',
-      data: {
-        interactionId: 'interaction-2',
-        triggerId: 'trigger-linked',
-        triggerIds: ['trigger-linked'],
-        inputInteractionId: 'interaction-1',
-        selected: false,
-        conditionCount: 1,
-      },
+  {
+    id: 'trigger:interaction-2:trigger-linked-interaction-1',
+    type: 'trigger',
+    source: 'interaction-1',
+    sourceHandle: 'routing-output-bottom',
+    target: multiInputTriggerNodeId,
+    targetHandle: 'routing-input-top',
+    markerStart: { type: MarkerType.ArrowClosed, color: '#8d918f' },
+    markerEnd: { type: MarkerType.ArrowClosed, color: '#8d918f' },
+    className: 'trigger-edge',
+    data: {
+      interactionId: 'interaction-2',
+      triggerId: 'trigger-linked',
+      triggerIds: ['trigger-linked'],
+      inputInteractionId: 'interaction-1',
+      selected: false,
+      conditionCount: 1,
     },
-    {
-      id: 'trigger:interaction-2:trigger-linked-interaction-3',
-      type: 'trigger',
-      source: 'interaction-3',
-      sourceHandle: 'routing-output-bottom',
-      target: multiInputTriggerNodeId,
-      targetHandle: 'routing-input-right',
-      markerStart: { type: MarkerType.ArrowClosed, color: '#8d918f' },
-      markerEnd: { type: MarkerType.ArrowClosed, color: '#8d918f' },
-      className: 'trigger-edge',
-      data: {
-        interactionId: 'interaction-2',
-        triggerId: 'trigger-linked',
-        triggerIds: ['trigger-linked'],
-        inputInteractionId: 'interaction-3',
-        selected: false,
-        conditionCount: 1,
-      },
+  },
+  {
+    id: 'trigger:interaction-2:trigger-linked-interaction-3',
+    type: 'trigger',
+    source: 'interaction-3',
+    sourceHandle: 'routing-output-bottom',
+    target: multiInputTriggerNodeId,
+    targetHandle: 'routing-input-right',
+    markerStart: { type: MarkerType.ArrowClosed, color: '#8d918f' },
+    markerEnd: { type: MarkerType.ArrowClosed, color: '#8d918f' },
+    className: 'trigger-edge',
+    data: {
+      interactionId: 'interaction-2',
+      triggerId: 'trigger-linked',
+      triggerIds: ['trigger-linked'],
+      inputInteractionId: 'interaction-3',
+      selected: false,
+      conditionCount: 1,
     },
-    {
-      id: 'trigger:interaction-2:trigger-linked-output',
-      type: 'trigger',
-      source: multiInputTriggerNodeId,
-      sourceHandle: 'routing-output-bottom',
-      target: 'interaction-2',
-      targetHandle: 'routing-input-top',
-      markerStart: { type: MarkerType.ArrowClosed, color: '#8d918f' },
-      markerEnd: { type: MarkerType.ArrowClosed, color: '#8d918f' },
-      className: 'trigger-edge',
-      data: {
-        interactionId: 'interaction-2',
-        triggerId: 'trigger-linked',
-        triggerIds: ['trigger-linked'],
-        selected: false,
-        conditionCount: 1,
-      },
+  },
+  {
+    id: 'trigger:interaction-2:trigger-linked-output',
+    type: 'trigger',
+    source: multiInputTriggerNodeId,
+    sourceHandle: 'routing-output-bottom',
+    target: 'interaction-2',
+    targetHandle: 'routing-input-top',
+    markerStart: { type: MarkerType.ArrowClosed, color: '#8d918f' },
+    markerEnd: { type: MarkerType.ArrowClosed, color: '#8d918f' },
+    className: 'trigger-edge',
+    data: {
+      interactionId: 'interaction-2',
+      triggerId: 'trigger-linked',
+      triggerIds: ['trigger-linked'],
+      selected: false,
+      conditionCount: 1,
     },
-  ];
+  },
+];
 
 const bandStory: Story = {
-    id: 'routing-bands',
-    title: 'Routing bands',
-    createdAt: '2026-08-20T08:00:00.000Z',
-    updatedAt: '2026-08-20T08:00:00.000Z',
-    interactions: [
-      {
-        id: 'source-left',
-        title: 'Left source',
-        body: '',
-        position: { x: 80, y: 120 },
-        triggers: [{ id: 'root-left', inputInteractionIds: [], conditions: [] }],
-      },
-      {
-        id: 'source-right',
-        title: 'Right source',
-        body: '',
-        position: { x: 440, y: 120 },
-        triggers: [{ id: 'root-right', inputInteractionIds: [], conditions: [] }],
-      },
-      {
-        id: 'target-left',
-        title: 'Left target',
-        body: '',
-        position: { x: 80, y: 520 },
-        triggers: [
-          {
-            id: 'trigger-left',
-            inputInteractionIds: ['source-left'],
-            conditions: [],
-            position: { x: 175, y: 330 },
-          },
-        ],
-      },
-      {
-        id: 'target-right',
-        title: 'Right target',
-        body: '',
-        position: { x: 440, y: 520 },
-        triggers: [
-          {
-            id: 'trigger-right',
-            inputInteractionIds: ['source-right'],
-            conditions: [],
-            position: { x: 535, y: 330 },
-          },
-        ],
-      },
-    ],
-  };
+  id: 'routing-bands',
+  title: 'Routing bands',
+  createdAt: '2026-08-20T08:00:00.000Z',
+  updatedAt: '2026-08-20T08:00:00.000Z',
+  interactions: [
+    {
+      id: 'source-left',
+      title: 'Left source',
+      body: '',
+      position: { x: 80, y: 120 },
+      triggers: [{ id: 'root-left', inputInteractionIds: [], conditions: [] }],
+    },
+    {
+      id: 'source-right',
+      title: 'Right source',
+      body: '',
+      position: { x: 440, y: 120 },
+      triggers: [{ id: 'root-right', inputInteractionIds: [], conditions: [] }],
+    },
+    {
+      id: 'target-left',
+      title: 'Left target',
+      body: '',
+      position: { x: 80, y: 520 },
+      triggers: [
+        {
+          id: 'trigger-left',
+          inputInteractionIds: ['source-left'],
+          conditions: [],
+          position: { x: 175, y: 330 },
+        },
+      ],
+    },
+    {
+      id: 'target-right',
+      title: 'Right target',
+      body: '',
+      position: { x: 440, y: 520 },
+      triggers: [
+        {
+          id: 'trigger-right',
+          inputInteractionIds: ['source-right'],
+          conditions: [],
+          position: { x: 535, y: 330 },
+        },
+      ],
+    },
+  ],
+};
 
 const savedTriggerPositionUpdates = [
-    { interactionId: 'interaction-2', triggerIds: ['trigger-linked'] },
-    { interactionId: 'interaction-2', triggerIds: ['trigger-linked-variant'] },
-  ];
+  { interactionId: 'interaction-2', triggerIds: ['trigger-linked'] },
+  { interactionId: 'interaction-2', triggerIds: ['trigger-linked-variant'] },
+];
 
 it('builds one edge per trigger input without selecting links directly', () => {
   expect(buildTriggerEdges(story)).toEqual(expectedMultiInputTriggerEdges);
@@ -263,8 +263,6 @@ it('attaches ELK routes to their matching input and output edges', () => {
 });
 
 it('uses separate vertical routing lanes for edges sharing the same graph band', () => {
-
-
   const inputEdges = buildTriggerEdges(bandStory).filter(
     ({ data }) => data?.inputInteractionId !== undefined,
   );

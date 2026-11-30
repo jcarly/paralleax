@@ -40,11 +40,7 @@ function ownerLabel(owner: StatAssignmentOwner, t: TFunction) {
   return isNonEmptyString(owner.ownerName) ? `${typeLabel} — ${owner.ownerName}` : typeLabel;
 }
 
-function reportAssignmentError(
-  caught: unknown,
-  onError: (message: string) => void,
-  t: TFunction,
-) {
+function reportAssignmentError(caught: unknown, onError: (message: string) => void, t: TFunction) {
   onError(apiErrorMessage(caught, t, t('attributes.operationFailed')));
 }
 
@@ -69,7 +65,8 @@ function AssignmentRow({
     reportAssignmentError(caught, onError, t);
   };
   const saveValue = (initialValue: StatValue) => {
-    void api.updateStatAssignment(storyId, assignment.id, { initialValue })
+    void api
+      .updateStatAssignment(storyId, assignment.id, { initialValue })
       .then(onStory)
       .catch(reportError);
   };
@@ -193,21 +190,19 @@ function CreateAssignmentButton({
   story,
   onStory,
   onError,
-}: Pick<
-  StatDefinitionEditorProps,
-  'definition' | 'story' | 'onStory' | 'onError'
-> & {
+}: Pick<StatDefinitionEditorProps, 'definition' | 'story' | 'onStory' | 'onError'> & {
   selectedOwner: StatAssignmentOwner;
   initialValue: StatValue;
 }) {
   const { t } = useTranslation();
   const createAssignment = () => {
-    void api.createStatAssignment(story.id, {
-      statDefinitionId: definition.id,
-      ownerType: selectedOwner.ownerType,
-      ...(isNonEmptyString(selectedOwner.ownerId) ? { ownerId: selectedOwner.ownerId } : {}),
-      initialValue,
-    })
+    void api
+      .createStatAssignment(story.id, {
+        statDefinitionId: definition.id,
+        ownerType: selectedOwner.ownerType,
+        ...(isNonEmptyString(selectedOwner.ownerId) ? { ownerId: selectedOwner.ownerId } : {}),
+        initialValue,
+      })
       .then(onStory)
       .catch((caught: unknown) => {
         onError(apiErrorMessage(caught, t, t('attributes.operationFailed')));
@@ -314,16 +309,20 @@ function DefinitionAssignments({
   );
 }
 
-function DeleteStatDefinitionButton({ definition, story, onClose, onStory, onError }: Pick<
-  StatDefinitionEditorProps,
-  'definition' | 'story' | 'onClose' | 'onStory' | 'onError'
->) {
+function DeleteStatDefinitionButton({
+  definition,
+  story,
+  onClose,
+  onStory,
+  onError,
+}: Pick<StatDefinitionEditorProps, 'definition' | 'story' | 'onClose' | 'onStory' | 'onError'>) {
   const { t } = useTranslation();
   const deleteDefinition = () => {
     if (!window.confirm(t('attributes.deleteConfirm', { name: definition.name }))) {
       return;
     }
-    void api.deleteStatDefinition(story.id, definition.id)
+    void api
+      .deleteStatDefinition(story.id, definition.id)
       .then((next) => {
         onStory(next);
         onClose();

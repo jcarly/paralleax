@@ -1,8 +1,4 @@
-import type {
-  Story,
-  StoryGraphPositionPatch,
-  StoryHistory,
-} from '@paralleax/shared';
+import type { Story, StoryGraphPositionPatch, StoryHistory } from '@paralleax/shared';
 import type {
   OptimisticGraphHistoryChange,
   TrackStorySave,

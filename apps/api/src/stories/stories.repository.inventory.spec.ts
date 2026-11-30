@@ -1,19 +1,28 @@
-
 import {
-  mockClientQuery, mockQuery, mockRelease, ownerId, repository, resetRepositoryMocks,
+  mockClientQuery,
+  mockQuery,
+  mockRelease,
+  ownerId,
+  repository,
+  resetRepositoryMocks,
 } from './stories.repository.test-db';
 import { firstRequired, graphStory } from './stories.repository.test-fixtures';
 import { relationalRead } from './stories.repository.test-relational';
 import type { StoriesRepository } from './stories.repository';
 
-
-describe("StoriesRepository inventory and progress", () => {
+describe('StoriesRepository inventory and progress', () => {
   beforeEach(resetRepositoryMocks);
-  it("persists a typed parent relationship and removes the child root owner", runParentItemRelationship);
-  it("transfers an item by id without deleting and recreating it", runItemTransferBetweenCharacters);
-  it("transfers an item from a character root to a location root", runItemTransferToLocation);
-  it("rolls back and releases the transaction when a mutation fails", runMutationRollback);
-  it("reads, upserts, and deletes user-scoped reader progress", runReaderProgressPersistence);
+  it(
+    'persists a typed parent relationship and removes the child root owner',
+    runParentItemRelationship,
+  );
+  it(
+    'transfers an item by id without deleting and recreating it',
+    runItemTransferBetweenCharacters,
+  );
+  it('transfers an item from a character root to a location root', runItemTransferToLocation);
+  it('rolls back and releases the transaction when a mutation fails', runMutationRollback);
+  it('reads, upserts, and deletes user-scoped reader progress', runReaderProgressPersistence);
 });
 
 export async function runParentItemRelationship() {
@@ -169,7 +178,9 @@ export async function runReaderProgressPersistence() {
   expectReaderProgressQueries(state);
 }
 
-export function expectReaderProgressQueries(state: Parameters<StoriesRepository['saveProgress']>[2]) {
+export function expectReaderProgressQueries(
+  state: Parameters<StoriesRepository['saveProgress']>[2],
+) {
   expect(mockQuery).toHaveBeenNthCalledWith(
     2,
     expect.stringContaining('INSERT INTO story_reader_progress'),

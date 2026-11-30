@@ -5,14 +5,9 @@ function prefersReducedMotion(): boolean {
   if (typeof matchMedia !== 'function') {
     return false;
   }
-  const result: unknown = Reflect.apply(matchMedia, window, [
-    '(prefers-reduced-motion: reduce)',
-  ]);
+  const result: unknown = Reflect.apply(matchMedia, window, ['(prefers-reduced-motion: reduce)']);
   return (
-    typeof result === 'object' &&
-    result !== null &&
-    'matches' in result &&
-    result.matches === true
+    typeof result === 'object' && result !== null && 'matches' in result && result.matches === true
   );
 }
 

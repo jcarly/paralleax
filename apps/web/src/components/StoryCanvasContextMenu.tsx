@@ -261,12 +261,7 @@ function CanvasOrganizationAction({
   );
 }
 
-function DeleteContextAction({
-  targetKind,
-  canEdit,
-  onDelete,
-  run,
-}: ContextMenuActionProps) {
+function DeleteContextAction({ targetKind, canEdit, onDelete, run }: ContextMenuActionProps) {
   const { t } = useTranslation();
   if (targetKind === 'canvas' || !canEdit || !onDelete) {
     return null;
@@ -283,9 +278,7 @@ function DeleteContextAction({
   );
 }
 
-function ContextMenuItems({
-  ...props
-}: ContextMenuItemsProps) {
+function ContextMenuItems({ ...props }: ContextMenuItemsProps) {
   return (
     <>
       <CanvasCreationActions {...props} />

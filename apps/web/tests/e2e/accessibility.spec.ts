@@ -107,9 +107,7 @@ test('keeps the loaded Story Player and save dialog free of WCAG A/AA violations
   await page.route('**/api/stories/story-1/progress', (route) =>
     route.fulfill({ json: { progress: null } }),
   );
-  await page.route('**/api/stories/story-1/progress/saves', (route) =>
-    route.fulfill({ json: [] }),
-  );
+  await page.route('**/api/stories/story-1/progress/saves', (route) => route.fulfill({ json: [] }));
   await mockRuntimeStory(page, story);
   await page.goto('/stories/story-1/play');
   const sceneTitle = page.getByRole('heading', { name: 'Original title' });
@@ -136,10 +134,7 @@ test('keeps the loaded Story Player and save dialog free of WCAG A/AA violations
   if (!accountBox) {
     throw new Error('The account control must be present behind the backdrop.');
   }
-  await page.mouse.click(
-    accountBox.x + accountBox.width / 2,
-    accountBox.y + accountBox.height / 2,
-  );
+  await page.mouse.click(accountBox.x + accountBox.width / 2, accountBox.y + accountBox.height / 2);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('#root')).not.toHaveAttribute('inert');
   await savesButton.click();

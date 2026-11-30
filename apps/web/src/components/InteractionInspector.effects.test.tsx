@@ -9,7 +9,6 @@ import { registerInteractionInspectorTestHooks } from './InteractionInspector.te
 
 registerInteractionInspectorTestHooks();
 
-
 function openEffectEditor(summaryPattern: RegExp) {
   const summary = screen.getByText(summaryPattern).closest('summary');
   if (!summary) {
@@ -73,18 +72,23 @@ function runLiteralExpressionToggle(valueType: keyof typeof initialValueByType) 
   const onPatch = vi.fn().mockResolvedValue(undefined);
   render(<TypedEffectEditor initial={typedEffectStory(valueType)} onPatch={onPatch} />);
   applyExpressionMode(onPatch, expressionByType[valueType]);
-  applyLiteralMode(onPatch, initialValue, literalTextByType[valueType], literalValueByType[valueType]);
+  applyLiteralMode(
+    onPatch,
+    initialValue,
+    literalTextByType[valueType],
+    literalValueByType[valueType],
+  );
 }
 
 function applyExpressionMode(onPatch: ReturnType<typeof vi.fn>, expression: string) {
   openEffectEditor(/State: set to/);
   fireEvent.click(screen.getByRole('button', { name: 'Use expression' }));
   expect(onPatch).toHaveBeenLastCalledWith('root', {
-    statEffects: [
-      { statId: 'state', operation: 'set', value: undefined, expression: '@{state}' },
-    ],
+    statEffects: [{ statId: 'state', operation: 'set', value: undefined, expression: '@{state}' }],
   });
-  fireEvent.change(screen.getByLabelText('Variable effect expression'), { target: { value: expression } });
+  fireEvent.change(screen.getByLabelText('Variable effect expression'), {
+    target: { value: expression },
+  });
   fireEvent.blur(screen.getByLabelText('Variable effect expression'));
   expect(onPatch).toHaveBeenCalledTimes(2);
 }

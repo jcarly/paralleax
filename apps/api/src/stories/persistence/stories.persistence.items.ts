@@ -1,7 +1,12 @@
-import { getStoryItemEntries, isNonEmptyString, type Character, type Story } from "@paralleax/shared";
-import { type Queryable } from "./stories.persistence.types";
-import { addChange } from "./stories.persistence.fields";
-import { updateEntityRow } from "./stories.persistence.entity-common";
+import {
+  getStoryItemEntries,
+  isNonEmptyString,
+  type Character,
+  type Story,
+} from '@paralleax/shared';
+import { type Queryable } from './stories.persistence.types';
+import { addChange } from './stories.persistence.fields';
+import { updateEntityRow } from './stories.persistence.entity-common';
 
 export async function insertItemInstance(
   client: Queryable,
@@ -38,7 +43,11 @@ export async function insertItemRelationship(
   );
 }
 
-export async function persistItemInstanceDifference(client: Queryable, before: Story, after: Story) {
+export async function persistItemInstanceDifference(
+  client: Queryable,
+  before: Story,
+  after: Story,
+) {
   const beforeEntries = itemEntries(before);
   const afterEntries = itemEntries(after);
   const beforeItems = new Map(beforeEntries.map((entry) => [entry.item.id, entry]));

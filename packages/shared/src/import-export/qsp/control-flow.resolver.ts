@@ -158,5 +158,4 @@ export class QspDraftCallResolver {
     this.state.activeVariableCache.set(owner, variables);
     return variables;
   }
-
 }

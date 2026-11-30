@@ -224,7 +224,12 @@ function ItemInstancePlacementControls({
 }) {
   return (
     <>
-      <ItemParentSelector item={item} definition={definition} descendants={descendants} tree={tree} />
+      <ItemParentSelector
+        item={item}
+        definition={definition}
+        descendants={descendants}
+        tree={tree}
+      />
       {isNonEmptyString(item.parentItemId) ? (
         <ItemRelationshipControls item={item} definition={definition} tree={tree} />
       ) : null}
@@ -245,9 +250,7 @@ function ItemParentSelector({
 }) {
   const { t } = useTranslation();
   const itemLabel = definition?.name ?? item.id;
-  const candidates = tree.items.filter(
-    ({ id }) => id !== item.id && !descendants.has(id),
-  );
+  const candidates = tree.items.filter(({ id }) => id !== item.id && !descendants.has(id));
   return (
     <label className="form-field form-field--compact">
       {t('inspector.parent')}

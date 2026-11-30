@@ -18,7 +18,9 @@ export function AddInteractionEffectControl(props: AddInteractionEffectControlPr
         className="ghost interaction-add-effect"
         title={t('interactionInspector.addEffect')}
         type="button"
-        onClick={() => { setIsChoosing(true); }}
+        onClick={() => {
+          setIsChoosing(true);
+        }}
       >
         <span aria-hidden="true">Δ+</span>
       </button>
@@ -31,7 +33,9 @@ export function AddInteractionEffectControl(props: AddInteractionEffectControlPr
         props.onAdd(type);
         setIsChoosing(false);
       }}
-      onCancel={() => { setIsChoosing(false); }}
+      onCancel={() => {
+        setIsChoosing(false);
+      }}
     />
   );
 }

@@ -1,9 +1,4 @@
-import {
-  useCallback,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { getGroupInteractionIds, type Story } from '@paralleax/shared';
 import type { OnSelectionChangeParams } from '@xyflow/react';
 import type { SelectedTrigger, StoryFlowNode } from '../../../storyGraph';
@@ -74,23 +69,17 @@ export function useStoryEditorSelection(story: Story | undefined) {
 
 function useExclusiveSelection() {
   const [selection, setSelection] = useState(emptyExclusiveSelection);
-  const selectExclusive = useCallback(
-    (nextSelection?: StoryEditorExclusiveSelection) => {
-      setSelection(createExclusiveSelectionValue(nextSelection));
-    },
-    [],
-  );
-  const focusInteraction = useCallback(
-    (interactionId: string) => {
-      setSelection((current) => ({
-        ...current,
-        selectedTrigger: undefined,
-        selectedGroupId: undefined,
-        selectedId: interactionId,
-      }));
-    },
-    [],
-  );
+  const selectExclusive = useCallback((nextSelection?: StoryEditorExclusiveSelection) => {
+    setSelection(createExclusiveSelectionValue(nextSelection));
+  }, []);
+  const focusInteraction = useCallback((interactionId: string) => {
+    setSelection((current) => ({
+      ...current,
+      selectedTrigger: undefined,
+      selectedGroupId: undefined,
+      selectedId: interactionId,
+    }));
+  }, []);
   const selectInteraction = useCallback(
     (interactionId: string) => {
       selectExclusive({ type: 'interaction', id: interactionId });
@@ -245,11 +234,14 @@ function useGraphSelectionGestureHandlers({
     },
     [graphSelection, selectExclusive, selectedId],
   );
-  const handleGraphSelectionChange = useCallback(({ nodes }: OnSelectionChangeParams<StoryFlowNode>) => {
-    if (activeGesture.current) {
-      candidate.current = createStoryGraphSelection(nodes);
-    }
-  }, []);
+  const handleGraphSelectionChange = useCallback(
+    ({ nodes }: OnSelectionChangeParams<StoryFlowNode>) => {
+      if (activeGesture.current) {
+        candidate.current = createStoryGraphSelection(nodes);
+      }
+    },
+    [],
+  );
   const handleGraphSelectionEnd = useCallback(() => {
     activeGesture.current = false;
     setGraphSelection(getNextGraphSelection(candidate.current, base.current, mode.current));

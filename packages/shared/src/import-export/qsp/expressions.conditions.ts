@@ -1,9 +1,17 @@
 import type { StatComparisonOperator } from '../../triggers/conditions.js';
 import type { QspSourceCondition, QspSourcePosition } from './models.js';
-import { MAX_CONDITION_GROUPS, MAX_EXPRESSION_DEPTH, MAX_TRIGGER_CONDITIONS } from './expressions.constants.js';
+import {
+  MAX_CONDITION_GROUPS,
+  MAX_EXPRESSION_DEPTH,
+  MAX_TRIGGER_CONDITIONS,
+} from './expressions.constants.js';
 import { tokenize, type Token } from './expressions.tokens.js';
 import { ConstantNumberParser, tokenAt } from './expressions.number.js';
-import { isUnsupportedSystemVariable, qspVariableInitialValue, qspVariableValueType } from './expressions.variables.js';
+import {
+  isUnsupportedSystemVariable,
+  qspVariableInitialValue,
+  qspVariableValueType,
+} from './expressions.variables.js';
 
 type ExpressionNode =
   | { kind: 'condition'; condition: Omit<QspSourceCondition, 'source'> }

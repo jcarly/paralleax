@@ -1,5 +1,9 @@
 import { isNonEmptyString } from '@paralleax/shared';
-import type { CharacterItemRow, ItemRelationshipRow, StatAssignmentRow } from './stories.repository.types';
+import type {
+  CharacterItemRow,
+  ItemRelationshipRow,
+  StatAssignmentRow,
+} from './stories.repository.types';
 export { projectGraphDecorationRow } from './stories.repository.decoration-projector';
 
 export function groupBy<T>(items: T[], key: (item: T) => string) {

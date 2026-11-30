@@ -119,7 +119,10 @@ function lexQspStringCharacter({
   executable,
 }: QspLexCharacterContext): 'continue' | 'skip-next' {
   if (isEscapedQspQuote(line, index, character, state.stringQuote)) {
-    appendVisibleQspString(executable, continuesMultilineString, [character ?? '', character ?? '']);
+    appendVisibleQspString(executable, continuesMultilineString, [
+      character ?? '',
+      character ?? '',
+    ]);
     return 'skip-next';
   }
   if (state.stringQuote !== undefined && character === state.stringQuote) {

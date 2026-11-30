@@ -1,7 +1,11 @@
-import { type Interaction, type Story, type Trigger } from "@paralleax/shared";
-import { type Queryable } from "./stories.persistence.types";
+import { type Interaction, type Story, type Trigger } from '@paralleax/shared';
+import { type Queryable } from './stories.persistence.types';
 
-export async function persistGraphPositionDifference(client: Queryable, before: Story, after: Story) {
+export async function persistGraphPositionDifference(
+  client: Queryable,
+  before: Story,
+  after: Story,
+) {
   const { interactionRows, triggerRows } = collectGraphPositionRows(before, after);
   await updateInteractionPositions(client, after.id, interactionRows);
   await updateTriggerPositions(client, after.id, triggerRows);

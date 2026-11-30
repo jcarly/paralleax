@@ -68,10 +68,7 @@ async function restartReaderAutosave(page: Page, storyId: string) {
   await expect(page.getByRole('heading', { name: 'Opening' })).toBeVisible();
 }
 
-async function restoreManualSaveInSimulation(
-  page: Page,
-  storyId: string,
-) {
+async function restoreManualSaveInSimulation(page: Page, storyId: string) {
   await page.goto(`/stories/${storyId}/play?mode=simulation`);
   await expect(page.getByText('Simulation', { exact: true })).toBeVisible();
   await expect(page.getByLabel('Current interaction title')).toHaveCount(0);

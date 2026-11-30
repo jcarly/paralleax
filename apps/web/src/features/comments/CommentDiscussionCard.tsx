@@ -275,7 +275,11 @@ function CommentDiscussionActions(props: {
         </button>
       ) : null}
       {canDeleteThread && onDelete ? (
-        <button className="ghost danger comment-inline-delete" type="button" onClick={() => void onDelete()}>
+        <button
+          className="ghost danger comment-inline-delete"
+          type="button"
+          onClick={() => void onDelete()}
+        >
           {t('comments.delete')}
         </button>
       ) : null}
@@ -299,7 +303,11 @@ function CommentComposerForm({
   children?: ReactNode;
 }) {
   return (
-    <form className="comment-inline-reply" onBlur={onBlur} onSubmit={(event) => void composer.submit(event)}>
+    <form
+      className="comment-inline-reply"
+      onBlur={onBlur}
+      onSubmit={(event) => void composer.submit(event)}
+    >
       <label className="form-field form-field--compact">
         <span className="form-field-label">{label}</span>
         <textarea

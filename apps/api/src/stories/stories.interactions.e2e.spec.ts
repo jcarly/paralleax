@@ -20,8 +20,7 @@ import {
   responseValueAt,
   type ApiJsonObject,
 } from './test/api-json';
-import {
-} from '@paralleax/shared';
+import {} from '@paralleax/shared';
 
 it('POST /api/stories/:storyId/interactions creates a root interaction', async () => {
   const story = await createStory();

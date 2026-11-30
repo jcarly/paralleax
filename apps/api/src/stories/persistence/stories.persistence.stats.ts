@@ -1,8 +1,12 @@
-import { type Story } from "@paralleax/shared";
-import { type Queryable } from "./stories.persistence.types";
-import { insertJsonRows } from "./stories.persistence.json-rows";
+import { type Story } from '@paralleax/shared';
+import { type Queryable } from './stories.persistence.types';
+import { insertJsonRows } from './stories.persistence.json-rows';
 
-export async function persistStatAssignmentDifference(client: Queryable, before: Story, after: Story) {
+export async function persistStatAssignmentDifference(
+  client: Queryable,
+  before: Story,
+  after: Story,
+) {
   const statAssignmentsChanged =
     JSON.stringify(storyStatAssignmentState(before)) !==
     JSON.stringify(storyStatAssignmentState(after));

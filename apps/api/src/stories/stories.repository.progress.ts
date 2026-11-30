@@ -1,7 +1,4 @@
-import {
-  READER_AUTOSAVE_ID,
-  type ReaderSave,
-} from '@paralleax/shared';
+import { READER_AUTOSAVE_ID, type ReaderSave } from '@paralleax/shared';
 import { storyReadableSql } from './persistence/story-access-sql';
 import { readerSave } from './stories.repository.summary';
 import type { ReaderProgressRow, ReaderProgressSaveArguments } from './stories.repository.types';

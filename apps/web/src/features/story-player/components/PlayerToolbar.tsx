@@ -63,8 +63,12 @@ function PlayerTitleAndMode({ props }: { props: PlayerToolbarContentProps }) {
   return (
     <>
       <div className="player-context">
-        <span className="player-mark" aria-hidden="true">P</span>
-        <span><b>{props.storyTitle}</b></span>
+        <span className="player-mark" aria-hidden="true">
+          P
+        </span>
+        <span>
+          <b>{props.storyTitle}</b>
+        </span>
       </div>
       {props.isSimulationMode && <span className="mode-pill">{t('player.simulation')}</span>}
       {props.isSimulationMode && (
@@ -123,7 +127,11 @@ function PlayerNavigationActions({ props }: { props: PlayerToolbarContentProps }
   return (
     <>
       {props.isSimulationMode && (
-        <button className="player-toolbar-button" disabled={!props.canStepBack} onClick={props.onStepBack}>
+        <button
+          className="player-toolbar-button"
+          disabled={!props.canStepBack}
+          onClick={props.onStepBack}
+        >
           <span aria-hidden="true">←</span> {t('player.back')}
         </button>
       )}

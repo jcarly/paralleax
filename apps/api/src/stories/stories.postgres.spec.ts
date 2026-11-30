@@ -6,13 +6,25 @@ import { planNativeStoryPersistenceIds } from './persistence/native-story-identi
 import { StoriesRepository } from './stories.repository';
 const harness = createPostgresTestHarness();
 const { ownerId, pool, database, repository, storyIds } = harness;
-harness.registerSuite("StoriesRepository PostgreSQL round trips", () => {
-  it("plans collision-free native IDs against PostgreSQL without writing", runNativeIdPlanning);
-  it("preserves Trigger probability identity in PostgreSQL projections and edits", runProbabilityIdentityRoundTrip);
-  it("round-trips expressions through full, editor and runtime PostgreSQL projections", runExpressionRoundTrip);
-  it("persists interaction and trigger moves across repository instances", runInteractionAndTriggerMoves);
-  it("stores the story graph in relational tables", runRelationalGraphPersistence);
-  it("round-trips the complete demo catalog without cross-story id collisions", runDemoCatalogRoundTrip);
+harness.registerSuite('StoriesRepository PostgreSQL round trips', () => {
+  it('plans collision-free native IDs against PostgreSQL without writing', runNativeIdPlanning);
+  it(
+    'preserves Trigger probability identity in PostgreSQL projections and edits',
+    runProbabilityIdentityRoundTrip,
+  );
+  it(
+    'round-trips expressions through full, editor and runtime PostgreSQL projections',
+    runExpressionRoundTrip,
+  );
+  it(
+    'persists interaction and trigger moves across repository instances',
+    runInteractionAndTriggerMoves,
+  );
+  it('stores the story graph in relational tables', runRelationalGraphPersistence);
+  it(
+    'round-trips the complete demo catalog without cross-story id collisions',
+    runDemoCatalogRoundTrip,
+  );
 });
 
 async function runNativeIdPlanning() {

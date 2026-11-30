@@ -67,9 +67,7 @@ test('edits an interaction title without blanking the page', async ({ page }) =>
   await title.fill('New title');
   await title.blur();
 
-  await expect(
-    page.getByTestId('interaction-node').filter({ hasText: 'New title' }),
-  ).toBeVisible();
+  await expect(page.getByTestId('interaction-node').filter({ hasText: 'New title' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Title: New title', exact: true })).toBeVisible();
   await expect(page.getByText('Loading...')).toHaveCount(0);
 });
@@ -154,10 +152,7 @@ test('edits and saves rich interaction content', async ({ page }) => {
   await page.keyboard.type('A rich scene.');
   await page.keyboard.press('Control+a');
   await page.keyboard.press('Control+b');
-  await expect(page.getByRole('button', { name: 'Bold' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await expect(page.getByRole('button', { name: 'Bold' })).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('ArrowRight');
   page.on('dialog', (dialog) => dialog.accept('https://media.example/scene.gif'));
   await page.getByRole('button', { name: 'Add image or GIF' }).click();
@@ -353,9 +348,7 @@ test('keeps title and body visible after dragging an interaction', async ({ page
   ).toBeVisible();
 });
 
-test('lets the author cancel a real browser close while a save is unresolved', async ({
-  page,
-}) => {
+test('lets the author cancel a real browser close while a save is unresolved', async ({ page }) => {
   const updated = cloneStory();
   updated.interactions[0].title = 'Pending browser reload';
   let releaseSave = () => {};

@@ -70,7 +70,8 @@ export const statDefinitionSchema = nativeStoryContentSchema.shape.statDefinitio
 export const itemDefinitionSchema = nativeStoryContentSchema.shape.itemDefinitions.unwrap().element;
 export const itemInstanceSchema = characterSchema.shape.items.unwrap().element;
 export const groupSchema = nativeStoryContentSchema.shape.groups.unwrap().element;
-export const graphDecorationSchema = nativeStoryContentSchema.shape.graphDecorations.unwrap().element;
+export const graphDecorationSchema =
+  nativeStoryContentSchema.shape.graphDecorations.unwrap().element;
 export const triggerSchema = interactionSchema.shape.triggers.element;
 
 export const storySummarySchema = z.object({
@@ -153,9 +154,21 @@ const qspImportReportSchema = z.object({
   coverage: z.array(
     z.object({
       feature: z.enum([
-        'locations', 'text_output', 'actions', 'navigation', 'variables', 'conditions',
-        'subroutines', 'local_jumps', 'loops', 'dynamic_code', 'inventory', 'media_and_ui',
-        'runtime_events', 'saves_and_input', 'libraries',
+        'locations',
+        'text_output',
+        'actions',
+        'navigation',
+        'variables',
+        'conditions',
+        'subroutines',
+        'local_jumps',
+        'loops',
+        'dynamic_code',
+        'inventory',
+        'media_and_ui',
+        'runtime_events',
+        'saves_and_input',
+        'libraries',
       ]),
       support: z.enum(['supported', 'partial', 'unsupported']),
       occurrences: z.number(),
@@ -180,9 +193,9 @@ const importSummaryShape = {
   graphDecorationCount: z.number(),
 };
 
-export const nativeStoryImportSummarySchema = z.object(importSummaryShape) satisfies z.ZodType<
-  NativeStoryImportSummary
->;
+export const nativeStoryImportSummarySchema = z.object(
+  importSummaryShape,
+) satisfies z.ZodType<NativeStoryImportSummary>;
 export const nativeStoryImportResultSchema = z.object({
   ...importSummaryShape,
   id: z.string(),

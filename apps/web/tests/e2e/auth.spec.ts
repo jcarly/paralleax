@@ -7,7 +7,9 @@ import {
   storyWithOpeningPath,
 } from './editorTestHarness';
 
-test('registers, verifies email, creates a story, signs out, and signs back in', async ({ page }) => {
+test('registers, verifies email, creates a story, signs out, and signs back in', async ({
+  page,
+}) => {
   const verificationToken = await setupAuthenticationScenario(page);
   await expectAnonymousAccountEntry(page);
   await registerAndVerifyAccount(page, verificationToken);

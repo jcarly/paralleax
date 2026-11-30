@@ -1,11 +1,4 @@
-import {
-  it,
-  createStory,
-  getApi,
-  postApi,
-  patchApi,
-  deleteApi,
-} from './stories.e2e.harness';
+import { it, createStory, getApi, postApi, patchApi, deleteApi } from './stories.e2e.harness';
 import {
   parseResponse,
   required,

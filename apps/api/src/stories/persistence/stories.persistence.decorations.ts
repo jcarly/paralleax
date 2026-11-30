@@ -1,6 +1,6 @@
-import { type GraphDecoration, type Story } from "@paralleax/shared";
-import { type Queryable } from "./stories.persistence.types";
-import { addChange } from "./stories.persistence.fields";
+import { type GraphDecoration, type Story } from '@paralleax/shared';
+import { type Queryable } from './stories.persistence.types';
+import { addChange } from './stories.persistence.fields';
 
 export async function insertGraphDecoration(
   client: Queryable,
@@ -32,7 +32,11 @@ export async function insertGraphDecoration(
   );
 }
 
-export async function persistGraphDecorationDifference(client: Queryable, before: Story, after: Story) {
+export async function persistGraphDecorationDifference(
+  client: Queryable,
+  before: Story,
+  after: Story,
+) {
   const beforeDecorations = new Map(
     (before.graphDecorations ?? []).map((decoration) => [decoration.id, decoration]),
   );

@@ -178,9 +178,7 @@ function chooseItemStatEffect(onPatch: InteractionInspectorProps['onPatch']) {
     }),
   );
   expect(onPatch).toHaveBeenLastCalledWith('interaction-1', {
-    statEffects: [
-      { itemId: 'key-1', statId: 'key-durability', operation: 'add', value: 1 },
-    ],
+    statEffects: [{ itemId: 'key-1', statId: 'key-durability', operation: 'add', value: 1 }],
   });
 }
 
@@ -232,7 +230,9 @@ function editVariableEffectValue(
   onPatch: InteractionInspectorProps['onPatch'],
   withEffect: { statEffects: NonNullable<Story['interactions'][number]['statEffects']> },
 ) {
-  fireEvent.change(screen.getByLabelText('Variable effect operation'), { target: { value: 'set' } });
+  fireEvent.change(screen.getByLabelText('Variable effect operation'), {
+    target: { value: 'set' },
+  });
   expect(onPatch).toHaveBeenLastCalledWith('interaction-1', {
     statEffects: [{ ...withEffect.statEffects[0], operation: 'set' }],
   });

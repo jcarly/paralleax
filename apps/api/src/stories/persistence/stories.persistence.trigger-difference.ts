@@ -1,6 +1,12 @@
-import { getTriggerAppearanceProbability, getTriggerConditionGroups, getTriggerTimerSeconds, type Interaction, type Trigger } from "@paralleax/shared";
-import { type Queryable } from "./stories.persistence.types";
-import { insertTrigger, replaceTriggerInputs } from "./stories.persistence.triggers";
+import {
+  getTriggerAppearanceProbability,
+  getTriggerConditionGroups,
+  getTriggerTimerSeconds,
+  type Interaction,
+  type Trigger,
+} from '@paralleax/shared';
+import { type Queryable } from './stories.persistence.types';
+import { insertTrigger, replaceTriggerInputs } from './stories.persistence.triggers';
 
 export async function persistTriggerDifference(
   client: Queryable,

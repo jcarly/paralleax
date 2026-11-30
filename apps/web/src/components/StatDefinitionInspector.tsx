@@ -1,8 +1,4 @@
-import {
-  type CreateStatDefinitionInput,
-  type StatDefinition,
-  type Story,
-} from '@paralleax/shared';
+import { type CreateStatDefinitionInput, type StatDefinition, type Story } from '@paralleax/shared';
 import type { TFunction } from 'i18next';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -132,7 +128,8 @@ function getDefinitionOwnerLists(story: Story, definition: StatDefinition) {
       .map((assignment) => ({ owner, assignment })),
   );
   const availableOwners = owners.filter(
-    (owner) => !owner.assignments.some(({ statDefinitionId }) => statDefinitionId === definition.id),
+    (owner) =>
+      !owner.assignments.some(({ statDefinitionId }) => statDefinitionId === definition.id),
   );
   return { assignedOwners, availableOwners };
 }
@@ -163,7 +160,10 @@ type ExistingStatDefinitionProps = Omit<StatDefinitionInspectorProps, 'statDefin
 };
 
 function ExistingStatDefinitionEditor(props: ExistingStatDefinitionProps) {
-  const { assignedOwners, availableOwners } = getDefinitionOwnerLists(props.story, props.definition);
+  const { assignedOwners, availableOwners } = getDefinitionOwnerLists(
+    props.story,
+    props.definition,
+  );
   return (
     <StatDefinitionEditor
       {...props}

@@ -7,11 +7,7 @@ import type {
 } from '@paralleax/shared';
 import { api } from '../../../api';
 import type { TrackStorySave } from '../persistence/storyPersistenceTypes';
-import type {
-  HistoryAction,
-  OptimisticAction,
-  StoryHistoryOperations,
-} from './storyHistoryTypes';
+import type { HistoryAction, OptimisticAction, StoryHistoryOperations } from './storyHistoryTypes';
 
 interface StoryHistoryActionsDependencies {
   storyId: string;
@@ -72,7 +68,10 @@ function useApplyHistoryAction(dependencies: StoryHistoryActionsDependencies) {
   );
 }
 
-async function applyHistoryAction(action: HistoryAction, dependencies: StoryHistoryActionsDependencies) {
+async function applyHistoryAction(
+  action: HistoryAction,
+  dependencies: StoryHistoryActionsDependencies,
+) {
   const optimistic = beginOptimisticAction(
     action,
     dependencies.operations,
@@ -151,7 +150,10 @@ function applyHistoryResult(
 
 function applyStoryResult(
   story: Story,
-  { operations, replaceStory }: Pick<StoryHistoryActionsDependencies, 'operations' | 'replaceStory'>,
+  {
+    operations,
+    replaceStory,
+  }: Pick<StoryHistoryActionsDependencies, 'operations' | 'replaceStory'>,
 ) {
   operations.clearOptimisticGraphHistory();
   operations.setLoadedRevision(story.id, story.revision);
@@ -162,10 +164,10 @@ function applyGraphResult(
   result: Extract<StoryHistoryMutationResult, { graphPositions: StoryGraphPositionPatch }>,
   action: HistoryAction,
   optimistic: OptimisticAction,
-  { operations, applyGraphPositions }: Pick<
-    StoryHistoryActionsDependencies,
-    'operations' | 'applyGraphPositions'
-  >,
+  {
+    operations,
+    applyGraphPositions,
+  }: Pick<StoryHistoryActionsDependencies, 'operations' | 'applyGraphPositions'>,
 ) {
   if (optimistic.change) {
     applyGraphPositions(inverseAction(optimistic.change, action));

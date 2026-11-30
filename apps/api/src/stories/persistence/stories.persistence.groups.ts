@@ -1,8 +1,13 @@
-import { type Group, type Story } from "@paralleax/shared";
-import { type Queryable } from "./stories.persistence.types";
-import { insertJsonRows } from "./stories.persistence.json-rows";
+import { type Group, type Story } from '@paralleax/shared';
+import { type Queryable } from './stories.persistence.types';
+import { insertJsonRows } from './stories.persistence.json-rows';
 
-export async function insertGroup(client: Queryable, storyId: string, group: Group, sortOrder: number) {
+export async function insertGroup(
+  client: Queryable,
+  storyId: string,
+  group: Group,
+  sortOrder: number,
+) {
   await client.query(
     `INSERT INTO story_groups (id, story_id, title, sort_order, parent_group_id)
      VALUES ($1, $2, $3, $4, $5)`,

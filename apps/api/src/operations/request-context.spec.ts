@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import express from 'express';
+import * as express from 'express';
 import * as request from 'supertest';
 import { getRequestId, requestContextMiddleware, type RequestWithId } from './request-context';
 
