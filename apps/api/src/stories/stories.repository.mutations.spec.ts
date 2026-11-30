@@ -1,11 +1,13 @@
 import { createStoryChangeDelta, type Story } from '@paralleax/shared';
 import {
   mockClientQuery,
+  database,
   ownerId,
   repository,
   resetRepositoryMocks,
   type MockQueryResult,
 } from './stories.repository.test-db';
+import { StoriesRepositoryHistory } from './stories.repository.history';
 import {
   graphStory,
   requiredStringParameter,
@@ -122,7 +124,7 @@ export async function runHistoryInverse() {
   if (!changes) {
     throw new Error('Expected a story change delta');
   }
-  const savedRepository = repository();
+  const savedRepository = new StoriesRepositoryHistory(database);
   const hasEditAccess = jest.fn(async () => true);
   const findWith = jest.fn(async () => current);
   Object.defineProperty(savedRepository, 'hasEditAccess', {

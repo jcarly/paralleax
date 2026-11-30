@@ -185,6 +185,27 @@ test('ESLint blocks production complexity above ten and shared browser globals',
 test('Dependency Cruiser rejects stale native baseline entries', (t) => {
   const root = createDependencyFixture();
   t.after(() => rmSync(root, { recursive: true, force: true }));
+  const staleBaseline = path.join(root, 'stale-known-violations.json');
+  writeFileSync(
+    staleBaseline,
+    JSON.stringify([
+      {
+        type: 'cycle',
+        from: 'apps/api/src/email/email.service.ts',
+        to: 'apps/api/src/email/test-email-outbox.ts',
+        unresolvedTo: './test-email-outbox',
+        dependencyTypes: ['local', 'import'],
+        rule: { severity: 'error', name: 'no-circular' },
+        cycle: [
+          { name: 'apps/api/src/email/test-email-outbox.ts', dependencyTypes: ['local', 'import'] },
+          {
+            name: 'apps/api/src/email/email.service.ts',
+            dependencyTypes: ['local', 'type-only', 'import'],
+          },
+        ],
+      },
+    ]),
+  );
   const result = spawnSync(
     process.execPath,
     [
@@ -194,7 +215,7 @@ test('Dependency Cruiser rejects stale native baseline entries', (t) => {
       '--config',
       path.join(repositoryRoot, '.dependency-cruiser.cjs'),
       '--ignore-known',
-      path.join(repositoryRoot, '.dependency-cruiser-known-violations.json'),
+      staleBaseline,
       '--output-type',
       'err',
     ],
@@ -268,36 +289,44 @@ test('native ESLint baseline never suppresses a new file automatically', async (
   assert.equal(result.messages.filter((message) => message.ruleId === 'complexity').length, 1);
 });
 
-test('typed ESLint rules and the suppression baseline cover all production workspaces', async () => {
-  const eslint = new ESLint({
-    cwd: repositoryRoot,
-    applySuppressions: true,
-    suppressionsLocation: path.join(repositoryRoot, 'eslint-suppressions.json'),
-  });
-  const sourceFiles = [
-    'packages/shared/src/import-export/qsp/converter.ts',
-    'apps/api/src/main.ts',
-    'apps/web/src/main.tsx',
-  ];
-  const sourceConfigs = await Promise.all(
-    sourceFiles.map((file) => eslint.calculateConfigForFile(path.join(repositoryRoot, file))),
+test('typed ESLint rules cover all production workspaces and reject unsafe fixture values', async () => {
+  const fixtureDirectory = mkdtempSync(
+    path.join(repositoryRoot, 'packages/shared/src/__typed-rules-'),
   );
-  const [qspImporterResult] = await eslint.lintFiles([
-    'packages/shared/src/import-export/qsp/importer.test.ts',
-  ]);
+  try {
+    const fixturePath = path.join(fixtureDirectory, 'fixture.ts');
+    writeFileSync(fixturePath, "const value: string = JSON.parse('1');\n");
+    const eslint = new ESLint({
+      cwd: repositoryRoot,
+      applySuppressions: true,
+      suppressionsLocation: path.join(repositoryRoot, 'eslint-suppressions.json'),
+    });
+    const sourceFiles = [
+      'packages/shared/src/import-export/qsp/converter.ts',
+      'apps/api/src/main.ts',
+      'apps/web/src/main.tsx',
+    ];
+    const sourceConfigs = await Promise.all(
+      sourceFiles.map((file) => eslint.calculateConfigForFile(path.join(repositoryRoot, file))),
+    );
+    const [unsafeFixture] = await eslint.lintFiles([fixturePath]);
 
-  for (const [index, sourceConfig] of sourceConfigs.entries()) {
-    for (const ruleId of typeAwareRuleIds) {
-      assert.equal(
-        sourceConfig.rules[ruleId][0],
-        2,
-        `${ruleId} must be an error for ${sourceFiles[index]}`,
-      );
+    for (const [index, sourceConfig] of sourceConfigs.entries()) {
+      for (const ruleId of typeAwareRuleIds) {
+        assert.equal(
+          sourceConfig.rules[ruleId][0],
+          2,
+          `${ruleId} must be an error for ${sourceFiles[index]}`,
+        );
+      }
     }
+    assert.ok(
+      unsafeFixture.messages.some(
+        ({ ruleId }) => ruleId === '@typescript-eslint/no-unsafe-assignment',
+      ),
+    );
+    assert.deepEqual(unsafeFixture.suppressedMessages, []);
+  } finally {
+    rmSync(fixtureDirectory, { recursive: true, force: true });
   }
-  assert.ok(
-    qspImporterResult.suppressedMessages.some(
-      ({ ruleId }) => ruleId === '@typescript-eslint/no-unsafe-assignment',
-    ),
-  );
 });

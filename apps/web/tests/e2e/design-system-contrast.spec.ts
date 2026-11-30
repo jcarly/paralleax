@@ -139,6 +139,7 @@ test('applies the focus and help contrast to the rendered Simulation Editor', as
 
   await expect(page.locator('.simulation-body-preview .story-body')).toBeVisible();
   await page.locator('.simulation-body-preview').focus();
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('textbox', { name: 'Current interaction content' })).toBeVisible();
   await expectTextContrast(page.locator('.simulation-controls small'), 4.5);
   const richTextSurface = page.getByRole('textbox', { name: 'Current interaction content' });

@@ -39,7 +39,12 @@ it('verifies a new account before issuing a session, then logs out', async () =>
     })
     .expect(403);
 
-  await agent.post('/api/auth/verify-email').send({ token: tokenFromLastEmail() }).expect(200);
+  const verification = await agent
+    .post('/api/auth/verify-email')
+    .send({ token: tokenFromLastEmail() });
+  if (verification.status !== 200) {
+    throw new Error(`Email verification failed: ${JSON.stringify(verification.body)}`);
+  }
   const verifiedUser = await agent.get('/api/auth/me').expect(200);
   expect(readProperty(verifiedUser.body, 'email')).toBe('author@example.com');
   expect(typeof readProperty(verifiedUser.body, 'emailVerifiedAt')).toBe('string');
@@ -98,7 +103,12 @@ it('resends verification, rotates passwords, and revokes other sessions through 
     .post('/api/auth/resend-verification')
     .send({ email: 'security@example.com' })
     .expect(204);
-  await agent.post('/api/auth/verify-email').send({ token: tokenFromLastEmail() }).expect(200);
+  const verification = await agent
+    .post('/api/auth/verify-email')
+    .send({ token: tokenFromLastEmail() });
+  if (verification.status !== 200) {
+    throw new Error(`Email verification failed: ${JSON.stringify(verification.body)}`);
+  }
   await agent
     .post('/api/auth/login')
     .send({ email: 'security@example.com', password: 'correct horse battery staple' })
@@ -175,11 +185,15 @@ it('returns one conflict when the same email is registered concurrently', async 
 
 function tokenFromLastEmail() {
   const text = sentMessages.at(-1)?.text ?? '';
-  const token = text.match(/[?&]token=([^\s&]+)/u)?.[1];
+  const link = text.match(/https?:\/\/[^\s]+/u)?.[0];
+  if (typeof link !== 'string') {
+    throw new Error('Expected an account action link in the email');
+  }
+  const token = new URL(link).searchParams.get('token');
   if (typeof token !== 'string' || token === '') {
     throw new Error('Expected an account action token in the email');
   }
-  return decodeURIComponent(token);
+  return token;
 }
 
 function readProperty(value: unknown, key: string): unknown {

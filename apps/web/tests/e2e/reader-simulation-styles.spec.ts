@@ -266,6 +266,7 @@ test('allows in-place Simulation narrative editing', async ({ page }) => {
     'A brass door waits at the end of the hall.',
   );
   await page.locator('.simulation-body-preview').focus();
+  await page.keyboard.press('Enter');
   const body = page.getByRole('textbox', { name: 'Current interaction content' });
   await expect(body).toHaveText('A brass door waits at the end of the hall.');
   await body.focus();
@@ -369,6 +370,8 @@ async function preparePlayer(page: Page) {
           id: 'save-1',
           kind: 'manual',
           name: 'Before the journey',
+          currentInteractionId: null,
+          journeyLength: 0,
           createdAt: '2026-10-24T08:00:00.000Z',
           updatedAt: '2026-10-24T08:00:00.000Z',
         },

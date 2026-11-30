@@ -728,6 +728,9 @@
 .canvas[aria-busy='true'] * {
   cursor: wait;
 }
+.canvas[aria-busy='true'] .react-flow__pane {
+  cursor: wait;
+}
 .canvas .react-flow__background {
   opacity: 0.58;
 }

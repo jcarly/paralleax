@@ -192,9 +192,9 @@ async function readStandardFieldStates(form: Locator) {
 }
 
 async function readEffectFieldPresentation(card: Locator) {
-  const label = card.locator('.interaction-effect-fields label');
+  const label = card.locator('.interaction-effect-fields > label').first();
   const input = card.locator('.interaction-effect-fields input[type="number"]');
-  const select = card.locator('.interaction-effect-fields select');
+  const select = card.locator('.interaction-effect-fields > label').last().locator('select');
   const labelStyle = await label.evaluate((element) => {
     if (!(element instanceof HTMLLabelElement)) {
       throw new Error('Expected an effect field label');

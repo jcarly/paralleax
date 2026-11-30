@@ -32,11 +32,11 @@ export function InteractionStatEffectsSection(props: StatEffectsProps) {
   return (
     <section className="interaction-effect-group">
       <h4 className="sr-only">{t('interactionInspector.statEffects')}</h4>
-      {withStableOccurrenceKeys(effects, (effect) => JSON.stringify(effect)).map(
-        ({ item: effect, key }, index) => (
-          <StatEffectRow key={key} props={props} effect={effect} index={index} effects={effects} />
-        ),
-      )}
+      {withStableOccurrenceKeys(effects, (effect) =>
+        JSON.stringify([effect.itemId ?? null, effect.statId]),
+      ).map(({ item: effect, key }, index) => (
+        <StatEffectRow key={key} props={props} effect={effect} index={index} effects={effects} />
+      ))}
     </section>
   );
 }

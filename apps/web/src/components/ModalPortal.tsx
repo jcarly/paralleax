@@ -33,25 +33,8 @@ export function ModalPortal({
     if (!portal) {
       return;
     }
-
-    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
-      event.stopPropagation();
-      onDialogKeyDownRef.current?.({
-        key: event.key,
-        shiftKey: event.shiftKey,
-        currentTarget: portal,
-        preventDefault: () => {
-          event.preventDefault();
-        },
-      });
-    };
-
-    portal.addEventListener('keydown', handleKeyDown);
     const releaseIsolation = isolateModalDialog(portal, openerRef.current);
-    return () => {
-      portal.removeEventListener('keydown', handleKeyDown);
-      releaseIsolation();
-    };
+    return releaseIsolation;
   }, [onDialogKeyDownRef]);
 
   /* eslint-disable jsx-a11y-x/no-static-element-interactions -- This wrapper isolates portal events from the application; it is not a user-facing control. */
@@ -60,6 +43,17 @@ export function ModalPortal({
       className="modal-portal"
       ref={portalRef}
       tabIndex={-1}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        onDialogKeyDownRef.current?.({
+          key: event.key,
+          shiftKey: event.shiftKey,
+          currentTarget: event.currentTarget,
+          preventDefault: () => {
+            event.preventDefault();
+          },
+        });
+      }}
       onKeyUp={stopPortalPropagation}
       onMouseDown={stopPortalPropagation}
       onClick={stopPortalPropagation}

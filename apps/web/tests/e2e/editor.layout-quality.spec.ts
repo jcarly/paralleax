@@ -65,7 +65,7 @@ test('audits top-input routes in a two-interaction cycle after organization and 
 }, testInfo) => {
   const setup = createTwoInteractionCycleAudit();
   const layouts = await organizeAndReloadCycle(page, setup);
-  assertCycleLayoutPersistence(setup, layouts.organized, layouts.reloaded);
+  assertCycleLayoutPersistence(setup, layouts);
   const reports = await analyzeAndAttachCycleLayouts(testInfo, setup, layouts);
   console.info(`TWO_INTERACTION_CYCLE_QUALITY ${JSON.stringify(reports)}`);
   for (const report of reports) {

@@ -29,11 +29,15 @@ export function InteractionItemEffectsSection(props: ItemEffectsProps) {
   return (
     <section className="interaction-effect-group">
       <h4 className="sr-only">{t('interactionInspector.itemEffects')}</h4>
-      {withStableOccurrenceKeys(effects, (effect) => JSON.stringify(effect)).map(
-        ({ item: effect, key }, index) => (
-          <ItemEffectRow key={key} props={props} effect={effect} index={index} effects={effects} />
-        ),
-      )}
+      {withStableOccurrenceKeys(effects, (effect) =>
+        JSON.stringify([
+          effect.characterId ?? null,
+          effect.itemDefinitionId ?? null,
+          effect.itemId ?? null,
+        ]),
+      ).map(({ item: effect, key }, index) => (
+        <ItemEffectRow key={key} props={props} effect={effect} index={index} effects={effects} />
+      ))}
     </section>
   );
 }
@@ -52,10 +56,7 @@ function ItemEffectRow({
   const { t } = useTranslation();
   const summaryIndex = (props.interaction.statEffects?.length ?? 0) + index;
   return (
-    <details
-      className="interaction-effect-editor"
-      key={`${effect.characterId ?? ''}:${effect.itemDefinitionId ?? effect.itemId ?? index}`}
-    >
+    <details className="interaction-effect-editor">
       <summary>{props.effectSummaries[summaryIndex]?.label}</summary>
       <InteractionEffectCard
         title={t('interactionInspector.inventoryChange', { number: index + 1 })}

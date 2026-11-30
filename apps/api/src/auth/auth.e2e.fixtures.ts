@@ -151,7 +151,7 @@ class InMemoryAuthRepository {
       return Promise.resolve(undefined);
     }
     this.state.actionTokens.delete(tokenHash);
-    const user = this.state.users.get(token.userId);
+    const user = [...this.state.users.values()].find(({ id }) => id === token.userId);
     if (user !== undefined) {
       user.emailVerifiedAt = now;
     }
@@ -164,7 +164,7 @@ class InMemoryAuthRepository {
       return Promise.resolve(undefined);
     }
     this.state.actionTokens.delete(tokenHash);
-    const user = this.state.users.get(token.userId);
+    const user = [...this.state.users.values()].find(({ id }) => id === token.userId);
     if (user !== undefined) {
       user.passwordHash = passwordHash;
       removeSessions(this.state, user.id);

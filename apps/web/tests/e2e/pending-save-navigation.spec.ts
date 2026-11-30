@@ -1,4 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { z } from 'zod';
+import type { ReaderProgressState } from '@paralleax/shared';
 import {
   cloneStory,
   mockRuntimeStory,
@@ -6,6 +8,15 @@ import {
   paginated,
   prepareEditorPage,
 } from './editorTestHarness';
+
+const simulationProgressPayloadSchema = z
+  .object({
+    journeyInteractionIds: z.array(z.string()),
+    ownedItemIds: z.array(z.string()).optional(),
+    randomSeed: z.string().optional(),
+    stepStartedAt: z.array(z.string()).optional(),
+  })
+  .strict();
 
 test('guards browser Back while an editor save is in flight', async ({ page }) => {
   await prepareEditorPage(page);
@@ -144,19 +155,20 @@ test('guards a failed editor save and allows navigation after a successful retry
 
 test('guards Simulation edits and clears the guard after saving', async ({ page }) => {
   await prepareEditorPage(page);
-  await mockRuntimeStory(page, cloneStory());
+  let runtimeStory = cloneStory();
+  await mockRuntimeStory(page, () => runtimeStory);
   await page.route('**/api/stories?**', (route) => route.fulfill({ json: paginated([]) }));
-  await page.route('**/api/stories/story-1/progress/simulation', (route) =>
-    route.fulfill({ json: { progress: null } }),
-  );
+  await mockSimulationProgress(page);
   let releaseSave = () => {};
   const saveRelease = new Promise<void>((resolve) => {
     releaseSave = resolve;
   });
   const updated = cloneStory();
   updated.interactions[0].title = 'Edited in Simulation';
+  updated.revision = 2;
   await page.route('**/api/stories/story-1/interactions/interaction-1', async (route) => {
     await saveRelease;
+    runtimeStory = updated;
     await route.fulfill({
       json: { interaction: updated.interactions[0], revision: 2, updatedAt: updated.updatedAt },
     });
@@ -179,3 +191,24 @@ test('guards Simulation edits and clears the guard after saving', async ({ page 
   await page.getByRole('link', { name: 'Stories', exact: true }).click();
   await expect(page).toHaveURL('/');
 });
+
+async function mockSimulationProgress(page: Page) {
+  await page.route('**/api/stories/story-1/progress/simulation', async (route) => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({ json: { progress: null } });
+      return;
+    }
+    const payload = simulationProgressPayloadSchema.parse(route.request().postDataJSON());
+    const state: ReaderProgressState = {
+      version: 4,
+      ...payload,
+      currentInteractionId: payload.journeyInteractionIds.at(-1) ?? null,
+      visitedInteractionIds: payload.journeyInteractionIds,
+      currentDateTime: '2000-01-03T08:00:00.000Z',
+      currentLocationId: null,
+      statValues: {},
+      ownedItemIds: payload.ownedItemIds ?? [],
+    };
+    await route.fulfill({ json: { state, updatedAt: '2026-07-14T08:00:00.000Z' } });
+  });
+}

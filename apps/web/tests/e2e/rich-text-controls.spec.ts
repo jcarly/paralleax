@@ -38,6 +38,7 @@ async function expectSimulationRemovalStyles(page: Page) {
   await expect(page.locator('.simulation-body-preview .story-body')).toContainText('Continue');
   await expect(page.locator('.simulation-body-preview .story-body')).toContainText('Secret clue');
   await page.locator('.simulation-body-preview').focus();
+  await page.keyboard.press('Enter');
   const content = page.getByRole('textbox', { name: 'Current interaction content' });
   await expect(content).toContainText('Continue');
   await expect(content).toContainText('Secret clue');
