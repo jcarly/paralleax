@@ -1,4 +1,4 @@
-Warning: truncated output (original token count: 33896)
+Warning: truncated output (original token count: 33898)
 Total output lines: 1926
 
 # Code Quality Backlog
@@ -611,7 +611,7 @@ are not prerequisites for disposable author sessions.
 
 ## P2 — Static Analysis
 
-**Current policy (2026-11-03):** the strict quality-gate initi…13896 tokens truncated…   palette statements are accurate; no unapproved visual decision is recorded
+**Current policy (2026-11-03):** the strict quality-gate initi…13898 tokens truncated…   palette statements are accurate; no unapproved visual decision is recorded
       as settled. **Completed 2026-10-24:** design-system references now describe
       current semantic selection/Trigger tokens, mixed spacing units, and the
       unadopted icon-family proposal without settling future palette choices;
