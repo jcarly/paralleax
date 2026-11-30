@@ -1,6 +1,10 @@
 import type { Connection } from '@xyflow/react';
-import type { Interaction, Story } from '@paralleax/shared';
-import { findTriggerConnectionConflict } from '@paralleax/shared';
+import {
+  isNonEmptyString,
+  type Interaction,
+  type Story,
+  findTriggerConnectionConflict,
+} from '@paralleax/shared';
 
 export interface PendingConnection {
   sourceId: string;
@@ -71,7 +75,12 @@ export function getPendingTriggerInputConnection(
   targetId: string | undefined,
   triggerId: string | undefined,
 ): PendingTriggerInputConnection | undefined {
-  if (!story || !sourceId || !targetId || !triggerId) {
+  if (
+    !story ||
+    !isNonEmptyString(sourceId) ||
+    !isNonEmptyString(targetId) ||
+    !isNonEmptyString(triggerId)
+  ) {
     return undefined;
   }
   const target = findTargetForValidTriggerInputConnection(story, sourceId, targetId);

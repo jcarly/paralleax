@@ -1,227 +1,64 @@
-import { STORY_EDITOR_PAGE_SIZE, STORY_LIST_PAGE_SIZE } from '@paralleax/shared';
-import type {
-  CharacterMutationResult,
-  ChoiceScriptImportReport,
-  ChoiceScriptSourceFile,
-  QspImportReport,
-  QspSourceFormat,
-  NativeStoryImportSummary,
-  NativeStoryImportResult,
-  CommentAnchor,
-  CharacterItemMutationResult,
-  CharacterItemDeletionResult,
-  CharacterStatMutationResult,
-  CharacterStatDeletionResult,
-  CreateReaderSaveInput,
-  CreateCharacterInput,
-  CreateStatAssignmentInput,
-  CreateCharacterItemInput,
-  CreateCharacterStatInput,
-  CreateInteractionInput,
-  CreateGraphDecorationInput,
-  CreateGroupInput,
-  CreateItemDefinitionInput,
-  CreateLocationInput,
-  CreateStatDefinitionInput,
-  InteractionMutationResult,
-  InteractionDeletionResult,
-  GraphDecorationMutationResult,
-  GraphDecorationDeletionResult,
-  GroupMutationResult,
-  GroupDeletionResult,
-  UpdateGroupInput,
-  ItemDefinitionMutationResult,
-  LocationMutationResult,
-  MoveItemInstanceInput,
-  PaginatedResult,
-  ReaderProgress,
-  ReaderAutosaveMode,
-  ReaderSave,
-  ReaderSaveSummary,
-  SaveReaderProgressInput,
-  StatDefinitionMutationResult,
-  Story,
-  StoryEditorBootstrap,
-  StoryEditorContextPage,
-  StoryEditorInteractionContentPage,
-  StoryEditorInteractionPage,
-  StoryEditorTriggerContentPage,
-  StoryEditorTriggerPage,
-  StoryHistory,
-  StoryHistoryMutationResult,
-  StoryGraphPositionUpdates,
-  StoryMutationMetadata,
-  StoryRuntimeBootstrap,
-  StoryRuntimeContextPage,
-  StoryRuntimeSlice,
-  StoryRuntimeSliceRequest,
-  StoryCommentThread,
-  StorySummary,
-  StoryListOptions,
-  TriggerMutationResult,
-  TriggerDeletionResult,
-  UpdateInteractionInput,
-  UpdateStatAssignmentInput,
-  UpdateGraphDecorationInput,
-  UpdateItemDefinitionInput,
-  UpdateCharacterInput,
-  UpdateCharacterStatInput,
-  UpdateLocationInput,
-  UpdateStatDefinitionInput,
-  UpdateTriggerInput,
-  UpdateStoryInput,
-  StoryAccessConfiguration,
-  StoryAccessSettings,
-  StoryCollaboratorRole,
-  UserRole,
+import {
+  isNonEmptyString,
+  STORY_EDITOR_PAGE_SIZE,
+  STORY_LIST_PAGE_SIZE,
+  type ChoiceScriptSourceFile,
+  type QspSourceFormat,
+  type NativeStoryImportSummary,
+  type NativeStoryImportResult,
+  type CommentAnchor,
+  type CreateReaderSaveInput,
+  type PaginatedResult,
+  type ReaderProgress,
+  type ReaderAutosaveMode,
+  type ReaderSave,
+  type ReaderSaveSummary,
+  type SaveReaderProgressInput,
+  type StoryEditorBootstrap,
+  type StoryEditorContextPage,
+  type StoryEditorInteractionContentPage,
+  type StoryEditorInteractionPage,
+  type StoryEditorTriggerContentPage,
+  type StoryEditorTriggerPage,
+  type StoryHistory,
+  type StoryHistoryMutationResult,
+  type StoryGraphPositionUpdates,
+  type StoryMutationMetadata,
+  type StoryRuntimeBootstrap,
+  type StoryRuntimeContextPage,
+  type StoryRuntimeSlice,
+  type StoryRuntimeSliceRequest,
+  type StoryCommentThread,
+  type Story,
+  type StorySummary,
+  type StoryListOptions,
+  type UpdateStoryInput,
+  type StoryAccessConfiguration,
+  type StoryAccessSettings,
+  type StoryCollaboratorRole,
+  type UserRole,
 } from '@paralleax/shared';
+import type {
+  AuthUser,
+  ChoiceScriptImportResponse,
+  ManagedUser,
+  QspImportResponse,
+  RegistrationResult,
+  UnlimitedQspImportInput,
+} from './api.types.js';
+export type {
+  AuthUser,
+  ChoiceScriptImportResponse,
+  ManagedUser,
+  QspImportResponse,
+  RegistrationResult,
+  StoryImportResponse,
+  UnlimitedQspImportInput,
+} from './api.types.js';
 
-export class ApiError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly code?: string,
-    readonly requestId?: string,
-    readonly details?: unknown,
-  ) {
-    super(message);
-    this.name = 'ApiError';
-  }
-}
-
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`/api${path}`, {
-    headers: { 'Content-Type': 'application/json' },
-    ...init,
-  });
-  if (!response.ok) {
-    throw apiError(path, response.status, await response.text());
-  }
-  return response.status === 204 ? (undefined as T) : (response.json() as Promise<T>);
-}
-
-function uploadBinary<T>(
-  path: string,
-  content: Blob,
-  onUploadProgress?: (percentage: number) => void,
-  signal?: AbortSignal,
-): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const xhr = createBinaryUploadRequest({
-      path,
-      onUploadProgress,
-      signal,
-      resolve,
-      reject,
-    });
-    xhr?.send(content);
-  });
-}
-
-interface BinaryUploadRequestContext<T> {
-  path: string;
-  onUploadProgress: ((percentage: number) => void) | undefined;
-  signal: AbortSignal | undefined;
-  resolve: (value: T | PromiseLike<T>) => void;
-  reject: (reason?: unknown) => void;
-}
-
-interface BinaryUploadResponseContext<T> {
-  path: string;
-  xhr: XMLHttpRequest;
-  cleanup: () => void;
-  resolve: (value: T | PromiseLike<T>) => void;
-  reject: (reason?: unknown) => void;
-}
-
-function createBinaryUploadRequest<T>(context: BinaryUploadRequestContext<T>) {
-  const { path, onUploadProgress, signal, resolve, reject } = context;
-  const xhr = new XMLHttpRequest();
-  const abort = () => {
-    xhr.abort();
-  };
-  const cleanup = () => signal?.removeEventListener('abort', abort);
-  const rejectCancelled = () => {
-    cleanup();
-    reject(new ApiError('The request was cancelled', 0, 'REQUEST_CANCELLED'));
-  };
-
-  xhr.open('POST', `/api${path}`);
-  xhr.setRequestHeader('Content-Type', 'application/octet-stream');
-  xhr.upload.onprogress = (event) => {
-    if (!event.lengthComputable || event.total <= 0) {
-      return;
-    }
-    onUploadProgress?.(Math.min(100, Math.round((event.loaded / event.total) * 100)));
-  };
-  xhr.upload.onload = () => onUploadProgress?.(100);
-  xhr.onload = () => {
-    handleBinaryUploadResponse({ path, xhr, cleanup, resolve, reject });
-  };
-  xhr.onerror = () => {
-    cleanup();
-    reject(new ApiError('The server could not be reached', 0, 'NETWORK_UNAVAILABLE'));
-  };
-  xhr.onabort = rejectCancelled;
-
-  if (signal?.aborted) {
-    rejectCancelled();
-    return undefined;
-  }
-  signal?.addEventListener('abort', abort, { once: true });
-  return xhr;
-}
-
-function handleBinaryUploadResponse<T>(context: BinaryUploadResponseContext<T>) {
-  const { path, xhr, cleanup, resolve, reject } = context;
-  if (xhr.status < 200 || xhr.status >= 300) {
-    cleanup();
-    reject(apiError(path, xhr.status, xhr.responseText));
-    return;
-  }
-  try {
-    cleanup();
-    resolve(xhr.status === 204 ? (undefined as T) : (JSON.parse(xhr.responseText) as T));
-  } catch {
-    cleanup();
-    reject(
-      new ApiError(
-        'The server returned an invalid JSON response',
-        xhr.status,
-        'INVALID_SERVER_RESPONSE',
-      ),
-    );
-  }
-}
-
-function apiError(path: string, status: number, body: string) {
-  if (status === 401 && !path.startsWith('/auth/')) {
-    window.dispatchEvent(new Event('paralleax:session-expired'));
-  }
-  let message = body || `HTTP ${status}`;
-  let code: string | undefined;
-  let requestId: string | undefined;
-  let details: unknown;
-  try {
-    const error = JSON.parse(body) as {
-      code?: string;
-      message?: string | string[];
-      requestId?: string;
-      details?: unknown;
-    };
-    if (Array.isArray(error.message)) {
-      message = error.message.join(', ');
-    } else if (error.message) {
-      message = error.message;
-    }
-    code = error.code;
-    requestId = error.requestId;
-    details = error.details;
-  } catch {
-    // Preserve plain-text and non-JSON error responses.
-  }
-  return new ApiError(message, status, code, requestId, details);
-}
+export { ApiError } from './apiTransport';
+import * as apiResponseSchemas from './apiResponseSchemas.js';
+import { request, uploadBinary } from './apiTransport';
 
 function readerProgressPath(storyId: string, mode: ReaderAutosaveMode): string {
   return `/stories/${storyId}/progress${mode === 'simulation' ? '/simulation' : ''}`;
@@ -240,120 +77,100 @@ function storyListPath(path: string, options: Partial<StoryListOptions>): string
     sort: options.sort ?? 'updated',
   });
   const query = options.query?.trim();
-  if (query) {
+  if (isNonEmptyString(query)) {
     search.set('query', query);
   }
   return `${path}?${search.toString()}`;
 }
 
-export interface AuthUser {
-  id: string;
-  email: string;
-  displayName: string;
-  role: UserRole;
-  createdAt: string;
-  emailVerifiedAt?: string;
-}
-export type RegistrationResult =
-  { email: string; verificationRequired: true } | { user: AuthUser; verificationRequired: false };
-export interface ManagedUser {
-  id: string;
-  email: string;
-  displayName: string;
-  role: UserRole;
-  createdAt: string;
-}
-type InteractionSaveResponse = InteractionMutationResult | Story;
-type TriggerSaveResponse = TriggerMutationResult | Story;
-export type StoryImportResponse<TReport> =
-  | { status: 'confirmation_required'; importId: string; report: TReport }
-  | { status: 'imported'; importId: string; story: StorySummary; report: TReport };
-export type ChoiceScriptImportResponse = StoryImportResponse<ChoiceScriptImportReport>;
-export type QspImportResponse = StoryImportResponse<QspImportReport>;
+import { storyMutationApi } from './apiStoryMutations';
+
 export const api = {
-  me: () => request<AuthUser>('/auth/me'),
+  me: () => request<AuthUser>('/auth/me', undefined, apiResponseSchemas.authUserSchema),
   register: (email: string, password: string, displayName: string) =>
     request<RegistrationResult>('/auth/register', {
       method: 'POST',
       body: JSON.stringify({ email, password, displayName }),
-    }),
+    }, apiResponseSchemas.registrationResultSchema),
   login: (email: string, password: string) =>
     request<AuthUser>('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
-    }),
+    }, apiResponseSchemas.authUserSchema),
   verifyEmail: (token: string) =>
     request<AuthUser>('/auth/verify-email', {
       method: 'POST',
       body: JSON.stringify({ token }),
-    }),
+    }, apiResponseSchemas.authUserSchema),
   resendVerification: (email: string) =>
     request<void>('/auth/resend-verification', {
       method: 'POST',
       body: JSON.stringify({ email }),
-    }),
+    }, apiResponseSchemas.emptyResponseSchema),
   requestPasswordReset: (email: string) =>
     request<void>('/auth/password-reset', {
       method: 'POST',
       body: JSON.stringify({ email }),
-    }),
+    }, apiResponseSchemas.emptyResponseSchema),
   resetPassword: (token: string, password: string) =>
     request<AuthUser>('/auth/password-reset/confirm', {
       method: 'POST',
       body: JSON.stringify({ token, password }),
-    }),
-  logout: () => request<void>('/auth/logout', { method: 'POST' }),
+    }, apiResponseSchemas.authUserSchema),
+  logout: () => request<void>('/auth/logout', { method: 'POST' }, apiResponseSchemas.emptyResponseSchema),
   updateCurrentUser: (displayName: string) =>
     request<AuthUser>('/auth/me', {
       method: 'PATCH',
       body: JSON.stringify({ displayName }),
-    }),
+    }, apiResponseSchemas.authUserSchema),
   changePassword: (currentPassword: string, password: string) =>
     request<AuthUser>('/auth/me/password', {
       method: 'PATCH',
       body: JSON.stringify({ currentPassword, password }),
-    }),
-  revokeOtherSessions: () => request<void>('/auth/sessions/revoke-others', { method: 'POST' }),
-  listUsers: () => request<ManagedUser[]>('/admin/users'),
+    }, apiResponseSchemas.authUserSchema),
+  revokeOtherSessions: () => request<void>('/auth/sessions/revoke-others', { method: 'POST' }, apiResponseSchemas.emptyResponseSchema),
+  listUsers: () => request<ManagedUser[]>('/admin/users', undefined, apiResponseSchemas.managedUserArraySchema),
   updateUserRole: (id: string, role: UserRole) =>
     request<ManagedUser>(`/admin/users/${id}`, {
       method: 'PATCH',
       body: JSON.stringify({ role }),
-    }),
+    }, apiResponseSchemas.managedUserSchema),
   listStories: (options: Partial<StoryListOptions> = {}) =>
-    request<PaginatedResult<StorySummary>>(storyListPath('/stories', options)),
+    request<PaginatedResult<StorySummary>>(storyListPath('/stories', options), undefined, apiResponseSchemas.storySummaryPageSchema),
   listPublicStories: (options: Partial<StoryListOptions> = {}) =>
-    request<PaginatedResult<StorySummary>>(storyListPath('/stories/public', options)),
-  getStory: (id: string) => request<Story>(`/stories/${id}`),
+    request<PaginatedResult<StorySummary>>(storyListPath('/stories/public', options), undefined, apiResponseSchemas.storySummaryPageSchema),
+  getStory: (id: string) => request<Story>(`/stories/${id}`, undefined, apiResponseSchemas.storySchema),
   getStoryRuntimeBootstrap: (id: string) =>
-    request<StoryRuntimeBootstrap>(`/stories/${id}/runtime`),
+    request<StoryRuntimeBootstrap>(`/stories/${id}/runtime`, undefined, apiResponseSchemas.storyEditorBootstrapSchema),
   getStoryRuntimeContextPage: (id: string, page: number, pageSize = STORY_EDITOR_PAGE_SIZE) =>
     request<StoryRuntimeContextPage>(
-      paginationPath(`/stories/${id}/runtime/context`, page, pageSize),
+      paginationPath(`/stories/${id}/runtime/context`, page, pageSize), undefined, apiResponseSchemas.storyEditorContextPageSchema,
     ),
   getStoryRuntimeSlice: (id: string, input: Partial<StoryRuntimeSliceRequest> = {}) =>
     request<StoryRuntimeSlice>(`/stories/${id}/runtime/slice`, {
       method: 'POST',
       body: JSON.stringify({
-        ...(input.currentInteractionId ? { currentInteractionId: input.currentInteractionId } : {}),
+        ...(isNonEmptyString(input.currentInteractionId)
+          ? { currentInteractionId: input.currentInteractionId }
+          : {}),
         ...(input.interactionIds ? { interactionIds: input.interactionIds } : {}),
         ...(input.includeOptions !== undefined ? { includeOptions: input.includeOptions } : {}),
         page: input.page ?? 1,
         pageSize: input.pageSize ?? STORY_EDITOR_PAGE_SIZE,
       }),
-    }),
-  getStoryEditorBootstrap: (id: string) => request<StoryEditorBootstrap>(`/stories/${id}/editor`),
+    }, apiResponseSchemas.storyRuntimeSliceSchema),
+  getStoryEditorBootstrap: (id: string) => request<StoryEditorBootstrap>(`/stories/${id}/editor`, undefined, apiResponseSchemas.storyEditorBootstrapSchema),
   getStoryEditorContextPage: (id: string, page: number, pageSize = STORY_EDITOR_PAGE_SIZE) =>
     request<StoryEditorContextPage>(
-      paginationPath(`/stories/${id}/editor/context`, page, pageSize),
+      paginationPath(`/stories/${id}/editor/context`, page, pageSize), undefined, apiResponseSchemas.storyEditorContextPageSchema,
     ),
   getStoryEditorInteractionPage: (id: string, page: number, pageSize = STORY_EDITOR_PAGE_SIZE) =>
     request<StoryEditorInteractionPage>(
-      paginationPath(`/stories/${id}/editor/interactions`, page, pageSize),
+      paginationPath(`/stories/${id}/editor/interactions`, page, pageSize), undefined, apiResponseSchemas.storyEditorInteractionPageSchema,
     ),
   getStoryEditorTriggerPage: (id: string, page: number, pageSize = STORY_EDITOR_PAGE_SIZE) =>
     request<StoryEditorTriggerPage>(
-      paginationPath(`/stories/${id}/editor/triggers`, page, pageSize),
+      paginationPath(`/stories/${id}/editor/triggers`, page, pageSize), undefined, apiResponseSchemas.storyEditorTriggerPageSchema,
     ),
   getStoryEditorInteractionContentPage: (
     id: string,
@@ -361,18 +178,18 @@ export const api = {
     pageSize = STORY_EDITOR_PAGE_SIZE,
   ) =>
     request<StoryEditorInteractionContentPage>(
-      paginationPath(`/stories/${id}/editor/content/interactions`, page, pageSize),
+      paginationPath(`/stories/${id}/editor/content/interactions`, page, pageSize), undefined, apiResponseSchemas.storyEditorInteractionContentPageSchema,
     ),
   getStoryEditorTriggerContentPage: (id: string, page: number, pageSize = STORY_EDITOR_PAGE_SIZE) =>
     request<StoryEditorTriggerContentPage>(
-      paginationPath(`/stories/${id}/editor/content/triggers`, page, pageSize),
+      paginationPath(`/stories/${id}/editor/content/triggers`, page, pageSize), undefined, apiResponseSchemas.storyEditorTriggerContentPageSchema,
     ),
-  getStoryHistory: (id: string) => request<StoryHistory>(`/stories/${id}/history`),
+  getStoryHistory: (id: string) => request<StoryHistory>(`/stories/${id}/history`, undefined, apiResponseSchemas.storyHistorySchema),
   undoStoryChange: (id: string) =>
-    request<StoryHistoryMutationResult>(`/stories/${id}/history/undo`, { method: 'POST' }),
+    request<StoryHistoryMutationResult>(`/stories/${id}/history/undo`, { method: 'POST' }, apiResponseSchemas.storyHistoryMutationResultSchema),
   redoStoryChange: (id: string) =>
-    request<StoryHistoryMutationResult>(`/stories/${id}/history/redo`, { method: 'POST' }),
-  getStoryAccess: (id: string) => request<StoryAccessConfiguration>(`/stories/${id}/access`),
+    request<StoryHistoryMutationResult>(`/stories/${id}/history/redo`, { method: 'POST' }, apiResponseSchemas.storyHistoryMutationResultSchema),
+  getStoryAccess: (id: string) => request<StoryAccessConfiguration>(`/stories/${id}/access`, undefined, apiResponseSchemas.storyAccessConfigurationSchema),
   updateStoryAccess: (id: string, settings: StoryAccessSettings) =>
     request<StoryAccessConfiguration>(`/stories/${id}/access`, {
       method: 'PATCH',
@@ -381,16 +198,16 @@ export const api = {
         editPolicy: settings.editPolicy,
         commentPolicy: settings.commentPolicy,
       }),
-    }),
+    }, apiResponseSchemas.storyAccessConfigurationSchema),
   setStoryCollaborator: (id: string, email: string, role: StoryCollaboratorRole) =>
     request<StoryAccessConfiguration>(`/stories/${id}/access/collaborators`, {
       method: 'POST',
       body: JSON.stringify({ email, role }),
-    }),
+    }, apiResponseSchemas.storyAccessConfigurationSchema),
   removeStoryCollaborator: (id: string, userId: string) =>
-    request<void>(`/stories/${id}/access/collaborators/${userId}`, { method: 'DELETE' }),
+    request<void>(`/stories/${id}/access/collaborators/${userId}`, { method: 'DELETE' }, apiResponseSchemas.emptyResponseSchema),
   getReaderProgress: (storyId: string, mode: ReaderAutosaveMode = 'reader') =>
-    request<{ progress: ReaderProgress | null }>(readerProgressPath(storyId, mode)).then(
+    request<{ progress: ReaderProgress | null }>(readerProgressPath(storyId, mode), undefined, apiResponseSchemas.readerProgressEnvelopeSchema).then(
       ({ progress }) => progress,
     ),
   saveReaderProgress: (
@@ -401,29 +218,29 @@ export const api = {
     request<ReaderProgress>(readerProgressPath(storyId, mode), {
       method: 'PATCH',
       body: JSON.stringify(input),
-    }),
+    }, apiResponseSchemas.readerProgressSchema),
   deleteReaderProgress: (storyId: string, mode: ReaderAutosaveMode = 'reader') =>
-    request<void>(readerProgressPath(storyId, mode), { method: 'DELETE' }),
+    request<void>(readerProgressPath(storyId, mode), { method: 'DELETE' }, apiResponseSchemas.emptyResponseSchema),
   listReaderSaves: (storyId: string) =>
-    request<ReaderSaveSummary[]>(`/stories/${storyId}/progress/saves`),
+    request<ReaderSaveSummary[]>(`/stories/${storyId}/progress/saves`, undefined, apiResponseSchemas.readerSaveSummaryArraySchema),
   getReaderSave: (storyId: string, saveId: string) =>
-    request<ReaderSave>(`/stories/${storyId}/progress/saves/${saveId}`),
+    request<ReaderSave>(`/stories/${storyId}/progress/saves/${saveId}`, undefined, apiResponseSchemas.readerSaveSchema),
   createReaderSave: (storyId: string, input: CreateReaderSaveInput) =>
     request<ReaderSave>(`/stories/${storyId}/progress/saves`, {
       method: 'POST',
       body: JSON.stringify(input),
-    }),
+    }, apiResponseSchemas.readerSaveSchema),
   updateReaderSave: (storyId: string, saveId: string, input: CreateReaderSaveInput) =>
     request<ReaderSave>(`/stories/${storyId}/progress/saves/${saveId}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
-    }),
+    }, apiResponseSchemas.readerSaveSchema),
   deleteReaderSave: (storyId: string, saveId: string) =>
-    request<void>(`/stories/${storyId}/progress/saves/${saveId}`, { method: 'DELETE' }),
+    request<void>(`/stories/${storyId}/progress/saves/${saveId}`, { method: 'DELETE' }, apiResponseSchemas.emptyResponseSchema),
   createStory: (title: string) =>
-    request<Story>('/stories', { method: 'POST', body: JSON.stringify({ title }) }),
+    request<Story>('/stories', { method: 'POST', body: JSON.stringify({ title }) }, apiResponseSchemas.storySchema),
   createDemoStories: () =>
-    request<Story[]>('/stories/demo', { method: 'POST', body: JSON.stringify({}) }),
+    request<Story[]>('/stories/demo', { method: 'POST', body: JSON.stringify({}) }, apiResponseSchemas.storyArraySchema),
   importChoiceScript: (
     files: ChoiceScriptSourceFile[],
     confirmWarnings = false,
@@ -433,16 +250,16 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ files, ...(confirmWarnings ? { confirmWarnings: true } : {}) }),
       ...(signal ? { signal } : {}),
-    }),
+    }, apiResponseSchemas.choiceScriptImportResponseSchema),
   previewNativeStory: (file: Blob, signal?: AbortSignal) =>
     uploadBinary<NativeStoryImportSummary>(
       '/stories/imports/native/preview',
-      file,
+      file, apiResponseSchemas.nativeStoryImportSummarySchema,
       undefined,
       signal,
     ),
   importNativeStory: (file: Blob, signal?: AbortSignal) =>
-    uploadBinary<NativeStoryImportResult>('/stories/imports/native', file, undefined, signal),
+    uploadBinary<NativeStoryImportResult>('/stories/imports/native', file, apiResponseSchemas.nativeStoryImportResultSchema, undefined, signal),
   importQsp: (
     file: { name: string; format: QspSourceFormat; contentBase64: string },
     confirmWarnings = false,
@@ -454,47 +271,47 @@ export const api = {
       body: JSON.stringify({
         file,
         ...(confirmWarnings ? { confirmWarnings: true } : {}),
-        ...(progressId ? { progressId } : {}),
+        ...(isNonEmptyString(progressId) ? { progressId } : {}),
       }),
       signal,
-    }),
-  importUnlimitedQsp: (
-    file: { name: string; format: QspSourceFormat; content: Blob },
-    onUploadProgress?: (percentage: number) => void,
+    }, apiResponseSchemas.qspImportResponseSchema),
+  importUnlimitedQsp: ({
+    file,
+    onUploadProgress,
     confirmWarnings = false,
-    progressId?: string,
-    signal?: AbortSignal,
-  ) =>
+    progressId,
+    signal,
+  }: UnlimitedQspImportInput) =>
     uploadBinary<QspImportResponse>(
-      `/stories/imports/qsp/admin?name=${encodeURIComponent(file.name)}&format=${file.format}${confirmWarnings ? '&confirmWarnings=true' : ''}${progressId ? `&progressId=${encodeURIComponent(progressId)}` : ''}`,
-      file.content,
+      `/stories/imports/qsp/admin?name=${encodeURIComponent(file.name)}&format=${file.format}${confirmWarnings ? '&confirmWarnings=true' : ''}${isNonEmptyString(progressId) ? `&progressId=${encodeURIComponent(progressId)}` : ''}`,
+      file.content, apiResponseSchemas.qspImportResponseSchema,
       onUploadProgress,
       signal,
     ),
   renameStory: (id: string, title: string) =>
-    request<Story>(`/stories/${id}`, { method: 'PATCH', body: JSON.stringify({ title }) }),
+    request<Story>(`/stories/${id}`, { method: 'PATCH', body: JSON.stringify({ title }) }, apiResponseSchemas.storySchema),
   updateStory: (id: string, input: UpdateStoryInput) =>
-    request<Story>(`/stories/${id}`, { method: 'PATCH', body: JSON.stringify(input) }),
-  deleteStory: (id: string) => request<void>(`/stories/${id}`, { method: 'DELETE' }),
+    request<Story>(`/stories/${id}`, { method: 'PATCH', body: JSON.stringify(input) }, apiResponseSchemas.storySchema),
+  deleteStory: (id: string) => request<void>(`/stories/${id}`, { method: 'DELETE' }, apiResponseSchemas.emptyResponseSchema),
   updateStoryGraphPositions: (id: string, input: StoryGraphPositionUpdates) =>
     request<StoryMutationMetadata>(`/stories/${id}/graph/positions`, {
       method: 'PATCH',
       body: JSON.stringify(input),
-    }),
+    }, apiResponseSchemas.storyMutationMetadataSchema),
   listCommentThreads: (storyId: string, includeDeleted = false) =>
     request<StoryCommentThread[]>(
-      `/stories/${storyId}/comment-threads${includeDeleted ? '?includeDeleted=true' : ''}`,
+      `/stories/${storyId}/comment-threads${includeDeleted ? '?includeDeleted=true' : ''}`, undefined, apiResponseSchemas.storyCommentThreadArraySchema,
     ),
   createCommentThread: (storyId: string, anchor: CommentAnchor, body: string) =>
     request<StoryCommentThread>(`/stories/${storyId}/comment-threads`, {
       method: 'POST',
       body: JSON.stringify({ anchor, body }),
-    }),
+    }, apiResponseSchemas.storyCommentThreadSchema),
   addCommentMessage: (storyId: string, threadId: string, body: string) =>
     request<StoryCommentThread>(`/stories/${storyId}/comment-threads/${threadId}/messages`, {
       method: 'POST',
       body: JSON.stringify({ body }),
-    }),
+    }, apiResponseSchemas.storyCommentThreadSchema),
   updateCommentThreadStatus: (
     storyId: string,
     threadId: string,
@@ -503,198 +320,19 @@ export const api = {
     request<StoryCommentThread>(`/stories/${storyId}/comment-threads/${threadId}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ status }),
-    }),
+    }, apiResponseSchemas.storyCommentThreadSchema),
   updateCommentThreadAnchor: (storyId: string, threadId: string, anchor: CommentAnchor) =>
     request<StoryCommentThread>(`/stories/${storyId}/comment-threads/${threadId}/anchor`, {
       method: 'PATCH',
       body: JSON.stringify({ anchor }),
-    }),
+    }, apiResponseSchemas.storyCommentThreadSchema),
   deleteCommentThread: (storyId: string, threadId: string) =>
     request<StoryCommentThread>(`/stories/${storyId}/comment-threads/${threadId}`, {
       method: 'DELETE',
-    }),
+    }, apiResponseSchemas.storyCommentThreadSchema),
   restoreCommentThread: (storyId: string, threadId: string) =>
     request<StoryCommentThread>(`/stories/${storyId}/comment-threads/${threadId}/restore`, {
       method: 'PATCH',
-    }),
-  createInteraction: (storyId: string, input: CreateInteractionInput) =>
-    request<InteractionSaveResponse>(`/stories/${storyId}/interactions`, {
-      method: 'POST',
-      body: JSON.stringify(input),
-    }),
-  updateInteraction: (storyId: string, interactionId: string, input: UpdateInteractionInput) =>
-    request<InteractionSaveResponse>(`/stories/${storyId}/interactions/${interactionId}`, {
-      method: 'PATCH',
-      body: JSON.stringify(input),
-    }),
-  deleteInteraction: (storyId: string, interactionId: string) =>
-    request<InteractionDeletionResult>(`/stories/${storyId}/interactions/${interactionId}`, {
-      method: 'DELETE',
-    }),
-  createGraphDecoration: (storyId: string, input: CreateGraphDecorationInput) =>
-    request<GraphDecorationMutationResult>(`/stories/${storyId}/graph-decorations`, {
-      method: 'POST',
-      body: JSON.stringify(input),
-    }),
-  createGroup: (storyId: string, input: CreateGroupInput) =>
-    request<GroupMutationResult>(`/stories/${storyId}/groups`, {
-      method: 'POST',
-      body: JSON.stringify(input),
-    }),
-  updateGroup: (storyId: string, groupId: string, input: UpdateGroupInput) =>
-    request<GroupMutationResult>(`/stories/${storyId}/groups/${groupId}`, {
-      method: 'PATCH',
-      body: JSON.stringify(input),
-    }),
-  deleteGroup: (storyId: string, groupId: string) =>
-    request<GroupDeletionResult>(`/stories/${storyId}/groups/${groupId}`, { method: 'DELETE' }),
-  updateGraphDecoration: (
-    storyId: string,
-    decorationId: string,
-    input: UpdateGraphDecorationInput,
-  ) =>
-    request<GraphDecorationMutationResult>(
-      `/stories/${storyId}/graph-decorations/${decorationId}`,
-      { method: 'PATCH', body: JSON.stringify(input) },
-    ),
-  deleteGraphDecoration: (storyId: string, decorationId: string) =>
-    request<GraphDecorationDeletionResult>(
-      `/stories/${storyId}/graph-decorations/${decorationId}`,
-      {
-        method: 'DELETE',
-      },
-    ),
-  createLocation: (storyId: string, input: CreateLocationInput) =>
-    request<LocationMutationResult>(`/stories/${storyId}/locations`, {
-      method: 'POST',
-      body: JSON.stringify(input),
-    }),
-  updateLocation: (storyId: string, locationId: string, input: UpdateLocationInput) =>
-    request<LocationMutationResult>(`/stories/${storyId}/locations/${locationId}`, {
-      method: 'PATCH',
-      body: JSON.stringify(input),
-    }),
-  createCharacter: (storyId: string, input: CreateCharacterInput) =>
-    request<CharacterMutationResult>(`/stories/${storyId}/characters`, {
-      method: 'POST',
-      body: JSON.stringify(input),
-    }),
-  updateCharacter: (storyId: string, characterId: string, input: UpdateCharacterInput) =>
-    request<CharacterMutationResult>(`/stories/${storyId}/characters/${characterId}`, {
-      method: 'PATCH',
-      body: JSON.stringify(input),
-    }),
-  createStatDefinition: (storyId: string, input: CreateStatDefinitionInput) =>
-    request<StatDefinitionMutationResult>(`/stories/${storyId}/stat-definitions`, {
-      method: 'POST',
-      body: JSON.stringify(input),
-    }),
-  updateStatDefinition: (
-    storyId: string,
-    statDefinitionId: string,
-    input: UpdateStatDefinitionInput,
-  ) =>
-    request<StatDefinitionMutationResult>(
-      `/stories/${storyId}/stat-definitions/${statDefinitionId}`,
-      { method: 'PATCH', body: JSON.stringify(input) },
-    ),
-  deleteStatDefinition: (storyId: string, statDefinitionId: string) =>
-    request<Story>(`/stories/${storyId}/stat-definitions/${statDefinitionId}`, {
-      method: 'DELETE',
-    }),
-  createStatAssignment: (storyId: string, input: CreateStatAssignmentInput) =>
-    request<Story>(`/stories/${storyId}/stats`, {
-      method: 'POST',
-      body: JSON.stringify(input),
-    }),
-  updateStatAssignment: (storyId: string, statId: string, input: UpdateStatAssignmentInput) =>
-    request<Story>(`/stories/${storyId}/stats/${statId}`, {
-      method: 'PATCH',
-      body: JSON.stringify(input),
-    }),
-  deleteStatAssignment: (storyId: string, statId: string) =>
-    request<Story>(`/stories/${storyId}/stats/${statId}`, {
-      method: 'DELETE',
-    }),
-  createItemDefinition: (storyId: string, input: CreateItemDefinitionInput) =>
-    request<ItemDefinitionMutationResult>(`/stories/${storyId}/item-definitions`, {
-      method: 'POST',
-      body: JSON.stringify(input),
-    }),
-  updateItemDefinition: (
-    storyId: string,
-    itemDefinitionId: string,
-    input: UpdateItemDefinitionInput,
-  ) =>
-    request<ItemDefinitionMutationResult>(
-      `/stories/${storyId}/item-definitions/${itemDefinitionId}`,
-      { method: 'PATCH', body: JSON.stringify(input) },
-    ),
-  createCharacterStat: (storyId: string, characterId: string, input: CreateCharacterStatInput) =>
-    request<CharacterStatMutationResult>(`/stories/${storyId}/characters/${characterId}/stats`, {
-      method: 'POST',
-      body: JSON.stringify(input),
-    }),
-  updateCharacterStat: (
-    storyId: string,
-    characterId: string,
-    statId: string,
-    input: UpdateCharacterStatInput,
-  ) =>
-    request<CharacterStatMutationResult>(
-      `/stories/${storyId}/characters/${characterId}/stats/${statId}`,
-      {
-        method: 'PATCH',
-        body: JSON.stringify(input),
-      },
-    ),
-  deleteCharacterStat: (storyId: string, characterId: string, statId: string) =>
-    request<CharacterStatDeletionResult>(
-      `/stories/${storyId}/characters/${characterId}/stats/${statId}`,
-      {
-        method: 'DELETE',
-      },
-    ),
-  createCharacterItem: (storyId: string, characterId: string, input: CreateCharacterItemInput) =>
-    request<CharacterItemMutationResult>(`/stories/${storyId}/characters/${characterId}/items`, {
-      method: 'POST',
-      body: JSON.stringify(input),
-    }),
-  deleteCharacterItem: (storyId: string, characterId: string, itemId: string) =>
-    request<CharacterItemDeletionResult>(
-      `/stories/${storyId}/characters/${characterId}/items/${itemId}`,
-      { method: 'DELETE' },
-    ),
-  moveItemInstance: (storyId: string, itemId: string, input: MoveItemInstanceInput) =>
-    request<Story>(`/stories/${storyId}/items/${itemId}/placement`, {
-      method: 'PATCH',
-      body: JSON.stringify(input),
-    }),
-  addTrigger: (
-    storyId: string,
-    interactionId: string,
-    input: UpdateTriggerInput = { inputInteractionIds: [] },
-  ) =>
-    request<TriggerSaveResponse>(`/stories/${storyId}/interactions/${interactionId}/triggers`, {
-      method: 'POST',
-      body: JSON.stringify(input),
-    }),
-  updateTrigger: (
-    storyId: string,
-    interactionId: string,
-    triggerId: string,
-    input: UpdateTriggerInput,
-  ) =>
-    request<TriggerSaveResponse>(
-      `/stories/${storyId}/interactions/${interactionId}/triggers/${triggerId}`,
-      {
-        method: 'PATCH',
-        body: JSON.stringify(input),
-      },
-    ),
-  deleteTrigger: (storyId: string, interactionId: string, triggerId: string) =>
-    request<TriggerDeletionResult>(
-      `/stories/${storyId}/interactions/${interactionId}/triggers/${triggerId}`,
-      { method: 'DELETE' },
-    ),
+    }, apiResponseSchemas.storyCommentThreadSchema),
+  ...storyMutationApi,
 };

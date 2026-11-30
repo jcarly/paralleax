@@ -6,15 +6,13 @@ import { AuthPage } from './AuthPage';
 
 vi.mock('../api', () => ({
   api: { login: vi.fn(), register: vi.fn(), resendVerification: vi.fn() },
-}));
-
-describe('AuthPage', () => {
-  afterEach(() => {
+}));afterEach(() => {
     cleanup();
   });
-  beforeEach(() => vi.resetAllMocks());
 
-  it('signs in and returns the authenticated user', async () => {
+beforeEach(() => vi.resetAllMocks());
+
+it('signs in and returns the authenticated user', async () => {
     const user = userEvent.setup();
     const authenticated = {
       id: 'user-1',
@@ -35,7 +33,7 @@ describe('AuthPage', () => {
     expect(onAuthenticated).toHaveBeenCalledWith(authenticated);
   });
 
-  it('shows an error when the authenticated transition fails', async () => {
+it('shows an error when the authenticated transition fails', async () => {
     const user = userEvent.setup();
     vi.mocked(api.login).mockResolvedValue({
       id: 'user-1',
@@ -54,7 +52,7 @@ describe('AuthPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Navigation failed');
   });
 
-  it('switches to account creation', async () => {
+it('switches to account creation', async () => {
     const user = userEvent.setup();
     render(<AuthPage onAuthenticated={vi.fn()} />);
     await user.click(screen.getByRole('button', { name: 'Create an account' }));
@@ -62,7 +60,7 @@ describe('AuthPage', () => {
     expect(screen.getByLabelText('Confirm password')).toBeInTheDocument();
   });
 
-  it('registers only after both passwords match', async () => {
+it('registers only after both passwords match', async () => {
     const user = userEvent.setup();
     vi.mocked(api.register).mockResolvedValue({
       email: 'new@example.com',
@@ -97,7 +95,7 @@ describe('AuthPage', () => {
     expect(api.resendVerification).toHaveBeenCalledWith('new@example.com');
   });
 
-  it('signs in immediately when registration returns a local session', async () => {
+it('signs in immediately when registration returns a local session', async () => {
     const user = userEvent.setup();
     const authenticated = {
       id: 'user-1',
@@ -124,11 +122,10 @@ describe('AuthPage', () => {
     expect(screen.queryByRole('heading', { name: 'Check your email' })).not.toBeInTheDocument();
   });
 
-  it('shows a session notice', () => {
+it('shows a session notice', () => {
     render(<AuthPage notice="Your session expired." onAuthenticated={vi.fn()} />);
     expect(screen.getByText('Your session expired.')).toBeInTheDocument();
   });
-});
 
 describe('AuthPage navigation callback errors', () => {
   afterEach(() => {

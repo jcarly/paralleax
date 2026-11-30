@@ -61,36 +61,9 @@ const returnDefinitions = new Set(
 const returnStats = new Set(
   story.stats.filter((stat) => returnDefinitions.has(stat.statDefinitionId)).map((stat) => stat.id),
 );
-const callSites = new Map();
-const destinations = new Map();
-const continuations = new Map();
-for (const node of story.interactions) {
-  for (const effect of node.statEffects ?? []) {
-    if (returnStats.has(effect.statId) && effect.operation === 'set' && effect.value) {
-      const sites = callSites.get(effect.statId) ?? [];
-      sites.push({ node, value: effect.value });
-      callSites.set(effect.statId, sites);
-    }
-  }
-  for (const trigger of node.triggers) {
-    for (const group of getTriggerConditionGroups(trigger)) {
-      if (!group.conditions.length) {
-        for (const input of trigger.inputInteractionIds) {
-          destinations.set(input, node);
-        }
-      }
-      for (const condition of group.conditions) {
-        if (
-          'statId' in condition &&
-          returnStats.has(condition.statId) &&
-          condition.operator === 'eq'
-        ) {
-          continuations.set(`${condition.statId}\0${condition.value}`, node);
-        }
-      }
-    }
-  }
-}
+const callSites = indexCallSites(story, returnStats);
+const destinations = indexDestinations(story);
+const continuations = indexContinuations(story, returnStats);
 const examples = [];
 let inspected = 0;
 for (const [statId, sites] of callSites) {
@@ -158,3 +131,66 @@ console.log(
     2,
   ),
 );
+
+function indexCallSites(storyData, returnStatIds) {
+  const siteIndex = new Map();
+  for (const node of storyData.interactions) {
+    for (const effect of node.statEffects ?? []) {
+      if (returnStatIds.has(effect.statId) && effect.operation === 'set' && effect.value) {
+        const sites = siteIndex.get(effect.statId) ?? [];
+        sites.push({ node, value: effect.value });
+        siteIndex.set(effect.statId, sites);
+      }
+    }
+  }
+  return siteIndex;
+}
+
+function indexDestinations(storyData) {
+  const destinationIndex = new Map();
+  for (const node of storyData.interactions) {
+    indexNodeDestinations(node, destinationIndex);
+  }
+  return destinationIndex;
+}
+
+function indexNodeDestinations(node, destinationIndex) {
+  for (const trigger of node.triggers) {
+    const hasUnconditionalGroup = getTriggerConditionGroups(trigger).some(
+      (group) => group.conditions.length === 0,
+    );
+    if (hasUnconditionalGroup) {
+      addTriggerDestinationInputs(trigger, node, destinationIndex);
+    }
+  }
+}
+
+function addTriggerDestinationInputs(trigger, node, destinationIndex) {
+  for (const input of trigger.inputInteractionIds) {
+    destinationIndex.set(input, node);
+  }
+}
+
+function indexContinuations(storyData, returnStatIds) {
+  const continuationIndex = new Map();
+  for (const node of storyData.interactions) {
+    for (const trigger of node.triggers) {
+      for (const group of getTriggerConditionGroups(trigger)) {
+        indexGroupContinuations(group, node, returnStatIds, continuationIndex);
+      }
+    }
+  }
+  return continuationIndex;
+}
+
+function indexGroupContinuations(group, node, returnStatIds, continuationIndex) {
+  for (const condition of group.conditions) {
+    if (
+      'statId' in condition &&
+      returnStatIds.has(condition.statId) &&
+      condition.operator === 'eq'
+    ) {
+      continuationIndex.set(`${condition.statId}\0${condition.value}`, node);
+    }
+  }
+}

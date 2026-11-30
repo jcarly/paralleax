@@ -20,8 +20,32 @@ function setup(onCommit = vi.fn().mockResolvedValue(true)) {
   render(<Harness />);
   return { user: userEvent.setup(), input: screen.getByRole('textbox'), onCommit };
 }
+
+function setupFocused(onCommit = vi.fn().mockResolvedValue(true)) {
+  function Harness() {
+    const [name, setName] = useState('Original');
+    return (
+      <>
+        <EntityNameInput
+          id="entity-name"
+          value={name}
+          onChange={setName}
+          onCommit={onCommit}
+          focusOnMount
+        />
+        <button>Outside</button>
+      </>
+    );
+  }
+  render(<Harness />);
+  return { input: screen.getByRole('textbox'), onCommit };
+}
 describe('shared entity name editing', () => {
   afterEach(cleanup);
+  it('focuses the input when editing starts', () => {
+    const { input } = setupFocused();
+    expect(input).toHaveFocus();
+  });
   it('commits trimmed names on Enter and blur, with Escape restoring the focus-time value', async () => {
     const { user, input, onCommit } = setup();
     await user.clear(input);

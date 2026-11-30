@@ -17,61 +17,170 @@ export function mergeServerStory(
     deletedTriggerInputKeys?: ReadonlySet<string>;
   } = {},
 ): Story {
-  if (
+  if (incomingStoryIsOlder(current, incoming)) {
+    return current;
+  }
+  return {
+    ...incoming,
+    interactions: incoming.interactions.map((interaction) => {
+      const currentInteraction = current.interactions.find(({ id }) => id === interaction.id);
+      return mergeServerInteraction(interaction, currentInteraction, edited, options);
+    }),
+  };
+}
+
+function incomingStoryIsOlder(current: Story, incoming: Story) {
+  return (
     current.id === incoming.id &&
     current.revision !== undefined &&
     incoming.revision !== undefined &&
     incoming.revision < current.revision
-  ) {
-    return current;
+  );
+}
+
+function mergeServerInteraction(
+  incoming: Story['interactions'][number],
+  current: Story['interactions'][number] | undefined,
+  edited: { interactionId: string; patch: InteractionContentPatch } | undefined,
+  options: {
+    preserveCurrentTriggers?: boolean;
+    deletedTriggerIds?: ReadonlySet<string>;
+    deletedTriggerInputKeys?: ReadonlySet<string>;
+  },
+) {
+  const triggers = mergeServerTriggers(incoming, current, options);
+  if (current === undefined) {
+    return { ...incoming, triggers };
   }
+  const patch = incoming.id === edited?.interactionId ? edited.patch : undefined;
+  return { ...incoming, ...mergeInteractionContent(current, patch), triggers };
+}
 
+function mergeServerTriggers(
+  incoming: Story['interactions'][number],
+  current: Story['interactions'][number] | undefined,
+  options: {
+    preserveCurrentTriggers?: boolean;
+    deletedTriggerIds?: ReadonlySet<string>;
+    deletedTriggerInputKeys?: ReadonlySet<string>;
+  },
+) {
+  const triggers = options.preserveCurrentTriggers === true && current !== undefined
+    ? current.triggers
+    : incoming.triggers;
+  return triggers
+    .filter((trigger) => options.deletedTriggerIds?.has(trigger.id) !== true)
+    .map((trigger) => ({
+      ...trigger,
+      inputInteractionIds: trigger.inputInteractionIds.filter(
+        (inputId) => options.deletedTriggerInputKeys?.has(`${trigger.id}:${inputId}`) !== true,
+      ),
+    }));
+}
+
+function mergeInteractionContent(
+  current: Story['interactions'][number],
+  patch: InteractionContentPatch | undefined,
+) {
   return {
-    ...incoming,
-    interactions: incoming.interactions.map((item) => {
-      const currentItem = current.interactions.find((candidate) => candidate.id === item.id);
-      const triggers = (
-        options.preserveCurrentTriggers && currentItem ? currentItem.triggers : item.triggers
-      )
-        .filter((trigger) => !options.deletedTriggerIds?.has(trigger.id))
-        .map((trigger) => ({
-          ...trigger,
-          inputInteractionIds: trigger.inputInteractionIds.filter(
-            (inputId) => !options.deletedTriggerInputKeys?.has(`${trigger.id}:${inputId}`),
-          ),
-        }));
-      if (!currentItem) {
-        return { ...item, triggers };
-      }
-      const patch = item.id === edited?.interactionId ? edited.patch : undefined;
+    ...mergeInteractionFields(current, patch),
+    ...mergeInteractionEffects(current, patch),
+  };
+}
 
-      return {
-        ...item,
-        title: hasOwn(patch ?? {}, 'title') ? (patch?.title ?? '') : currentItem.title,
-        body: hasOwn(patch ?? {}, 'body') ? (patch?.body ?? '') : currentItem.body,
-        position: hasOwn(patch ?? {}, 'position')
-          ? (patch?.position ?? currentItem.position)
-          : currentItem.position,
-        locationId: hasOwn(patch ?? {}, 'locationId')
-          ? (patch?.locationId ?? null)
-          : currentItem.locationId,
-        characterIds: hasOwn(patch ?? {}, 'characterIds')
-          ? (patch?.characterIds ?? [])
-          : currentItem.characterIds,
-        statEffects: hasOwn(patch ?? {}, 'statEffects')
-          ? (patch?.statEffects ?? [])
-          : currentItem.statEffects,
-        itemEffects: hasOwn(patch ?? {}, 'itemEffects')
-          ? (patch?.itemEffects ?? [])
-          : currentItem.itemEffects,
-        conditionalTextBlocks: hasOwn(patch ?? {}, 'conditionalTextBlocks')
-          ? (patch?.conditionalTextBlocks ?? [])
-          : currentItem.conditionalTextBlocks,
-        durationMinutes: hasOwn(patch ?? {}, 'durationMinutes')
-          ? (patch?.durationMinutes ?? 0)
-          : currentItem.durationMinutes,
-        triggers,
-      };
+function mergeInteractionFields(
+  current: Story['interactions'][number],
+  patch: InteractionContentPatch | undefined,
+) {
+  return {
+    title: mergeContentField({
+      patch,
+      field: 'title',
+      currentValue: current.title,
+      clearedValue: '',
+      readPatch: ({ title }) => title,
+    }),
+    body: mergeContentField({
+      patch,
+      field: 'body',
+      currentValue: current.body,
+      clearedValue: '',
+      readPatch: ({ body }) => body,
+    }),
+    position: mergeContentField({
+      patch,
+      field: 'position',
+      currentValue: current.position,
+      clearedValue: current.position,
+      readPatch: ({ position }) => position,
+    }),
+    locationId: mergeContentField({
+      patch,
+      field: 'locationId',
+      currentValue: current.locationId,
+      clearedValue: null,
+      readPatch: ({ locationId }) => locationId,
+    }),
+    characterIds: mergeContentField({
+      patch,
+      field: 'characterIds',
+      currentValue: current.characterIds,
+      clearedValue: [],
+      readPatch: ({ characterIds }) => characterIds,
     }),
   };
+}
+
+function mergeInteractionEffects(
+  current: Story['interactions'][number],
+  patch: InteractionContentPatch | undefined,
+) {
+  return {
+    statEffects: mergeContentField({
+      patch,
+      field: 'statEffects',
+      currentValue: current.statEffects,
+      clearedValue: [],
+      readPatch: ({ statEffects }) => statEffects,
+    }),
+    itemEffects: mergeContentField({
+      patch,
+      field: 'itemEffects',
+      currentValue: current.itemEffects,
+      clearedValue: [],
+      readPatch: ({ itemEffects }) => itemEffects,
+    }),
+    conditionalTextBlocks: mergeContentField({
+      patch,
+      field: 'conditionalTextBlocks',
+      currentValue: current.conditionalTextBlocks,
+      clearedValue: [],
+      readPatch: ({ conditionalTextBlocks }) => conditionalTextBlocks,
+    }),
+    durationMinutes: mergeContentField({
+      patch,
+      field: 'durationMinutes',
+      currentValue: current.durationMinutes,
+      clearedValue: 0,
+      readPatch: ({ durationMinutes }) => durationMinutes,
+    }),
+  };
+}
+
+function mergeContentField<T>({
+  patch,
+  field,
+  currentValue,
+  clearedValue,
+  readPatch,
+}: {
+  patch: InteractionContentPatch | undefined;
+  field: keyof InteractionContentPatch;
+  currentValue: T;
+  clearedValue: T;
+  readPatch: (patch: InteractionContentPatch) => T | undefined;
+}): T {
+  return hasOwn(patch ?? {}, field) && patch !== undefined
+    ? (readPatch(patch) ?? clearedValue)
+    : currentValue;
 }

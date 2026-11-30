@@ -23,8 +23,17 @@ import type {
 } from './models.js';
 import { addChoiceScriptSourceIssue as addIssue } from './report.js';
 import type { ChoiceScriptImportReport } from './types.js';
+import { isNonEmptyString } from '../../strings.js';
 
 const MAX_IMPORTED_PASSAGE_TEXT_LENGTH = 12_000;
+
+interface StatementFlowState {
+  active: string[];
+  pendingAnchors: string[];
+  pendingTitle: string;
+  terminated: boolean;
+  pendingEffects: SourceEffect[];
+}
 
 export class ChoiceScriptGraphBuilder {
   readonly nodes: DraftNode[] = [];
@@ -42,19 +51,19 @@ export class ChoiceScriptGraphBuilder {
     if (scene.statements.length === 0) {
       return;
     }
-    this.compileStatements(
-      scene,
-      scene.statements,
-      [],
-      [sceneAnchor(scene.name)],
-      humanizeIdentifier(scene.name),
-    );
+    this.compileStatements(scene, scene.statements, {
+      active: [],
+      pendingAnchors: [sceneAnchor(scene.name)],
+      pendingTitle: humanizeIdentifier(scene.name),
+      terminated: false,
+      pendingEffects: [],
+    });
   }
 
   finish() {
     for (const edge of this.deferredEdges) {
       const target = this.anchors.get(edge.anchor);
-      if (!target) {
+      if (!isNonEmptyString(target)) {
         addIssue(
           this.report,
           edge.source,
@@ -72,159 +81,202 @@ export class ChoiceScriptGraphBuilder {
   private compileStatements(
     scene: ParsedScene,
     statements: Statement[],
-    initialActive: string[],
-    initialAnchors: string[],
-    initialTitle: string,
+    initialState: StatementFlowState,
   ): string[] {
-    let active = [...initialActive];
-    let pendingAnchors = [...initialAnchors];
-    let pendingTitle = initialTitle;
-    let terminated = false;
-    let pendingEffects: SourceEffect[] = [];
-
-    const createNode = (title: string, body: string, source: SourceLine) => {
-      const node = this.addNode(scene, title, body, source);
-      node.effects.push(...pendingEffects);
-      pendingEffects = [];
-      for (const predecessor of active) {
-        this.connect(predecessor, node.key);
-      }
-      for (const anchor of pendingAnchors) {
-        this.defineAnchor(anchor, node.key, source);
-      }
-      active = [node.key];
-      pendingAnchors = [];
-      pendingTitle = humanizeIdentifier(scene.name);
-      terminated = false;
-      return node;
+    const state: StatementFlowState = {
+      ...initialState,
+      active: [...initialState.active],
+      pendingAnchors: [...initialState.pendingAnchors],
+      pendingEffects: [...initialState.pendingEffects],
     };
+    for (const statement of statements) {
+      this.compileStatement(scene, statement, state);
+    }
+    if (state.pendingAnchors.length > 0) {
+      this.createFlowNode(scene, state, {
+        title: state.pendingTitle,
+        body: '',
+        source: statements.at(-1)?.source ?? fallbackSource(scene),
+      });
+    }
+    return state.active;
+  }
 
-    for (let index = 0; index < statements.length; index += 1) {
-      const statement = statements[index];
-      if (statement.kind === 'declare' || statement.kind === 'set') {
-        if (statement.kind === 'declare' && !statement.temporary) {
-          continue;
-        }
-        const effect: SourceEffect = {
-          name: statement.name,
-          sceneName: scene.name,
-          operation: statement.kind === 'set' ? statement.operation : 'set',
-          value: statement.value,
-          source: statement.source,
-        };
-        const activeNodes = active.flatMap((key) => {
-          const node = this.nodes.find((candidate) => candidate.key === key);
-          return node ? [node] : [];
-        });
-        if (activeNodes.length > 0) {
-          for (const node of activeNodes) {
-            node.effects.push(effect);
-          }
-        } else {
-          pendingEffects.push(effect);
-        }
-        continue;
-      }
-      if (statement.kind === 'label') {
-        const anchor = labelAnchor(scene.name, statement.name);
-        pendingAnchors.push(anchor);
-        pendingTitle = humanizeIdentifier(statement.name || 'label');
-        terminated = false;
-        continue;
-      }
-      if (statement.kind === 'text') {
-        if (terminated && pendingAnchors.length === 0) {
-          continue;
-        }
-        const text = passageText(statement.lines, this.report, statement.source);
-        if (text) {
-          createNode(pendingTitle, text, statement.source);
-        }
-        continue;
-      }
-      if (statement.kind === 'choice') {
-        if (terminated && pendingAnchors.length === 0) {
-          continue;
-        }
-        if (active.length === 0 || pendingAnchors.length > 0) {
-          createNode(pendingTitle, '', statement.source);
-        }
-        const branchSource = [...active];
-        const branchExits: string[] = [];
-        for (const option of statement.options) {
-          const optionStatements = [...option.statements];
-          const firstText =
-            optionStatements[0]?.kind === 'text' ? optionStatements.shift() : undefined;
-          const optionNode = this.addNode(
-            scene,
-            option.title,
-            firstText?.kind === 'text'
-              ? passageText(firstText.lines, this.report, firstText.source)
-              : '',
-            option.source,
-          );
-          for (const predecessor of branchSource) {
-            this.connect(predecessor, optionNode.key, option.condition);
-          }
-          branchExits.push(
-            ...this.compileStatements(scene, optionStatements, [optionNode.key], [], option.title),
-          );
-        }
-        active = unique(branchExits);
-        terminated = active.length === 0;
-        continue;
-      }
-      if (statement.kind === 'goto') {
-        for (const from of active) {
-          this.deferredEdges.push({
-            from,
-            anchor: labelAnchor(scene.name, statement.label),
-            source: statement.source,
-          });
-        }
-        active = [];
-        terminated = true;
-        continue;
-      }
-      if (statement.kind === 'gotoScene') {
-        for (const from of active) {
-          this.deferredEdges.push({
-            from,
-            anchor: statement.label
-              ? labelAnchor(statement.scene, statement.label)
-              : sceneAnchor(statement.scene),
-            source: statement.source,
-          });
-        }
-        active = [];
-        terminated = true;
-        continue;
-      }
-      if (statement.kind === 'finish') {
-        const sceneIndex = this.finishSceneNames.indexOf(scene.name);
-        const nextSceneName = this.finishSceneNames[sceneIndex + 1];
-        if (nextSceneName) {
-          for (const from of active) {
-            this.deferredEdges.push({
-              from,
-              anchor: sceneAnchor(nextSceneName),
-              source: statement.source,
-            });
-          }
-        }
-        active = [];
-        terminated = true;
-        continue;
-      }
-      if (statement.kind === 'ending') {
-        active = [];
-        terminated = true;
-      }
+  private compileStatement(
+    scene: ParsedScene,
+    statement: Statement,
+    state: StatementFlowState,
+  ): void {
+    if (statement.kind === 'declare' || statement.kind === 'set') {
+      this.compileEffectStatement(scene, statement, state);
+      return;
     }
-    if (pendingAnchors.length > 0) {
-      createNode(pendingTitle, '', statements.at(-1)?.source ?? fallbackSource(scene));
+    if (statement.kind === 'label') {
+      state.pendingAnchors.push(labelAnchor(scene.name, statement.name));
+      state.pendingTitle = humanizeIdentifier(statement.name || 'label');
+      state.terminated = false;
+      return;
     }
-    return active;
+    if (statement.kind === 'text') {
+      this.compileTextStatement(scene, statement, state);
+      return;
+    }
+    if (statement.kind === 'choice') {
+      this.compileChoiceStatement(scene, statement, state);
+      return;
+    }
+    this.compileTerminalStatement(scene, statement, state);
+  }
+
+  private compileTerminalStatement(
+    scene: ParsedScene,
+    statement: Extract<Statement, { kind: 'goto' | 'gotoScene' | 'finish' | 'ending' }>,
+    state: StatementFlowState,
+  ): void {
+    if (statement.kind === 'goto') {
+      this.deferActiveEdges(state, labelAnchor(scene.name, statement.label), statement.source);
+    } else if (statement.kind === 'gotoScene') {
+      const anchor = isNonEmptyString(statement.label)
+        ? labelAnchor(statement.scene, statement.label)
+        : sceneAnchor(statement.scene);
+      this.deferActiveEdges(state, anchor, statement.source);
+    } else if (statement.kind === 'finish') {
+      this.compileFinish(scene, statement.source, state);
+      return;
+    }
+    this.terminateFlow(state);
+  }
+
+  private compileEffectStatement(
+    scene: ParsedScene,
+    statement: Extract<Statement, { kind: 'declare' | 'set' }>,
+    state: StatementFlowState,
+  ): void {
+    if (statement.kind === 'declare' && !statement.temporary) {
+      return;
+    }
+    const effect: SourceEffect = {
+      name: statement.name,
+      sceneName: scene.name,
+      operation: statement.kind === 'set' ? statement.operation : 'set',
+      value: statement.value,
+      source: statement.source,
+    };
+    const activeNodes = state.active.flatMap((key) => {
+      const node = this.nodes.find((candidate) => candidate.key === key);
+      return node ? [node] : [];
+    });
+    if (activeNodes.length === 0) {
+      state.pendingEffects.push(effect);
+      return;
+    }
+    for (const node of activeNodes) {
+      node.effects.push(effect);
+    }
+  }
+
+  private compileTextStatement(
+    scene: ParsedScene,
+    statement: Extract<Statement, { kind: 'text' }>,
+    state: StatementFlowState,
+  ): void {
+    if (state.terminated && state.pendingAnchors.length === 0) {
+      return;
+    }
+    const text = passageText(statement.lines, this.report, statement.source);
+    if (text) {
+      this.createFlowNode(scene, state, {
+        title: state.pendingTitle,
+        body: text,
+        source: statement.source,
+      });
+    }
+  }
+
+  private compileChoiceStatement(
+    scene: ParsedScene,
+    statement: Extract<Statement, { kind: 'choice' }>,
+    state: StatementFlowState,
+  ): void {
+    if (state.terminated && state.pendingAnchors.length === 0) {
+      return;
+    }
+    if (state.active.length === 0 || state.pendingAnchors.length > 0) {
+      this.createFlowNode(scene, state, {
+        title: state.pendingTitle,
+        body: '',
+        source: statement.source,
+      });
+    }
+    const branchSource = [...state.active];
+    const branchExits = statement.options.flatMap((option) =>
+      this.compileChoiceOption(scene, option, branchSource),
+    );
+    state.active = unique(branchExits);
+    state.terminated = state.active.length === 0;
+  }
+
+  private compileChoiceOption(
+    scene: ParsedScene,
+    option: Extract<Statement, { kind: 'choice' }>['options'][number],
+    branchSource: string[],
+  ): string[] {
+    const optionStatements = [...option.statements];
+    const firstText = optionStatements[0]?.kind === 'text' ? optionStatements.shift() : undefined;
+    const body =
+      firstText?.kind === 'text' ? passageText(firstText.lines, this.report, firstText.source) : '';
+    const optionNode = this.addNode(scene, option.title, body, option.source);
+    for (const predecessor of branchSource) {
+      this.connect(predecessor, optionNode.key, option.condition);
+    }
+    return this.compileStatements(scene, optionStatements, {
+      active: [optionNode.key],
+      pendingAnchors: [],
+      pendingTitle: option.title,
+      terminated: false,
+      pendingEffects: [],
+    });
+  }
+
+  private compileFinish(scene: ParsedScene, source: SourceLine, state: StatementFlowState): void {
+    const sceneIndex = this.finishSceneNames.indexOf(scene.name);
+    const nextSceneName = this.finishSceneNames[sceneIndex + 1];
+    if (nextSceneName) {
+      this.deferActiveEdges(state, sceneAnchor(nextSceneName), source);
+    }
+    this.terminateFlow(state);
+  }
+
+  private deferActiveEdges(state: StatementFlowState, anchor: string, source: SourceLine): void {
+    for (const from of state.active) {
+      this.deferredEdges.push({ from, anchor, source });
+    }
+  }
+
+  private terminateFlow(state: StatementFlowState): void {
+    state.active = [];
+    state.terminated = true;
+  }
+
+  private createFlowNode(
+    scene: ParsedScene,
+    state: StatementFlowState,
+    content: { title: string; body: string; source: SourceLine },
+  ): DraftNode {
+    const node = this.addNode(scene, content.title, content.body, content.source);
+    node.effects.push(...state.pendingEffects);
+    state.pendingEffects = [];
+    for (const predecessor of state.active) {
+      this.connect(predecessor, node.key);
+    }
+    for (const anchor of state.pendingAnchors) {
+      this.defineAnchor(anchor, node.key, content.source);
+    }
+    state.active = [node.key];
+    state.pendingAnchors = [];
+    state.pendingTitle = humanizeIdentifier(scene.name);
+    state.terminated = false;
+    return node;
   }
 
   private addNode(scene: ParsedScene, title: string, body: string, source: SourceLine): DraftNode {

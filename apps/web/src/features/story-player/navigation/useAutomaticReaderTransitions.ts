@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import type { Interaction, Story } from '@paralleax/shared';
+import { isNonEmptyString, type Interaction, type Story } from '@paralleax/shared';
 import type { AutomaticTransitionCandidate } from './useAutomaticReaderPathGuard';
 import {
   getAutomaticReaderPassThroughDestination,
@@ -63,7 +63,7 @@ function scheduleAutomaticOpening({
     loadedKey !== loadKey ||
     !runtimeSliceReady ||
     journeyLength > 0 ||
-    (playableCharacterCount > 0 && !playedCharacterId) ||
+    (playableCharacterCount > 0 && !isNonEmptyString(playedCharacterId)) ||
     choices.length !== 1
   ) {
     return undefined;
@@ -110,7 +110,7 @@ function canAttemptAutomaticPassThrough({
     runtimeSliceReady &&
     current &&
     journeyLength > 0 &&
-    !(playableCharacterCount > 0 && !playedCharacterId),
+    !(playableCharacterCount > 0 && !isNonEmptyString(playedCharacterId)),
   );
 }
 

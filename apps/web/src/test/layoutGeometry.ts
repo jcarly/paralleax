@@ -281,8 +281,8 @@ function prepareEdge(edge: LayoutEdgePath): PreparedEdge {
     if (segmentLength <= numericTolerance) {
       continue;
     }
-    const previous = segments[segments.length - 1];
-    if (previous && continuesStraightSegment(previous, start, end, segmentLength)) {
+    const previous = segments.at(-1);
+    if (previous !== undefined && continuesStraightSegment(previous, start, end, segmentLength)) {
       extendSegment(previous, end);
       length = previous.offset + previous.length;
       continue;

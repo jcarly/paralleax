@@ -3,6 +3,7 @@ import {
   complexLayoutStoryMotifs as motifs,
   createComplexLayoutStoryFixture,
 } from './complexLayoutStoryFixture';
+import { isNonEmptyString } from '@paralleax/shared';
 
 type FixtureStory = ReturnType<typeof createComplexLayoutStoryFixture>;
 type FixtureInteraction = FixtureStory['interactions'][number];
@@ -180,7 +181,7 @@ function assertInteractionReferences(
   references: FixtureReferenceSets,
 ) {
   expect(interaction.triggers.length).toBeGreaterThan(0);
-  if (interaction.locationId) {
+  if (isNonEmptyString(interaction.locationId)) {
     expect(references.locationIds.has(interaction.locationId)).toBe(true);
   }
   const characterIds = requireDefined(interaction.characterIds, 'interaction characters');

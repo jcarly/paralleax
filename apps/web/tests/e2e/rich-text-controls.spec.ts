@@ -9,6 +9,14 @@ import {
 test('keeps rich-text removal controls styled without graph CSS in Simulation and the editor', async ({
   page,
 }) => {
+  const story = storyWithRichTextRemovals();
+  await prepareEditorPage(page, story);
+  await mockRuntimeStory(page, story);
+  const simulationStates = await expectSimulationRemovalStyles(page);
+  await expectEditorRemovalStyles(page, simulationStates);
+});
+
+function storyWithRichTextRemovals() {
   const story = storyWithConditionCandidate();
   story.interactions[0].body =
     '<p><span contenteditable="false" data-interaction-link-target="interaction-2">Continue</span></p>' +
@@ -19,29 +27,45 @@ test('keeps rich-text removal controls styled without graph CSS in Simulation an
       conditions: [{ interactionId: 'interaction-1', hasBeenVisited: true }],
     },
   ];
+  return story;
+}
 
-  await prepareEditorPage(page, story);
-  await mockRuntimeStory(page, story);
+async function expectSimulationRemovalStyles(page: Page) {
   await page.route('**/api/stories/story-1/progress/simulation', (route) =>
     route.fulfill({ json: { progress: null } }),
   );
-
   await page.goto('/stories/story-1/play?mode=simulation&startInteractionId=interaction-1');
   await expect(page.locator('.simulation-body-preview .story-body')).toContainText('Continue');
   await expect(page.locator('.simulation-body-preview .story-body')).toContainText('Secret clue');
   await page.locator('.simulation-body-preview').focus();
-  const simulationContent = page.getByRole('textbox', { name: 'Current interaction content' });
-  await expect(simulationContent).toContainText('Continue');
-  await expect(simulationContent).toContainText('Secret clue');
+  const content = page.getByRole('textbox', { name: 'Current interaction content' });
+  await expect(content).toContainText('Continue');
+  await expect(content).toContainText('Secret clue');
 
-  const simulationLinkRemove = simulationContent.locator('.rich-text-token-remove');
-  const simulationConditionRemove = simulationContent.locator('.rich-text-condition-remove');
-  await expect(simulationLinkRemove).toHaveCount(1);
-  await expect(simulationConditionRemove).toHaveCount(1);
-  await expect(simulationLinkRemove).not.toHaveClass(/trigger-link-delete/);
-  await expect(simulationConditionRemove).not.toHaveClass(/trigger-link-delete/);
+  const linkRemove = content.locator('.rich-text-token-remove');
+  const conditionRemove = content.locator('.rich-text-condition-remove');
+  await expect(linkRemove).toHaveCount(1);
+  await expect(conditionRemove).toHaveCount(1);
+  await expect(linkRemove).not.toHaveClass(/trigger-link-delete/);
+  await expect(conditionRemove).not.toHaveClass(/trigger-link-delete/);
+  await expectGraphRemovalStylesAbsent(page);
 
-  const graphRemovalStylesLoaded = await page.evaluate(() =>
+  const linkStates = await captureRemovalStates(page, linkRemove);
+  const conditionStates = await captureRemovalStates(page, conditionRemove);
+  expect(linkStates.rest).toMatchObject({
+    position: 'absolute',
+    width: '18px',
+    height: '18px',
+    opacity: '1',
+    transform: 'none',
+  });
+  expect(linkStates.rest.backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+  expect(linkStates.focus.focusVisible).toBe(true);
+  return { linkStates, conditionStates };
+}
+
+async function expectGraphRemovalStylesAbsent(page: Page) {
+  const loaded = await page.evaluate(() =>
     Array.from(document.styleSheets).some((sheet) => {
       try {
         return Array.from(sheet.cssRules).some((rule) =>
@@ -52,34 +76,26 @@ test('keeps rich-text removal controls styled without graph CSS in Simulation an
       }
     }),
   );
-  expect(graphRemovalStylesLoaded).toBe(false);
+  expect(loaded).toBe(false);
+}
 
-  const simulationLinkStates = await captureRemovalStates(page, simulationLinkRemove);
-  const simulationConditionStates = await captureRemovalStates(page, simulationConditionRemove);
-  expect(simulationLinkStates.rest).toMatchObject({
-    position: 'absolute',
-    width: '18px',
-    height: '18px',
-    opacity: '1',
-    transform: 'none',
-  });
-  expect(simulationLinkStates.rest.backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
-  expect(simulationLinkStates.focus.focusVisible).toBe(true);
-
+async function expectEditorRemovalStyles(
+  page: Page,
+  simulationStates: Awaited<ReturnType<typeof expectSimulationRemovalStyles>>,
+) {
   await page.goto('/stories/story-1/edit');
   await page.getByTestId('interaction-node').filter({ hasText: 'Original title' }).click();
-  const editorContent = await openInteractionBodyEditor(page);
-  await editorContent.focus();
-  const editorLinkRemove = editorContent.locator('.rich-text-token-remove');
-  const editorConditionRemove = editorContent.locator('.rich-text-condition-remove');
-  await expect(editorLinkRemove).toHaveCount(1);
-  await expect(editorConditionRemove).toHaveCount(1);
-
-  expect(await captureRemovalStates(page, editorLinkRemove)).toEqual(simulationLinkStates);
-  expect(await captureRemovalStates(page, editorConditionRemove)).toEqual(
-    simulationConditionStates,
+  const content = await openInteractionBodyEditor(page);
+  await content.focus();
+  const linkRemove = content.locator('.rich-text-token-remove');
+  const conditionRemove = content.locator('.rich-text-condition-remove');
+  await expect(linkRemove).toHaveCount(1);
+  await expect(conditionRemove).toHaveCount(1);
+  expect(await captureRemovalStates(page, linkRemove)).toEqual(simulationStates.linkStates);
+  expect(await captureRemovalStates(page, conditionRemove)).toEqual(
+    simulationStates.conditionStates,
   );
-});
+}
 
 test('shows a distinct active state for formatting toolbar buttons', async ({ page }) => {
   const story = storyWithConditionCandidate();

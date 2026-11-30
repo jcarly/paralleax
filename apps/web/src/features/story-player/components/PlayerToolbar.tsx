@@ -13,26 +13,7 @@ type SimulationMutationFeedback = {
   retry: () => void;
 };
 
-export function PlayerToolbar({
-  storyId,
-  storyTitle,
-  canEditStory,
-  isSimulationMode,
-  storyRealtimeStatus,
-  simulationMutations,
-  onReloadAfterSimulationFailure,
-  authenticated,
-  progressStatus,
-  savesDialogTrigger,
-  onOpenSaves,
-  canStepBack,
-  onStepBack,
-  onRestart,
-  canUseReaderComments,
-  commentsOpen,
-  openCommentCount,
-  onToggleComments,
-}: {
+interface PlayerToolbarProps {
   storyId: string;
   storyTitle: string;
   canEditStory: boolean;
@@ -51,54 +32,18 @@ export function PlayerToolbar({
   commentsOpen: boolean;
   openCommentCount: number;
   onToggleComments: () => void;
-}) {
-  const { t } = useTranslation();
+}
 
+type PlayerToolbarContentProps = Omit<PlayerToolbarProps, 'savesDialogTrigger' | 'onOpenSaves'>;
+
+export function PlayerToolbar({ savesDialogTrigger, onOpenSaves, ...props }: PlayerToolbarProps) {
+  const { t } = useTranslation();
   return (
     <div className="player-top">
-      <div className="player-context">
-        <span className="player-mark" aria-hidden="true">
-          P
-        </span>
-        <span>
-          <b>{storyTitle}</b>
-        </span>
-      </div>
-      {isSimulationMode ? <span className="mode-pill">{t('player.simulation')}</span> : null}
-      {isSimulationMode ? (
-        <SyncIndicator
-          saveStatus={simulationMutations.status}
-          realtimeStatus={storyRealtimeStatus}
-        />
-      ) : null}
-      {isSimulationMode && simulationMutations.status === 'error' ? (
-        <div className="simulation-save-feedback error" role="alert" aria-live="polite">
-          <span>{t('player.storyChangesSaveFailed')}</span>
-          <small>{simulationMutations.error}</small>
-          {simulationMutations.canRetry ? (
-            <button type="button" onClick={simulationMutations.retry}>
-              {t('player.retryStoryChanges')}
-            </button>
-          ) : null}
-          <button type="button" onClick={() => void onReloadAfterSimulationFailure()}>
-            {t('player.reloadStoryAfterSaveFailure')}
-          </button>
-        </div>
-      ) : null}
-      {authenticated ? (
-        <span className={`save-status ${progressStatus}`} role="status" aria-live="polite">
-          {progressStatus === 'saving'
-            ? t('player.savingProgress')
-            : progressStatus === 'saved'
-              ? t('player.progressSaved')
-              : progressStatus === 'error'
-                ? t('player.progressSaveFailed')
-                : ''}
-        </span>
-      ) : !isSimulationMode ? (
-        <span className="save-status">{t('player.signInToSave')}</span>
-      ) : null}
-      {authenticated ? (
+      <PlayerTitleAndMode props={props} />
+      <PlayerSimulationError props={props} />
+      <PlayerProgressStatus props={props} />
+      {props.authenticated && (
         <button
           ref={savesDialogTrigger}
           className="player-toolbar-button"
@@ -107,30 +52,104 @@ export function PlayerToolbar({
         >
           {t('player.saves.open')}
         </button>
-      ) : null}
-      {isSimulationMode ? (
-        <button className="player-toolbar-button" disabled={!canStepBack} onClick={onStepBack}>
+      )}
+      <PlayerNavigationActions props={props} />
+    </div>
+  );
+}
+
+function PlayerTitleAndMode({ props }: { props: PlayerToolbarContentProps }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <div className="player-context">
+        <span className="player-mark" aria-hidden="true">P</span>
+        <span><b>{props.storyTitle}</b></span>
+      </div>
+      {props.isSimulationMode && <span className="mode-pill">{t('player.simulation')}</span>}
+      {props.isSimulationMode && (
+        <SyncIndicator
+          saveStatus={props.simulationMutations.status}
+          realtimeStatus={props.storyRealtimeStatus}
+        />
+      )}
+    </>
+  );
+}
+
+function PlayerSimulationError({ props }: { props: PlayerToolbarContentProps }) {
+  const { t } = useTranslation();
+  if (!props.isSimulationMode || props.simulationMutations.status !== 'error') {
+    return null;
+  }
+  return (
+    <div className="simulation-save-feedback error" role="alert" aria-live="polite">
+      <span>{t('player.storyChangesSaveFailed')}</span>
+      <small>{props.simulationMutations.error}</small>
+      {props.simulationMutations.canRetry && (
+        <button type="button" onClick={props.simulationMutations.retry}>
+          {t('player.retryStoryChanges')}
+        </button>
+      )}
+      <button type="button" onClick={() => void props.onReloadAfterSimulationFailure()}>
+        {t('player.reloadStoryAfterSaveFailure')}
+      </button>
+    </div>
+  );
+}
+
+function PlayerProgressStatus({ props }: { props: PlayerToolbarContentProps }) {
+  const { t } = useTranslation();
+  if (props.authenticated) {
+    const labels = {
+      saving: t('player.savingProgress'),
+      saved: t('player.progressSaved'),
+      error: t('player.progressSaveFailed'),
+      idle: '',
+    };
+    return (
+      <span className={`save-status ${props.progressStatus}`} role="status" aria-live="polite">
+        {labels[props.progressStatus]}
+      </span>
+    );
+  }
+  return !props.isSimulationMode ? (
+    <span className="save-status">{t('player.signInToSave')}</span>
+  ) : null;
+}
+
+function PlayerNavigationActions({ props }: { props: PlayerToolbarContentProps }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {props.isSimulationMode && (
+        <button className="player-toolbar-button" disabled={!props.canStepBack} onClick={props.onStepBack}>
           <span aria-hidden="true">←</span> {t('player.back')}
         </button>
-      ) : null}
-      <button className="player-toolbar-button" onClick={onRestart}>
+      )}
+      <button className="player-toolbar-button" onClick={props.onRestart}>
         <span aria-hidden="true">↻</span> {t('player.restart')}
       </button>
-      {canUseReaderComments ? (
-        <button
-          className={`player-toolbar-button comments-toolbar-button ${commentsOpen ? 'active' : ''}`}
-          type="button"
-          onClick={onToggleComments}
-        >
-          {t('comments.title')}
-          {openCommentCount ? <small>{openCommentCount}</small> : null}
-        </button>
-      ) : null}
-      {canEditStory ? (
-        <Link className="player-exit" to={`/stories/${storyId}/edit`}>
-          {t(isSimulationMode ? 'player.exitSimulation' : 'player.backToEditor')}
+      {props.canUseReaderComments && <PlayerCommentsAction props={props} />}
+      {props.canEditStory && (
+        <Link className="player-exit" to={`/stories/${props.storyId}/edit`}>
+          {t(props.isSimulationMode ? 'player.exitSimulation' : 'player.backToEditor')}
         </Link>
-      ) : null}
-    </div>
+      )}
+    </>
+  );
+}
+
+function PlayerCommentsAction({ props }: { props: PlayerToolbarContentProps }) {
+  const { t } = useTranslation();
+  return (
+    <button
+      className={`player-toolbar-button comments-toolbar-button ${props.commentsOpen ? 'active' : ''}`}
+      type="button"
+      onClick={props.onToggleComments}
+    >
+      {t('comments.title')}
+      {props.openCommentCount > 0 && <small>{props.openCommentCount}</small>}
+    </button>
   );
 }

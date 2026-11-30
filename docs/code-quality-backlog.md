@@ -615,8 +615,9 @@ audit recorded 4,404 ESLint findings, 642 Stylelint findings, one exact
 dependency cycle and 16 production clone pairs. Dated follow-up audits record
 later branch-specific measurements. Native-count replacement limits remain
 explicit.
-Future debt reduction stays incremental; prioritize the shared narrative engine,
-complex shared helpers, central React flows, functional duplication, then styles.
+The default debt-reduction policy remains incremental; the explicit
+2026-11-30 user-directed zero-baseline task below overrides that sequencing for
+the existing ESLint findings on its branch.
 
 - [x] Add source-scoped workspace boundary and cycle checks to CI. Keep the one
       existing mixed API email cycle in the dependency baseline and reject new
@@ -628,7 +629,16 @@ complex shared helpers, central React flows, functional duplication, then styles
       orchestrators solely to clear the metric.
 - [ ] Revisit the complexity baseline as affected areas change. Remove
       entries as affected functions are otherwise changed; do not schedule a
-      broad refactor or set a zero-baseline date without evidence.
+      broad refactor or set a zero-baseline date without an explicit task.
+- [x] **Clear the existing quality baselines (user-directed, 2026-11-30):** the
+      user requested one broad change to empty the baselines, overriding the
+      incremental default above for this task. The empty-suppression ESLint probe
+      found 248 errors across 124 files. All ESLint, Stylelint,
+      dependency-cruiser, and duplication baseline entries have since been
+      removed by fixing or restructuring the affected code. `npm run lint`,
+      `npm run lint:architecture`, and the approved baseline prune passed; all
+      three workspace typechecks passed. No rules were disabled and no
+      suppressions were added.
 - [x] Enable 12 type-aware ESLint safety rules on production TypeScript in all
       three workspaces: `no-floating-promises`, `no-misused-promises`,
       `no-unnecessary-type-assertion`, and the `no-unsafe-*` rules. Tests and

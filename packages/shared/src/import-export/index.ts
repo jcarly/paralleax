@@ -1,6 +1,7 @@
 export * from './common/report.js';
 export * from './common/types.js';
 export * from './native-story.js';
+export * from './native-story-schema.js';
 export * from './native-story-projection.js';
 export * from './native-story-remap.js';
 export * from './native-story-identifiers.js';

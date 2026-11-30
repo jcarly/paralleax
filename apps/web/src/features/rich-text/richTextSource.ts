@@ -1,8 +1,19 @@
-import { generateHTML, generateJSON, type JSONContent } from '@tiptap/core';
-import type { ConditionalTextBlock, Story } from '@paralleax/shared';
-import type { Extensions } from '@tiptap/core';
-import { getStatTargets } from '@paralleax/shared';
+import { generateHTML, generateJSON, type JSONContent, type Extensions } from '@tiptap/core';
+import { type ConditionalTextBlock, type Story, getStatTargets } from '@paralleax/shared';
+
 import { sanitizeRichTextForDisplay } from '../../rich-text';
+import {
+  countValues,
+  diagnosticAt,
+  elementOffset,
+  markupFingerprint,
+  markerOffset,
+  markerValues,
+  narrativeReferenceCounts,
+  parseFragment,
+  referenceAttribute,
+  referenceLabel,
+} from './richTextSourceMarkup';
 
 export type RichTextSourceDiagnostic = {
   from: number;
@@ -399,122 +410,4 @@ function isNarrativeReferenceKnown({
       (target) => target.assignment.id === id && (target.itemId ?? '') === itemId,
     ),
   );
-}
-
-function referenceAttribute(kind: string | undefined) {
-  return kind === 'stat' ? 'data-stat-value' : 'data-interaction-link-target';
-}
-
-function referenceLabel(kind: string | undefined) {
-  return kind === 'stat' ? 'variable' : 'interaction';
-}
-
-function narrativeReferenceCounts(root: ParentNode): Map<string, number> {
-  const result = new Map<string, number>();
-  root
-    .querySelectorAll<HTMLElement>(
-      '[data-stat-value], [data-interaction-link-target], [data-conditional-text-target], [data-conditional-text-link]',
-    )
-    .forEach((element) => {
-      let reference: string | undefined;
-      if (element.hasAttribute('data-stat-value')) {
-        reference = `stat|${element.getAttribute('data-stat-value') ?? ''}|${element.getAttribute('data-stat-item') ?? ''}`;
-      } else if (element.hasAttribute('data-interaction-link-target')) {
-        reference = `interaction|${element.getAttribute('data-interaction-link-target') ?? ''}`;
-      } else {
-        reference = `interaction|${element.getAttribute('data-conditional-text-target') ?? element.getAttribute('data-conditional-text-link') ?? ''}`;
-      }
-      result.set(reference, (result.get(reference) ?? 0) + 1);
-    });
-  return result;
-}
-
-function markupFingerprint(html: string): string {
-  const root = parseFragment(html);
-  const walk = (node: Node): unknown => {
-    if (node.nodeType === Node.TEXT_NODE) {
-      return ['text', node.textContent ?? ''];
-    }
-    if (!(node instanceof HTMLElement)) {
-      return null;
-    }
-    const tag = node.tagName.toLocaleLowerCase();
-    const attributes = Array.from(node.attributes)
-      .filter(
-        ({ name }) => !['contenteditable', 'target', 'rel', 'controls', 'type'].includes(name),
-      )
-      .map(({ name, value }) => [name, value])
-      .sort(([left], [right]) => String(left).localeCompare(String(right)));
-    return [tag, attributes, Array.from(node.childNodes).map(walk)];
-  };
-  const blocks: unknown[] = [];
-  let inlineContent: unknown[] = [];
-  const flushInlineContent = () => {
-    if (!inlineContent.length) {
-      return;
-    }
-    blocks.push(['p', [], inlineContent]);
-    inlineContent = [];
-  };
-  for (const node of Array.from(root.childNodes)) {
-    if (node.nodeType === Node.TEXT_NODE && !(node.textContent ?? '').trim()) {
-      continue;
-    }
-    if (
-      node instanceof HTMLElement &&
-      ['p', 'h2', 'h3', 'blockquote', 'ul', 'ol', 'div'].includes(node.tagName.toLocaleLowerCase())
-    ) {
-      flushInlineContent();
-      blocks.push(walk(node));
-    } else {
-      inlineContent.push(walk(node));
-    }
-  }
-  flushInlineContent();
-  if (!blocks.length) {
-    blocks.push(['p', [], []]);
-  }
-  return JSON.stringify(blocks);
-}
-
-function parseFragment(html: string): DocumentFragment {
-  const template = document.createElement('template');
-  template.innerHTML = html;
-  return template.content;
-}
-
-function markerValues(root: ParentNode, selector: string, attribute: string): string[] {
-  return Array.from(
-    root.querySelectorAll<HTMLElement>(selector),
-    (element) => element.getAttribute(attribute) ?? '',
-  );
-}
-
-function countValues(values: string[]): Map<string, number> {
-  const result = new Map<string, number>();
-  for (const value of values) {
-    result.set(value, (result.get(value) ?? 0) + 1);
-  }
-  return result;
-}
-
-function markerOffset(source: string, attribute: string, value: string): number {
-  const escapedValue = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return Math.max(
-    0,
-    source.search(new RegExp(`<[^>]*\\b${attribute}=["']${escapedValue}["']`, 'i')),
-  );
-}
-
-function elementOffset(source: string, element: Element): number {
-  const tag = element.tagName.toLocaleLowerCase();
-  const pattern = new RegExp(`<${tag}(?:\\s|>)`, 'i');
-  return Math.max(0, source.search(pattern));
-}
-
-function diagnosticAt(source: string, offset: number, message: string): RichTextSourceDiagnostic {
-  const from = Math.min(Math.max(offset, 0), source.length);
-  const lineStart = source.lastIndexOf('\n', from - 1) + 1;
-  const lineEnd = source.indexOf('\n', from);
-  return { from: lineStart, to: lineEnd < 0 ? source.length : lineEnd, message };
 }

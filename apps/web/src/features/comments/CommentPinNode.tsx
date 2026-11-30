@@ -1,5 +1,6 @@
 import type { CommentAnchor, StoryCommentThread } from '@paralleax/shared';
 import type { Node, NodeProps } from '@xyflow/react';
+import { useEffect, useRef, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CommentDiscussionCard, CommentDraftCard } from './CommentDiscussionCard';
 
@@ -20,29 +21,47 @@ export interface CommentPinNodeData extends Record<string, unknown> {
 
 export type CommentPinFlowNode = Node<CommentPinNodeData, 'commentPin'>;
 
-export function CommentPinNode({ data }: NodeProps) {
-  const { t } = useTranslation();
-  const comment = data as CommentPinNodeData;
-  const thread = comment.thread;
+function useCommentPinEventBoundary(contentRef: RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    const content = contentRef.current;
+    const stopPropagation = (event: Event) => {
+      event.stopPropagation();
+    };
+    content?.addEventListener('pointerdown', stopPropagation);
+    return () => {
+      content?.removeEventListener('pointerdown', stopPropagation);
+    };
+  }, [contentRef]);
+}
 
+function stopCommentPinClickPropagation(event: MouseEvent<HTMLDivElement>) {
+  event.stopPropagation();
+}
+
+function stopCommentPinKeyPropagation(event: KeyboardEvent<HTMLDivElement>) {
+  event.stopPropagation();
+}
+
+export function CommentPinNode({ data }: Pick<NodeProps<CommentPinFlowNode>, 'data'>) {
+  const { t } = useTranslation();
+  const comment = data;
+  const thread = comment.thread;
+  const contentRef = useRef<HTMLDivElement>(null);
+  useCommentPinEventBoundary(contentRef);
+
+  /* eslint-disable jsx-a11y-x/no-static-element-interactions -- This wrapper stops clicks reaching the canvas after nested comment controls have handled them. */
   return (
     <div
       className="comment-post-it"
-      onClick={(event) => {
-        event.stopPropagation();
-      }}
+      onClick={stopCommentPinClickPropagation}
+      onKeyUp={stopCommentPinKeyPropagation}
     >
       {thread && comment.canManageThread ? (
         <div className="comment-post-it-drag-handle" title={t('comments.movePostIt')}>
           <span aria-hidden="true">⠿</span>
         </div>
       ) : null}
-      <div
-        className="comment-post-it-content nodrag nopan"
-        onPointerDown={(event) => {
-          event.stopPropagation();
-        }}
-      >
+      <div ref={contentRef} className="comment-post-it-content nodrag nopan">
         {thread ? (
           <CommentDiscussionCard
             thread={thread}
@@ -69,4 +88,5 @@ export function CommentPinNode({ data }: NodeProps) {
       </div>
     </div>
   );
+  /* eslint-enable jsx-a11y-x/no-static-element-interactions */
 }

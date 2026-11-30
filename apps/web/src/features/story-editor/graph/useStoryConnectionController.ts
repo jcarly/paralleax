@@ -11,7 +11,10 @@ import { getPendingConnection, getPendingConnectionConflict } from '../../../sto
 
 interface StoryConnectionControllerDependencies {
   story: Story | undefined;
-  flowInstanceRef: RefObject<ReactFlowInstance<StoryFlowNode, TriggerFlowEdge> | null>;
+  flowInstanceRef: RefObject<Pick<
+    ReactFlowInstance<StoryFlowNode, TriggerFlowEdge>,
+    'screenToFlowPosition'
+  > | null>;
   connectInteractions: (connection: Connection) => Promise<void>;
   connectToExistingTrigger: (
     sourceId: string,
@@ -34,12 +37,55 @@ export function useStoryConnectionController({
   createChildFromInteraction,
   createParentForInteraction,
 }: StoryConnectionControllerDependencies) {
-  const pendingConnectionStart = useRef<{
-    nodeId: string;
-    handleType: 'source' | 'target';
-  } | null>(null);
+  const { pendingConnectionStart, startCanvasConnection } = usePendingConnectionStart();
+  const requestConnection = useStoryConnectionRequest({
+    story,
+    connectInteractions,
+    onConnectionConflict,
+    onUnexpectedError,
+  });
+  const endCanvasConnection = useStoryConnectionEnd({
+    pendingConnectionStart,
+    story,
+    flowInstanceRef,
+    connectToExistingTrigger,
+    createChildFromInteraction,
+    createParentForInteraction,
+    onConnectionConflict,
+    onUnexpectedError,
+    requestConnection,
+  });
 
-  const requestConnection = useCallback(
+  return { requestConnection, startCanvasConnection, endCanvasConnection };
+}
+
+type PendingConnectionStart = { nodeId: string; handleType: 'source' | 'target' };
+
+function usePendingConnectionStart() {
+  const pendingConnectionStart = useRef<PendingConnectionStart | null>(null);
+  const startCanvasConnection = useCallback<OnConnectStart>((_, params) => {
+    if (params.nodeId === null || params.nodeId === '' || params.handleType === null) {
+      pendingConnectionStart.current = null;
+      return;
+    }
+    pendingConnectionStart.current = {
+      nodeId: params.nodeId,
+      handleType: params.handleType,
+    };
+  }, []);
+  return { pendingConnectionStart, startCanvasConnection };
+}
+
+function useStoryConnectionRequest({
+  story,
+  connectInteractions,
+  onConnectionConflict,
+  onUnexpectedError,
+}: Pick<
+  StoryConnectionControllerDependencies,
+  'story' | 'connectInteractions' | 'onConnectionConflict' | 'onUnexpectedError'
+>) {
+  return useCallback(
     (connection: Connection) => {
       const conflict = getPendingConnectionConflict(story, connection);
       if (conflict) {
@@ -54,64 +100,33 @@ export function useStoryConnectionController({
     },
     [connectInteractions, onConnectionConflict, onUnexpectedError, story],
   );
+}
 
-  const startCanvasConnection = useCallback<OnConnectStart>((_, params) => {
-    if (params.nodeId === null || params.nodeId === '' || params.handleType === null) {
-      pendingConnectionStart.current = null;
-      return;
-    }
-    pendingConnectionStart.current = {
-      nodeId: params.nodeId,
-      handleType: params.handleType,
-    };
-  }, []);
-
-  const endCanvasConnection = useCallback<OnConnectEnd>(
-    (event, connectionState) => {
-      const start = pendingConnectionStart.current;
-      pendingConnectionStart.current = null;
-      const existingTriggerConnection = getExistingTriggerConnection(start, event);
-      if (existingTriggerConnection) {
-        onConnectionConflict(false);
-        runConnectionAction(
-          () =>
-            connectToExistingTrigger(
-              existingTriggerConnection.sourceId,
-              existingTriggerConnection.targetId,
-              existingTriggerConnection.triggerId,
-            ),
-          onUnexpectedError,
-        );
-        return;
-      }
-
-      if (!start || connectionState.isValid === true) {
-        return;
-      }
-      const cardDrop = getInteractionCardDrop(start, event, story);
-      if (cardDrop) {
-        if (cardDrop.connection) {
-          requestConnection(cardDrop.connection);
-        }
-        return;
-      }
-      if (connectionState.toNode) {
-        return;
-      }
-      if (start.handleType === 'source') {
-        const position = getDroppedInteractionPosition(event, flowInstanceRef.current, 'child');
-        runConnectionAction(
-          () => createChildFromInteraction(start.nodeId, position),
-          onUnexpectedError,
-        );
-        return;
-      }
-
-      const position = getDroppedInteractionPosition(event, flowInstanceRef.current, 'parent');
-      runConnectionAction(
-        () => createParentForInteraction(start.nodeId, position),
+function useStoryConnectionEnd(options: ConnectionEndHandlerOptions) {
+  const {
+    pendingConnectionStart,
+    story,
+    flowInstanceRef,
+    connectToExistingTrigger,
+    createChildFromInteraction,
+    createParentForInteraction,
+    onConnectionConflict,
+    onUnexpectedError,
+    requestConnection,
+  } = options;
+  return useCallback(
+    (event: Parameters<OnConnectEnd>[0], connectionState: ConnectionDropState) => {
+      handleConnectionEnd(event, connectionState, {
+        pendingConnectionStart,
+        story,
+        flowInstanceRef,
+        connectToExistingTrigger,
+        createChildFromInteraction,
+        createParentForInteraction,
+        onConnectionConflict,
         onUnexpectedError,
-      );
+        requestConnection,
+      });
     },
     [
       connectToExistingTrigger,
@@ -120,16 +135,11 @@ export function useStoryConnectionController({
       flowInstanceRef,
       onConnectionConflict,
       onUnexpectedError,
+      pendingConnectionStart,
       requestConnection,
       story,
     ],
   );
-
-  return {
-    requestConnection,
-    startCanvasConnection,
-    endCanvasConnection,
-  };
 }
 
 function runConnectionAction(
@@ -204,9 +214,105 @@ function getInteractionCardDrop(
   };
 }
 
+type ConnectionDropState = Pick<Parameters<OnConnectEnd>[1], 'isValid' | 'toNode'>;
+
+type ConnectionStart = { nodeId: string; handleType: 'source' | 'target' };
+
+interface ConnectionEndHandlerOptions {
+  pendingConnectionStart: { current: ConnectionStart | null };
+  story: Story | undefined;
+  flowInstanceRef: RefObject<Pick<
+    ReactFlowInstance<StoryFlowNode, TriggerFlowEdge>,
+    'screenToFlowPosition'
+  > | null>;
+  connectToExistingTrigger: (
+    sourceId: string,
+    targetId: string,
+    triggerId: string,
+  ) => Promise<void>;
+  createChildFromInteraction: (sourceId: string, position?: Position) => Promise<void>;
+  createParentForInteraction: (targetId: string, position?: Position) => Promise<void>;
+  onConnectionConflict: (conflict: boolean) => void;
+  onUnexpectedError: (error: unknown) => void;
+  requestConnection: (connection: Connection) => void;
+}
+
+function handleConnectionEnd(
+  event: Parameters<OnConnectEnd>[0],
+  connectionState: ConnectionDropState,
+  options: ConnectionEndHandlerOptions,
+) {
+  const start = options.pendingConnectionStart.current;
+  options.pendingConnectionStart.current = null;
+  if (handleExistingTriggerDrop(start, event, options)) {
+    return;
+  }
+  if (!start || connectionState.isValid === true) {
+    return;
+  }
+  if (handleInteractionCardDrop(start, event, options)) {
+    return;
+  }
+  if (connectionState.toNode) {
+    return;
+  }
+  createDroppedInteraction(start, event, options);
+}
+
+function handleExistingTriggerDrop(
+  start: ConnectionStart | null,
+  event: Parameters<OnConnectEnd>[0],
+  options: ConnectionEndHandlerOptions,
+) {
+  const existingTriggerConnection = getExistingTriggerConnection(start, event);
+  if (!existingTriggerConnection) {
+    return false;
+  }
+  options.onConnectionConflict(false);
+  runConnectionAction(
+    () =>
+      options.connectToExistingTrigger(
+        existingTriggerConnection.sourceId,
+        existingTriggerConnection.targetId,
+        existingTriggerConnection.triggerId,
+      ),
+    options.onUnexpectedError,
+  );
+  return true;
+}
+
+function handleInteractionCardDrop(
+  start: ConnectionStart,
+  event: Parameters<OnConnectEnd>[0],
+  options: ConnectionEndHandlerOptions,
+) {
+  const cardDrop = getInteractionCardDrop(start, event, options.story);
+  if (!cardDrop) {
+    return false;
+  }
+  if (cardDrop.connection) {
+    options.requestConnection(cardDrop.connection);
+  }
+  return true;
+}
+
+function createDroppedInteraction(
+  start: ConnectionStart,
+  event: Parameters<OnConnectEnd>[0],
+  options: ConnectionEndHandlerOptions,
+) {
+  const placement = start.handleType === 'source' ? 'child' : 'parent';
+  const position = getDroppedInteractionPosition(event, options.flowInstanceRef.current, placement);
+  const createInteraction =
+    placement === 'child'
+      ? () => options.createChildFromInteraction(start.nodeId, position)
+      : () => options.createParentForInteraction(start.nodeId, position);
+  runConnectionAction(createInteraction, options.onUnexpectedError);
+}
+
 function getDroppedInteractionPosition(
   event: MouseEvent | TouchEvent,
-  flow: ReactFlowInstance<StoryFlowNode, TriggerFlowEdge> | null,
+  flow: Pick<ReactFlowInstance<StoryFlowNode, TriggerFlowEdge>, 'screenToFlowPosition'> | null,
   placement: 'child' | 'parent',
 ): Position | undefined {
   if (!flow) {

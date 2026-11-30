@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { commentBadgeHideDelayMs, commentBadgeIntentDelayMs } from './commentBadgeOwner';
 import { InspectorCommentField, InspectorCommentSlot } from './InspectorCommentField';
 
@@ -18,15 +18,12 @@ function fieldOf(element: Element): HTMLElement {
     throw new Error('Expected a commentable field');
   }
   return field;
-}
-
-describe('InspectorCommentField', () => {
-  afterEach(() => {
+}afterEach(() => {
     cleanup();
     vi.useRealTimers();
   });
 
-  it('opens the anchored discussions for the marked field', () => {
+it('opens the anchored discussions for the marked field', () => {
     const onOpenTextComments = vi.fn();
 
     render(
@@ -54,7 +51,7 @@ describe('InspectorCommentField', () => {
     expect(screen.getByText('2')).toBeInTheDocument();
   });
 
-  it('does not add a control to a field without an open discussion', () => {
+it('does not add a control to a field without an open discussion', () => {
     render(
       <InspectorCommentField field="description" label="Description">
         <p data-comment-field="description">No comment here.</p>
@@ -64,7 +61,7 @@ describe('InspectorCommentField', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('starts or opens a stable semantic field discussion from the same control', () => {
+it('starts or opens a stable semantic field discussion from the same control', () => {
     const onOpenSemanticComments = vi.fn();
 
     render(
@@ -91,7 +88,7 @@ describe('InspectorCommentField', () => {
     expect(screen.getByText('2')).toBeInTheDocument();
   });
 
-  it('shows a plus sign when a semantic discussion count is zero', () => {
+it('shows a plus sign when a semantic discussion count is zero', () => {
     render(
       <InspectorCommentSlot
         slot={{ kind: 'field', field: 'duration' }}
@@ -110,7 +107,7 @@ describe('InspectorCommentField', () => {
     expect(badge).toContainHTML('<small>+</small>');
   });
 
-  function renderContextRow(onOpen = vi.fn()) {
+function renderContextRow(onOpen = vi.fn()) {
     render(
       <InspectorCommentSlot
         slot={{ kind: 'section', section: 'contextAndTiming' }}
@@ -137,7 +134,7 @@ describe('InspectorCommentField', () => {
     return onOpen;
   }
 
-  it('shows one badge, for the innermost field under the pointer', () => {
+it('shows one badge, for the innermost field under the pointer', () => {
     renderContextRow();
 
     fireEvent.pointerOver(screen.getByRole('button', { name: 'Harbor' }));
@@ -146,7 +143,7 @@ describe('InspectorCommentField', () => {
     expect(screen.getByRole('button', { name: 'Comment on Location' })).toBeInTheDocument();
   });
 
-  it('keeps the badge while the pointer crosses another field on its way to it', () => {
+it('keeps the badge while the pointer crosses another field on its way to it', () => {
     vi.useFakeTimers();
     const onOpen = renderContextRow();
     const location = parentOf(screen.getByRole('button', { name: 'Harbor' }));
@@ -170,7 +167,7 @@ describe('InspectorCommentField', () => {
     expect(onOpen).toHaveBeenCalledWith({ kind: 'field', field: 'characters' });
   });
 
-  it('switches to a field the pointer rests on, and hides after leaving', () => {
+it('switches to a field the pointer rests on, and hides after leaving', () => {
     vi.useFakeTimers();
     renderContextRow();
     const mira = screen.getByRole('button', { name: 'Mira' });
@@ -189,7 +186,7 @@ describe('InspectorCommentField', () => {
     expect(screen.queryByRole('button', { name: /^Comment on/ })).not.toBeInTheDocument();
   });
 
-  it('places the badge right after the focused field in the keyboard order', async () => {
+it('places the badge right after the focused field in the keyboard order', async () => {
     const user = userEvent.setup();
     const onOpen = renderContextRow();
 
@@ -204,4 +201,3 @@ describe('InspectorCommentField', () => {
     expect(screen.getByRole('button', { name: 'Comment on Characters' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Comment on Location' })).not.toBeInTheDocument();
   });
-});

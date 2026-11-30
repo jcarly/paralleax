@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import {
+  isNonEmptyString,
   removeStoryGroup,
   moveStoryGroup,
   setStoryGroupInteractions,
@@ -33,7 +34,7 @@ export class StoryGroupService {
           id: groupId,
           title,
           interactionIds: [...input.interactionIds],
-          ...(input.parentGroupId ? { parentGroupId: input.parentGroupId } : {}),
+          ...(isNonEmptyString(input.parentGroupId) ? { parentGroupId: input.parentGroupId } : {}),
         });
         const next = setStoryGroupInteractions(currentStory, groupId, input.interactionIds);
         this.validate(next);
@@ -107,7 +108,7 @@ export class StoryGroupService {
 
   private validate(story: Story) {
     const error = validateStoryGroups(story);
-    if (error) {
+    if (isNonEmptyString(error)) {
       throw new BadRequestException(error);
     }
   }

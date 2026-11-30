@@ -4,55 +4,77 @@ import { cloneStory, prepareEditorPage } from './editorTestHarness';
 test('keeps catalogue effect fields visually aligned with the interaction inspector', async ({
   page,
 }) => {
-  const currentStory = cloneStory();
-  currentStory.statDefinitions = [{ id: 'score-definition', name: 'Score', valueType: 'number' }];
-  currentStory.stats = [{ id: 'score', statDefinitionId: 'score-definition', initialValue: 2 }];
-  currentStory.interactions[0].statEffects = [{ statId: 'score', operation: 'add', value: 2 }];
+  const story = createEffectStory();
+  const inspectorPresentation = await readInspectorEffectFields(page, story);
+  await verifyCatalogueEffectFields(page, inspectorPresentation);
+  await verifyStandardFieldPresentation(page);
+  await verifyMobileCatalogueWidth(page);
+  await verifyMobileInspectorWidth(page);
+});
 
-  await prepareEditorPage(page, currentStory);
+function createEffectStory() {
+  const story = cloneStory();
+  story.statDefinitions = [{ id: 'score-definition', name: 'Score', valueType: 'number' }];
+  story.stats = [{ id: 'score', statDefinitionId: 'score-definition', initialValue: 2 }];
+  story.interactions[0].statEffects = [{ statId: 'score', operation: 'add', value: 2 }];
+  return story;
+}
+
+async function readInspectorEffectFields(
+  page: Parameters<typeof prepareEditorPage>[0],
+  story: ReturnType<typeof createEffectStory>,
+) {
+  await prepareEditorPage(page, story);
   await page.goto('/stories/story-1/edit');
   await page.getByTestId('interaction-node').filter({ hasText: 'Original title' }).click();
   const inspector = page.getByRole('complementary', { name: 'Inspector' });
-  await expect(inspector).toBeVisible();
   const effectEditor = inspector.locator('.interaction-effect-editor').first();
   await expect(effectEditor).toBeVisible();
   await effectEditor.locator('summary').click();
-  const inspectorCard = inspector.locator('.interaction-effect-card');
-  await expect(inspectorCard).toBeVisible();
+  const card = inspector.locator('.interaction-effect-card');
+  await expect(card).toBeVisible();
+  return readEffectFieldPresentation(card);
+}
 
-  const inspectorPresentation = await readEffectFieldPresentation(inspectorCard);
-  expect(inspectorPresentation.label.fontSize).toBe('12px');
-  expect(inspectorPresentation.input.fontSize).toBe('14px');
-  expect(inspectorPresentation.select.fontSize).toBe('14px');
-  expect(inspectorPresentation.input.height).toBe('36px');
-  expect(inspectorPresentation.select.height).toBe('36px');
-  expect(inspectorPresentation.input.widthToParent).toBeCloseTo(1, 2);
-  expect(inspectorPresentation.select.widthToParent).toBeCloseTo(1, 2);
-
+async function verifyCatalogueEffectFields(
+  page: Parameters<typeof prepareEditorPage>[0],
+  inspectorPresentation: Awaited<ReturnType<typeof readEffectFieldPresentation>>,
+) {
   await page.goto('/design-system');
-  const catalogueCard = page.locator('.narrative-reference .interaction-effect-card');
-  await expect(catalogueCard).toBeVisible();
-  const cataloguePresentation = await readEffectFieldPresentation(catalogueCard);
+  const card = page.locator('.narrative-reference .interaction-effect-card');
+  await expect(card).toBeVisible();
+  const presentation = await readEffectFieldPresentation(card);
+  expect(presentation).toEqual(inspectorPresentation);
+  expect(presentation.label.fontSize).toBe('12px');
+  expect(presentation.input.fontSize).toBe('14px');
+  expect(presentation.select.fontSize).toBe('14px');
+  expect(presentation.input.height).toBe('36px');
+  expect(presentation.select.height).toBe('36px');
+  expect(presentation.input.widthToParent).toBeCloseTo(1, 2);
+  expect(presentation.select.widthToParent).toBeCloseTo(1, 2);
+}
 
-  expect(cataloguePresentation).toEqual(inspectorPresentation);
+async function verifyStandardFieldPresentation(page: Parameters<typeof prepareEditorPage>[0]) {
+  const presentation = await readStandardFieldPresentation(page.locator('.form-reference'));
+  expect(presentation.labelSize).toBe('12px');
+  expect(presentation.inputSize).toBe('14px');
+  expect(presentation.selectSize).toBe('14px');
+  expect(presentation.inputHeight).toBe('44px');
+  expect(presentation.selectHeight).toBe('44px');
+  expect(presentation.inputSelectTopDelta).toBeLessThan(0.5);
+  expect(presentation.labelControlGap).toBe('6px');
+  expect(presentation.errorBorderColor).toBe('rgb(165, 69, 63)');
+  expect(presentation.disabled).toBe(true);
+  expect(presentation.readOnly).toBe(true);
+  expect(presentation.selectBackground).toBe(presentation.inputBackground);
+  expect(presentation.disabledBackground).toBe('rgb(251, 251, 248)');
+  expect(presentation.readOnlyBackground).toBe('rgb(251, 251, 248)');
+  expect(presentation.textareaHeight).toBeGreaterThan(44);
+  expect(presentation.textareaResize).toBe('vertical');
+  await verifyLocationKeyboardFocus(page);
+}
 
-  const standardPresentation = await readStandardFieldPresentation(page.locator('.form-reference'));
-  expect(standardPresentation.labelSize).toBe('12px');
-  expect(standardPresentation.inputSize).toBe('14px');
-  expect(standardPresentation.selectSize).toBe('14px');
-  expect(standardPresentation.inputHeight).toBe('44px');
-  expect(standardPresentation.selectHeight).toBe('44px');
-  expect(standardPresentation.inputSelectTopDelta).toBeLessThan(0.5);
-  expect(standardPresentation.labelControlGap).toBe('6px');
-  expect(standardPresentation.errorBorderColor).toBe('rgb(165, 69, 63)');
-  expect(standardPresentation.disabled).toBe(true);
-  expect(standardPresentation.readOnly).toBe(true);
-  expect(standardPresentation.selectBackground).toBe(standardPresentation.inputBackground);
-  expect(standardPresentation.disabledBackground).toBe('rgb(251, 251, 248)');
-  expect(standardPresentation.readOnlyBackground).toBe('rgb(251, 251, 248)');
-  expect(standardPresentation.textareaHeight).toBeGreaterThan(44);
-  expect(standardPresentation.textareaResize).toBe('vertical');
-
+async function verifyLocationKeyboardFocus(page: Parameters<typeof prepareEditorPage>[0]) {
   await page.getByRole('textbox', { name: 'Story title' }).focus();
   await page.keyboard.press('Tab');
   const focusedSelect = page.getByRole('combobox', { name: 'Location' });
@@ -62,34 +84,34 @@ test('keeps catalogue effect fields visually aligned with the interaction inspec
     return { width: style.outlineWidth, style: style.outlineStyle };
   });
   expect(focusIndicator).toEqual({ width: '2px', style: 'solid' });
+}
 
+async function verifyMobileCatalogueWidth(page: Parameters<typeof prepareEditorPage>[0]) {
   await page.setViewportSize({ width: 390, height: 844 });
-  const mobileCatalogue = await page.locator('.form-reference').evaluate((element) => ({
+  const dimensions = await page.locator('.form-reference').evaluate((element) => ({
     viewportWidth: window.innerWidth,
     documentWidth: document.documentElement.scrollWidth,
-    controlBounds: Array.from(element.querySelectorAll<HTMLElement>('.form-control')).map(
-      (field) => {
-        const bounds = field.getBoundingClientRect();
-        return { left: bounds.left, right: bounds.right };
-      },
-    ),
+    controls: Array.from(element.querySelectorAll<HTMLElement>('.form-control')).map((field) => {
+      const bounds = field.getBoundingClientRect();
+      return { left: bounds.left, right: bounds.right };
+    }),
   }));
-  expect(mobileCatalogue.documentWidth).toBeLessThanOrEqual(mobileCatalogue.viewportWidth);
-  expect(mobileCatalogue.controlBounds.every(({ left, right }) => left >= 0 && right <= 390)).toBe(
-    true,
-  );
+  expect(dimensions.documentWidth).toBeLessThanOrEqual(dimensions.viewportWidth);
+  expect(dimensions.controls.every(({ left, right }) => left >= 0 && right <= 390)).toBe(true);
+}
 
+async function verifyMobileInspectorWidth(page: Parameters<typeof prepareEditorPage>[0]) {
   await page.goto('/stories/story-1/edit');
   await page.getByRole('button', { name: 'Collapse story context' }).click();
   await page.getByTestId('interaction-node').filter({ hasText: 'Original title' }).click();
-  const mobileInspector = page.locator('.inspector');
-  await expect(mobileInspector).toBeVisible();
-  const mobileInspectorBounds = await mobileInspector.evaluate((element) => {
+  const inspector = page.locator('.inspector');
+  await expect(inspector).toBeVisible();
+  const bounds = await inspector.evaluate((element) => {
     const parent = element.getBoundingClientRect();
     const controls = Array.from(element.querySelectorAll<HTMLElement>('.form-control')).map(
       (control) => {
-        const bounds = control.getBoundingClientRect();
-        return { left: bounds.left, right: bounds.right };
+        const rect = control.getBoundingClientRect();
+        return { left: rect.left, right: rect.right };
       },
     );
     return {
@@ -102,44 +124,36 @@ test('keeps catalogue effect fields visually aligned with the interaction inspec
       documentWidth: document.documentElement.scrollWidth,
     };
   });
-  expect(mobileInspectorBounds.scrollWidth).toBeLessThanOrEqual(mobileInspectorBounds.clientWidth);
-  expect(mobileInspectorBounds.documentWidth).toBeLessThanOrEqual(
-    mobileInspectorBounds.viewportWidth,
-  );
+  expect(bounds.scrollWidth).toBeLessThanOrEqual(bounds.clientWidth);
+  expect(bounds.documentWidth).toBeLessThanOrEqual(bounds.viewportWidth);
   expect(
-    mobileInspectorBounds.controls.every(
-      ({ left, right }) =>
-        left >= mobileInspectorBounds.left - 0.5 && right <= mobileInspectorBounds.right + 0.5,
+    bounds.controls.every(
+      ({ left, right }) => left >= bounds.left - 0.5 && right <= bounds.right + 0.5,
     ),
   ).toBe(true);
-});
+}
 
 async function readStandardFieldPresentation(form: Locator) {
+  const controls = await readStandardControlStyles(form);
+  const states = await readStandardFieldStates(form);
+  return { ...controls, ...states };
+}
+
+async function readStandardControlStyles(form: Locator) {
   return form.evaluate((element) => {
     const titleField = element.querySelector<HTMLElement>('.form-field--standard');
     const titleInput = titleField?.querySelector<HTMLInputElement>('.form-control');
-    const locationField = element.querySelectorAll<HTMLElement>('.form-field--standard')[1];
-    const locationSelect = locationField?.querySelector<HTMLSelectElement>('.form-control');
+    const locationField = titleField?.nextElementSibling;
     const titleLabel = titleField?.querySelector('span');
-    const errorInput = element.querySelector<HTMLInputElement>('[aria-invalid="true"]');
-    const disabledInput = element.querySelector<HTMLInputElement>('.form-control:disabled');
-    const readOnlyInput = element.querySelector<HTMLInputElement>('.form-control[readonly]');
-    const textarea = element.querySelector<HTMLTextAreaElement>('textarea.form-control');
-    if (
-      !titleField ||
-      !titleInput ||
-      !locationSelect ||
-      !titleLabel ||
-      !errorInput ||
-      !disabledInput ||
-      !readOnlyInput ||
-      !textarea
-    ) {
-      throw new Error('Expected standard field examples and states');
+    if (!titleField || !titleInput || !(locationField instanceof HTMLElement) || !titleLabel) {
+      throw new Error('Expected standard field controls');
+    }
+    const locationSelect = locationField.querySelector<HTMLSelectElement>('.form-control');
+    if (!locationSelect) {
+      throw new Error('Expected a standard location control');
     }
     const titleInputStyle = getComputedStyle(titleInput);
     const locationSelectStyle = getComputedStyle(locationSelect);
-    const errorStyle = getComputedStyle(errorInput);
     const titleInputBounds = titleInput.getBoundingClientRect();
     const locationInputBounds = locationSelect.getBoundingClientRect();
     return {
@@ -152,7 +166,21 @@ async function readStandardFieldPresentation(form: Locator) {
       selectHeight: locationSelectStyle.height,
       inputSelectTopDelta: Math.abs(titleInputBounds.top - locationInputBounds.top),
       labelControlGap: getComputedStyle(titleField).rowGap,
-      errorBorderColor: errorStyle.borderTopColor,
+    };
+  });
+}
+
+async function readStandardFieldStates(form: Locator) {
+  return form.evaluate((element) => {
+    const errorInput = element.querySelector<HTMLInputElement>('[aria-invalid="true"]');
+    const disabledInput = element.querySelector<HTMLInputElement>('.form-control:disabled');
+    const readOnlyInput = element.querySelector<HTMLInputElement>('.form-control[readonly]');
+    const textarea = element.querySelector<HTMLTextAreaElement>('textarea.form-control');
+    if (!errorInput || !disabledInput || !readOnlyInput || !textarea) {
+      throw new Error('Expected standard field states');
+    }
+    return {
+      errorBorderColor: getComputedStyle(errorInput).borderTopColor,
       disabled: disabledInput.disabled,
       readOnly: readOnlyInput.readOnly,
       disabledBackground: getComputedStyle(disabledInput).backgroundColor,
@@ -164,61 +192,70 @@ async function readStandardFieldPresentation(form: Locator) {
 }
 
 async function readEffectFieldPresentation(card: Locator) {
-  return card.evaluate((element) => {
-    const label = element.querySelector('.interaction-effect-fields label');
-    const input = element.querySelector('.interaction-effect-fields input[type="number"]');
-    const select = element.querySelector('.interaction-effect-fields select');
-    if (!label || !input || !select) {
-      throw new Error('Expected effect label, number input, and select');
+  const label = card.locator('.interaction-effect-fields label');
+  const input = card.locator('.interaction-effect-fields input[type="number"]');
+  const select = card.locator('.interaction-effect-fields select');
+  const labelStyle = await label.evaluate((element) => {
+    if (!(element instanceof HTMLLabelElement)) {
+      throw new Error('Expected an effect field label');
     }
-
-    const capture = (field: HTMLElement) => {
-      const style = getComputedStyle(field);
-      const bounds = field.getBoundingClientRect();
-      const parentBounds = field.parentElement?.getBoundingClientRect();
-      return {
-        fontFamily: style.fontFamily,
-        fontSize: style.fontSize,
-        fontWeight: style.fontWeight,
-        color: style.color,
-        backgroundColor: style.backgroundColor,
-        borderTopWidth: style.borderTopWidth,
-        borderTopStyle: style.borderTopStyle,
-        borderTopColor: style.borderTopColor,
-        borderRadius: style.borderRadius,
-        padding: style.padding,
-        marginTop: style.marginTop,
-        outlineWidth: style.outlineWidth,
-        outlineStyle: style.outlineStyle,
-        outlineColor: style.outlineColor,
-        boxShadow: style.boxShadow,
-        height: style.height,
-        widthToParent: parentBounds?.width ? bounds.width / parentBounds.width : 0,
-      };
-    };
-    const labelStyle = getComputedStyle(label);
-
-    (input as HTMLInputElement).focus();
-    const inputStyle = capture(input as HTMLElement);
-    const inputIsFocusVisible = input.matches(':focus-visible');
-    (select as HTMLSelectElement).focus();
-    const selectStyle = capture(select as HTMLElement);
-    const selectIsFocusVisible = select.matches(':focus-visible');
-
+    const style = getComputedStyle(element);
     return {
-      label: {
-        display: labelStyle.display,
-        fontFamily: labelStyle.fontFamily,
-        fontSize: labelStyle.fontSize,
-        fontWeight: labelStyle.fontWeight,
-        color: labelStyle.color,
-        marginTop: labelStyle.marginTop,
-        marginBottom: labelStyle.marginBottom,
-      },
-      input: inputStyle,
-      select: selectStyle,
-      inputIsFocusVisible,
-      selectIsFocusVisible,
+      display: style.display,
+      fontFamily: style.fontFamily,
+      fontSize: style.fontSize,
+      fontWeight: style.fontWeight,
+      color: style.color,
+      marginTop: style.marginTop,
+      marginBottom: style.marginBottom,
+    };
+  });
+  await input.focus();
+  const inputPresentation = await captureEffectField(input);
+  const inputIsFocusVisible = await input.evaluate((element) => element.matches(':focus-visible'));
+  await select.focus();
+  const selectPresentation = await captureEffectField(select);
+  const selectIsFocusVisible = await select.evaluate((element) =>
+    element.matches(':focus-visible'),
+  );
+  return {
+    label: labelStyle,
+    input: inputPresentation,
+    select: selectPresentation,
+    inputIsFocusVisible,
+    selectIsFocusVisible,
+  };
+}
+
+async function captureEffectField(field: Locator) {
+  return field.evaluate((element) => {
+    if (!(element instanceof HTMLInputElement || element instanceof HTMLSelectElement)) {
+      throw new Error('Expected an effect input or select');
+    }
+    const style = getComputedStyle(element);
+    const bounds = element.getBoundingClientRect();
+    const parentBounds = element.parentElement?.getBoundingClientRect();
+    return {
+      fontFamily: style.fontFamily,
+      fontSize: style.fontSize,
+      fontWeight: style.fontWeight,
+      color: style.color,
+      backgroundColor: style.backgroundColor,
+      borderTopWidth: style.borderTopWidth,
+      borderTopStyle: style.borderTopStyle,
+      borderTopColor: style.borderTopColor,
+      borderRadius: style.borderRadius,
+      padding: style.padding,
+      marginTop: style.marginTop,
+      outlineWidth: style.outlineWidth,
+      outlineStyle: style.outlineStyle,
+      outlineColor: style.outlineColor,
+      boxShadow: style.boxShadow,
+      height: style.height,
+      widthToParent:
+        parentBounds !== undefined && parentBounds.width !== 0
+          ? bounds.width / parentBounds.width
+          : 0,
     };
   });
 }

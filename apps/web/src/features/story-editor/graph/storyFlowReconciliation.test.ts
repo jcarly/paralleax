@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   interactionNodeHeight,
   interactionNodeWidth,
-  type StoryFlowNode,
+  type InteractionFlowNode,
   type TriggerFlowEdge,
 } from '../../../storyGraph';
 import { reconcileStoryFlowEdges, reconcileStoryFlowNodes } from './storyFlowReconciliation';
@@ -81,16 +81,14 @@ describe('story Flow primitive reconciliation', () => {
   });
 });
 
-function interactionNode(
-  overrides: Partial<StoryFlowNode> = {},
-): Extract<StoryFlowNode, { type: 'interaction' }> {
+function interactionNode(overrides: Partial<InteractionFlowNode> = {}): InteractionFlowNode {
   return {
     id: 'interaction-1',
     type: 'interaction',
     position: { x: 80, y: 120 },
     data: { title: 'Start', body: '', selected: false },
     ...overrides,
-  } as Extract<StoryFlowNode, { type: 'interaction' }>;
+  };
 }
 
 function triggerEdge(): TriggerFlowEdge {

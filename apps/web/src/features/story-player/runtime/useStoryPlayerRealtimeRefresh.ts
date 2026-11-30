@@ -10,16 +10,9 @@ import { loadStoryRuntimeContext } from '../storyRuntimeLoader';
 import { loadLatestRuntimeSliceForSession } from './loadLatestRuntimeSliceForSession';
 
 type RefreshCallback = (invalidation: StoryRealtimeInvalidation) => void;
+type MutableRef<Value> = { current: Value };
 
-export function useStoryPlayerRealtimeRefresh({
-  storyId,
-  getCurrentSession,
-  getNavigationVersion,
-  hasActiveMutations,
-  mutationStatus,
-  applyReloadedStory,
-  onRefreshFailure,
-}: {
+type RealtimeRefreshOptions = {
   storyId: string;
   getCurrentSession: () => ReaderProgressState;
   getNavigationVersion: () => number;
@@ -27,87 +20,72 @@ export function useStoryPlayerRealtimeRefresh({
   mutationStatus: SimulationMutationStatus;
   applyReloadedStory: (story: Story) => void;
   onRefreshFailure: (caught: unknown, invalidation: StoryRealtimeInvalidation) => void;
-}) {
-  const realtimeLoadAttempt = useRef(0);
-  const simulationEditDepth = useRef(0);
-  const pendingRealtimeInvalidation = useRef<StoryRealtimeInvalidation | undefined>(undefined);
-  const realtimeRefresh = useRef<RefreshCallback>(() => {});
+};
 
+type RealtimeRefreshState = {
+  realtimeLoadAttemptRef: MutableRef<number>;
+  simulationEditDepthRef: MutableRef<number>;
+  pendingRealtimeInvalidationRef: MutableRef<StoryRealtimeInvalidation | undefined>;
+  realtimeRefreshRef: MutableRef<RefreshCallback>;
+  updateRealtimeRefresh: (refresh: RefreshCallback) => void;
+  editControls: {
+    beginSimulationEdit: () => void;
+    endSimulationEdit: () => void;
+  };
+};
+
+type RealtimeRefreshRequest = Pick<
+  RealtimeRefreshOptions,
+  | 'storyId'
+  | 'getCurrentSession'
+  | 'getNavigationVersion'
+  | 'hasActiveMutations'
+  | 'applyReloadedStory'
+  | 'onRefreshFailure'
+> &
+  Pick<
+    RealtimeRefreshState,
+    | 'realtimeLoadAttemptRef'
+    | 'simulationEditDepthRef'
+    | 'pendingRealtimeInvalidationRef'
+    | 'realtimeRefreshRef'
+  >;
+
+export function useStoryPlayerRealtimeRefresh(options: RealtimeRefreshOptions) {
+  const state = useRealtimeRefreshState(options);
+  const refreshFromRealtime = useRealtimeRefreshCallback({ ...options, ...state });
+  const { editControls, updateRealtimeRefresh } = state;
+
+  useEffect(() => {
+    updateRealtimeRefresh(refreshFromRealtime);
+  }, [refreshFromRealtime, updateRealtimeRefresh]);
+
+  return { refreshFromRealtime, ...editControls };
+}
+
+function useRealtimeRefreshState({ hasActiveMutations, mutationStatus }: RealtimeRefreshOptions) {
+  const realtimeLoadAttemptRef = useRef(0);
+  const simulationEditDepthRef = useRef(0);
+  const pendingRealtimeInvalidationRef = useRef<StoryRealtimeInvalidation | undefined>(undefined);
+  const realtimeRefreshRef = useRef<RefreshCallback>(() => {});
+  const updateRealtimeRefresh = useCallback((refresh: RefreshCallback) => {
+    realtimeRefreshRef.current = refresh;
+  }, []);
   const flushPendingRealtimeRefresh = useCallback(() => {
-    if (hasActiveMutations() || simulationEditDepth.current > 0) {
+    if (shouldHoldRealtimeRefresh(hasActiveMutations, simulationEditDepthRef.current)) {
       return;
     }
-    const pending = pendingRealtimeInvalidation.current;
+    const pending = pendingRealtimeInvalidationRef.current;
     if (!pending) {
       return;
     }
-    pendingRealtimeInvalidation.current = undefined;
-    realtimeRefresh.current(pending);
+    pendingRealtimeInvalidationRef.current = undefined;
+    realtimeRefreshRef.current(pending);
   }, [hasActiveMutations]);
-
-  const refreshFromRealtime = useCallback(
-    (invalidation: StoryRealtimeInvalidation) => {
-      if (hasActiveMutations() || simulationEditDepth.current > 0) {
-        pendingRealtimeInvalidation.current = prioritizeStoryRealtimeInvalidation(
-          pendingRealtimeInvalidation.current,
-          invalidation,
-        );
-        return;
-      }
-
-      const attempt = ++realtimeLoadAttempt.current;
-      const navigationVersion = getNavigationVersion();
-      void api
-        .getStoryRuntimeBootstrap(storyId)
-        .then((bootstrap) => loadStoryRuntimeContext(storyId, bootstrap))
-        .then((runtimeStory) => loadLatestRuntimeSliceForSession(runtimeStory, getCurrentSession))
-        .then((nextStory) => {
-          if (attempt !== realtimeLoadAttempt.current) {
-            return;
-          }
-          if (navigationVersion !== getNavigationVersion()) {
-            realtimeRefresh.current(invalidation);
-            return;
-          }
-          if (hasActiveMutations() || simulationEditDepth.current > 0) {
-            pendingRealtimeInvalidation.current = prioritizeStoryRealtimeInvalidation(
-              pendingRealtimeInvalidation.current,
-              invalidation,
-            );
-            return;
-          }
-
-          applyReloadedStory(nextStory);
-        })
-        .catch((caught: unknown) => {
-          if (attempt !== realtimeLoadAttempt.current) {
-            return;
-          }
-          onRefreshFailure(caught, invalidation);
-        });
-    },
-    [
-      applyReloadedStory,
-      getCurrentSession,
-      getNavigationVersion,
-      hasActiveMutations,
-      onRefreshFailure,
-      storyId,
-    ],
+  const editControls = useSimulationEditControls(
+    simulationEditDepthRef,
+    flushPendingRealtimeRefresh,
   );
-
-  useEffect(() => {
-    realtimeRefresh.current = refreshFromRealtime;
-  }, [refreshFromRealtime]);
-
-  const beginSimulationEdit = useCallback(() => {
-    simulationEditDepth.current += 1;
-  }, []);
-
-  const endSimulationEdit = useCallback(() => {
-    simulationEditDepth.current = Math.max(0, simulationEditDepth.current - 1);
-    setTimeout(flushPendingRealtimeRefresh, 0);
-  }, [flushPendingRealtimeRefresh]);
 
   useEffect(() => {
     if (mutationStatus !== 'saving') {
@@ -115,5 +93,149 @@ export function useStoryPlayerRealtimeRefresh({
     }
   }, [flushPendingRealtimeRefresh, mutationStatus]);
 
-  return { refreshFromRealtime, beginSimulationEdit, endSimulationEdit };
+  return {
+    realtimeLoadAttemptRef,
+    simulationEditDepthRef,
+    pendingRealtimeInvalidationRef,
+    realtimeRefreshRef,
+    updateRealtimeRefresh,
+    editControls,
+  };
+}
+
+function useSimulationEditControls(
+  simulationEditDepthRef: MutableRef<number>,
+  flushPendingRealtimeRefresh: () => void,
+) {
+  const beginSimulationEdit = useCallback(() => {
+    simulationEditDepthRef.current += 1;
+  }, [simulationEditDepthRef]);
+  const endSimulationEdit = useCallback(() => {
+    simulationEditDepthRef.current = Math.max(0, simulationEditDepthRef.current - 1);
+    setTimeout(flushPendingRealtimeRefresh, 0);
+  }, [flushPendingRealtimeRefresh, simulationEditDepthRef]);
+  return { beginSimulationEdit, endSimulationEdit };
+}
+
+function useRealtimeRefreshCallback(options: RealtimeRefreshOptions & RealtimeRefreshState) {
+  const {
+    applyReloadedStory,
+    getCurrentSession,
+    getNavigationVersion,
+    hasActiveMutations,
+    onRefreshFailure,
+    pendingRealtimeInvalidationRef,
+    realtimeLoadAttemptRef,
+    realtimeRefreshRef,
+    simulationEditDepthRef,
+    storyId,
+  } = options;
+
+  return useCallback(
+    (invalidation: StoryRealtimeInvalidation) => {
+      requestRealtimeRefresh(
+        {
+          applyReloadedStory,
+          getCurrentSession,
+          getNavigationVersion,
+          hasActiveMutations,
+          onRefreshFailure,
+          pendingRealtimeInvalidationRef,
+          realtimeLoadAttemptRef,
+          realtimeRefreshRef,
+          simulationEditDepthRef,
+          storyId,
+        },
+        invalidation,
+      );
+    },
+    [
+      applyReloadedStory,
+      getCurrentSession,
+      getNavigationVersion,
+      hasActiveMutations,
+      onRefreshFailure,
+      pendingRealtimeInvalidationRef,
+      realtimeLoadAttemptRef,
+      realtimeRefreshRef,
+      simulationEditDepthRef,
+      storyId,
+    ],
+  );
+}
+
+function requestRealtimeRefresh(
+  options: RealtimeRefreshRequest,
+  invalidation: StoryRealtimeInvalidation,
+) {
+  const { hasActiveMutations, pendingRealtimeInvalidationRef, simulationEditDepthRef } = options;
+  if (shouldHoldRealtimeRefresh(hasActiveMutations, simulationEditDepthRef.current)) {
+    deferRealtimeRefresh(pendingRealtimeInvalidationRef, invalidation);
+    return;
+  }
+  const attempt = ++options.realtimeLoadAttemptRef.current;
+  const navigationVersion = options.getNavigationVersion();
+  void loadRealtimeStory(options.storyId, options.getCurrentSession)
+    .then((nextStory) => {
+      applyRealtimeStoryIfCurrent({
+        ...options,
+        attempt,
+        navigationVersion,
+        invalidation,
+        nextStory,
+      });
+    })
+    .catch((caught: unknown) => {
+      if (attempt === options.realtimeLoadAttemptRef.current) {
+        options.onRefreshFailure(caught, invalidation);
+      }
+    });
+}
+
+async function loadRealtimeStory(storyId: string, getCurrentSession: () => ReaderProgressState) {
+  const bootstrap = await api.getStoryRuntimeBootstrap(storyId);
+  const runtimeStory = await loadStoryRuntimeContext(storyId, bootstrap);
+  return loadLatestRuntimeSliceForSession(runtimeStory, getCurrentSession);
+}
+
+function applyRealtimeStoryIfCurrent({
+  attempt,
+  navigationVersion,
+  invalidation,
+  nextStory,
+  ...options
+}: RealtimeRefreshRequest & {
+  attempt: number;
+  navigationVersion: number;
+  invalidation: StoryRealtimeInvalidation;
+  nextStory: Story;
+}) {
+  if (attempt !== options.realtimeLoadAttemptRef.current) {
+    return;
+  }
+  if (navigationVersion !== options.getNavigationVersion()) {
+    options.realtimeRefreshRef.current(invalidation);
+    return;
+  }
+  if (
+    shouldHoldRealtimeRefresh(options.hasActiveMutations, options.simulationEditDepthRef.current)
+  ) {
+    deferRealtimeRefresh(options.pendingRealtimeInvalidationRef, invalidation);
+    return;
+  }
+  options.applyReloadedStory(nextStory);
+}
+
+function shouldHoldRealtimeRefresh(hasActiveMutations: () => boolean, editDepth: number) {
+  return hasActiveMutations() || editDepth > 0;
+}
+
+function deferRealtimeRefresh(
+  pendingInvalidationRef: MutableRef<StoryRealtimeInvalidation | undefined>,
+  invalidation: StoryRealtimeInvalidation,
+) {
+  pendingInvalidationRef.current = prioritizeStoryRealtimeInvalidation(
+    pendingInvalidationRef.current,
+    invalidation,
+  );
 }

@@ -17,8 +17,8 @@ class TestWorker extends EventEmitter {
 }
 
 function requiredWorkerInvocation(): MockWorkerInvocation {
-  const invocation = mockWorkerConstructor.mock.calls[0];
-  if (!invocation) {
+  const invocation = mockWorkerConstructor.mock.calls.at(0);
+  if (invocation === undefined) {
     throw new Error('The ChoiceScript worker was not created.');
   }
   return invocation;

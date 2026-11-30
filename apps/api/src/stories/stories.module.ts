@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { DatabaseModule } from '../database/database.module';
 import { ImportsModule } from '../imports/imports.module';
 import { StoriesController } from './stories.controller';
+import { StoriesLibraryController } from './stories-library.controller';
+import { StoriesReaderController } from './stories-reader.controller';
 import { StoryChangesController } from './story-changes.controller';
 import { StoriesRepository } from './stories.repository';
 import { StoriesService } from './stories.service';
@@ -22,10 +24,16 @@ import { StoryRuntimeService } from './application/story-runtime';
 import { QspImportWorkerService } from './application/qsp-import-worker.service';
 import { ChoiceScriptImportWorkerService } from './application/choicescript-import-worker.service';
 import { QspImportProgressService } from './application/qsp-import-progress.service';
+import { QspImportRuntimeService } from './application/qsp-import-runtime.service';
 
 @Module({
   imports: [DatabaseModule, ImportsModule],
-  controllers: [StoriesController, StoryChangesController],
+  controllers: [
+    StoriesController,
+    StoriesLibraryController,
+    StoriesReaderController,
+    StoryChangesController,
+  ],
   providers: [
     StoriesRepository,
     StoriesService,
@@ -36,6 +44,7 @@ import { QspImportProgressService } from './application/qsp-import-progress.serv
     QspImportWorkerService,
     ChoiceScriptImportWorkerService,
     QspImportProgressService,
+    QspImportRuntimeService,
     StoryAccessService,
     StoryChangesService,
     StoryContextService,

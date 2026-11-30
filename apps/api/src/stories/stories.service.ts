@@ -99,69 +99,39 @@ export class StoriesService {
     return this.metadata.list(userId, options);
   }
 
-  async listPublic(options: StoryListOptions = { page: 1, pageSize: STORY_LIST_PAGE_SIZE }) {
-    return this.metadata.listPublic(options);
-  }
+  async listPublic(options: StoryListOptions = { page: 1, pageSize: STORY_LIST_PAGE_SIZE }) { return this.metadata.listPublic(options); }
 
-  exportNative(id: string, userId: string) {
-    return this.metadata.exportNative(id, userId);
-  }
+  exportNative(id: string, userId: string) { return this.metadata.exportNative(id, userId); }
 
-  getEditorBootstrap(id: string, userId: string) {
-    return this.metadata.getEditorBootstrap(id, userId);
-  }
+  getEditorBootstrap(id: string, userId: string) { return this.metadata.getEditorBootstrap(id, userId); }
 
-  getEditorContextPage(id: string, userId: string, page: number, pageSize: number) {
-    return this.metadata.getEditorContextPage(id, userId, page, pageSize);
-  }
+  getEditorContextPage(id: string, userId: string, page: number, pageSize: number) { return this.metadata.getEditorContextPage(id, userId, page, pageSize); }
 
-  getEditorInteractionPage(id: string, userId: string, page: number, pageSize: number) {
-    return this.metadata.getEditorInteractionPage(id, userId, page, pageSize);
-  }
+  getEditorInteractionPage(id: string, userId: string, page: number, pageSize: number) { return this.metadata.getEditorInteractionPage(id, userId, page, pageSize); }
 
-  getEditorTriggerPage(id: string, userId: string, page: number, pageSize: number) {
-    return this.metadata.getEditorTriggerPage(id, userId, page, pageSize);
-  }
+  getEditorTriggerPage(id: string, userId: string, page: number, pageSize: number) { return this.metadata.getEditorTriggerPage(id, userId, page, pageSize); }
 
-  getEditorInteractionContentPage(id: string, userId: string, page: number, pageSize: number) {
-    return this.metadata.getEditorInteractionContentPage(id, userId, page, pageSize);
-  }
+  getEditorInteractionContentPage(id: string, userId: string, page: number, pageSize: number) { return this.metadata.getEditorInteractionContentPage(id, userId, page, pageSize); }
 
-  getEditorTriggerContentPage(id: string, userId: string, page: number, pageSize: number) {
-    return this.metadata.getEditorTriggerContentPage(id, userId, page, pageSize);
-  }
+  getEditorTriggerContentPage(id: string, userId: string, page: number, pageSize: number) { return this.metadata.getEditorTriggerContentPage(id, userId, page, pageSize); }
 
-  getRuntimeBootstrap(id: string, userId?: string) {
-    return this.runtime.getBootstrap(id, userId);
-  }
+  getRuntimeBootstrap(id: string, userId?: string) { return this.runtime.getBootstrap(id, userId); }
 
-  getRuntimeContextPage(id: string, userId: string | undefined, page: number, pageSize: number) {
-    return this.runtime.getContextPage(id, userId, page, pageSize);
-  }
+  getRuntimeContextPage(id: string, userId: string | undefined, page: number, pageSize: number) { return this.runtime.getContextPage(id, userId, page, pageSize); }
 
-  getRuntimeSlice(id: string, userId: string | undefined, request: StoryRuntimeSliceRequest) {
-    return this.runtime.getSlice(id, userId, request);
-  }
+  getRuntimeSlice(id: string, userId: string | undefined, request: StoryRuntimeSliceRequest) { return this.runtime.getSlice(id, userId, request); }
 
   async get(id: string, userId?: string): Promise<Story> {
     return this.metadata.get(id, userId);
   }
 
-  async stream(id: string, userId: string) {
-    return this.metadata.stream(id, userId);
-  }
+  async stream(id: string, userId: string) { return this.metadata.stream(id, userId); }
 
-  async getHistory(id: string, userId: string) {
-    return this.history.get(id, userId);
-  }
+  async getHistory(id: string, userId: string) { return this.history.get(id, userId); }
 
-  async undo(id: string, userId: string) {
-    return this.history.undo(id, userId);
-  }
+  async undo(id: string, userId: string) { return this.history.undo(id, userId); }
 
-  async redo(id: string, userId: string) {
-    return this.history.redo(id, userId);
-  }
+  async redo(id: string, userId: string) { return this.history.redo(id, userId); }
 
   async create(input: CreateStoryDto, userId: string): Promise<Story> {
     return this.metadata.create(input, userId);
@@ -187,21 +157,13 @@ export class StoriesService {
     return this.readerProgress.get(storyId, userId, mode);
   }
 
-  async getAccess(storyId: string, userId: string) {
-    return this.access.get(storyId, userId);
-  }
+  async getAccess(storyId: string, userId: string) { return this.access.get(storyId, userId); }
 
-  async updateAccess(storyId: string, input: UpdateStoryAccessDto, userId: string) {
-    return this.access.update(storyId, input, userId);
-  }
+  async updateAccess(storyId: string, input: UpdateStoryAccessDto, userId: string) { return this.access.update(storyId, input, userId); }
 
-  async setCollaborator(storyId: string, input: SetStoryCollaboratorDto, userId: string) {
-    return this.access.setCollaborator(storyId, input, userId);
-  }
+  async setCollaborator(storyId: string, input: SetStoryCollaboratorDto, userId: string) { return this.access.setCollaborator(storyId, input, userId); }
 
-  async removeCollaborator(storyId: string, collaboratorId: string, userId: string) {
-    await this.access.removeCollaborator(storyId, collaboratorId, userId);
-  }
+  async removeCollaborator(storyId: string, collaboratorId: string, userId: string) { await this.access.removeCollaborator(storyId, collaboratorId, userId); }
 
   async saveProgress(
     storyId: string,
@@ -265,17 +227,11 @@ export class StoriesService {
     return this.groups.create(storyId, input, userId);
   }
 
-  updateGroup(storyId: string, groupId: string, input: UpdateGroupDto, userId: string) {
-    return this.groups.update(storyId, groupId, input, userId);
-  }
+  updateGroup(storyId: string, groupId: string, input: UpdateGroupDto, userId: string) { return this.groups.update(storyId, groupId, input, userId); }
 
-  deleteGroup(storyId: string, groupId: string, userId: string) {
-    return this.groups.delete(storyId, groupId, userId);
-  }
+  deleteGroup(storyId: string, groupId: string, userId: string) { return this.groups.delete(storyId, groupId, userId); }
 
-  async updateGraphPositions(storyId: string, input: UpdateStoryGraphPositionsDto, userId: string) {
-    return this.graph.updatePositions(storyId, input, userId);
-  }
+  async updateGraphPositions(storyId: string, input: UpdateStoryGraphPositionsDto, userId: string) { return this.graph.updatePositions(storyId, input, userId); }
 
   async updateInteraction(
     storyId: string,

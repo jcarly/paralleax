@@ -1,4 +1,9 @@
-import type { StatValue, Story, TriggerConditionGroup } from '@paralleax/shared';
+import {
+  isNonEmptyString,
+  type StatValue,
+  type Story,
+  type TriggerConditionGroup,
+} from '@paralleax/shared';
 
 type StoryStatEffect = NonNullable<Story['interactions'][number]['statEffects']>[number];
 type StoryItemEffect = NonNullable<Story['interactions'][number]['itemEffects']>[number];
@@ -46,7 +51,7 @@ export type PersistedTriggerInputRow = {
 export function projectStatEffects(rows: readonly PersistedStatEffectRow[]): StoryStatEffect[] {
   return rows.map((row) => ({
     statId: row.stat_id,
-    ...(row.item_id ? { itemId: row.item_id } : {}),
+    ...(isNonEmptyString(row.item_id) ? { itemId: row.item_id } : {}),
     operation: row.operation,
     ...(typeof row.expression === 'string' ? { expression: row.expression } : { value: row.value }),
   }));
@@ -54,9 +59,11 @@ export function projectStatEffects(rows: readonly PersistedStatEffectRow[]): Sto
 
 export function projectItemEffects(rows: readonly PersistedItemEffectRow[]): StoryItemEffect[] {
   return rows.map((row) => ({
-    ...(row.item_id ? { itemId: row.item_id } : {}),
-    ...(row.item_definition_id ? { itemDefinitionId: row.item_definition_id } : {}),
-    ...(row.character_id ? { characterId: row.character_id } : {}),
+    ...(isNonEmptyString(row.item_id) ? { itemId: row.item_id } : {}),
+    ...(isNonEmptyString(row.item_definition_id)
+      ? { itemDefinitionId: row.item_definition_id }
+      : {}),
+    ...(isNonEmptyString(row.character_id) ? { characterId: row.character_id } : {}),
     operation: row.operation,
   }));
 }

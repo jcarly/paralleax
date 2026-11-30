@@ -43,97 +43,138 @@ interface StoryCanvasToolbarProps {
   onToggleCommentPlacement: () => void;
 }
 
-export function StoryCanvasToolbar({
+export function StoryCanvasToolbar(props: StoryCanvasToolbarProps) {
+  return <CanvasToolbarContents {...props} />;
+}
+
+function CanvasToolbarContents(props: StoryCanvasToolbarProps) {
+  const { t } = useTranslation();
+  return (
+    <div className="canvas-tools" role="toolbar" aria-label={t('editor.canvasTools')}>
+      <CanvasPanelToggle
+        contextPanelOpen={props.contextPanelOpen}
+        onToggleContextPanel={props.onToggleContextPanel}
+      />
+      {props.canEdit && <CanvasEditActions props={props} />}
+      {!props.canEdit && props.canComment && <CanvasCommentAction props={props} />}
+    </div>
+  );
+}
+
+function CanvasPanelToggle({
   contextPanelOpen,
   onToggleContextPanel,
-  canEdit,
-  canComment,
-  canOrganize,
-  organizeSelectionCount,
-  placingComment,
-  canUndo,
-  canRedo,
-  historyBusy,
-  historyOpen,
-  onUndo,
-  onRedo,
-  onToggleHistory,
-  onCreateRoot,
-  onAddFrame,
-  onAddText,
-  onOrganize,
-  onToggleCommentPlacement,
-}: StoryCanvasToolbarProps) {
+}: Pick<StoryCanvasToolbarProps, 'contextPanelOpen' | 'onToggleContextPanel'>) {
   const { t } = useTranslation();
-  const organizeLabel = organizeSelectionCount
-    ? t('editor.organizeSelected', { count: organizeSelectionCount })
-    : t('editor.organizeGraph');
-  const postItLabel = t(placingComment ? 'comments.clickCanvas' : 'comments.placeOnCanvas');
-
-  const postIt = canComment ? (
+  return (
     <CanvasToolButton
-      label={postItLabel}
+      label={t(contextPanelOpen ? 'editor.collapseContext' : 'editor.expandContext')}
+      icon="sidebar"
+      active={contextPanelOpen}
+      expanded={contextPanelOpen}
+      controls="story-context-panel-content"
+      onClick={onToggleContextPanel}
+    />
+  );
+}
+
+function CanvasEditActions({ props }: { props: StoryCanvasToolbarProps }) {
+  return (
+    <>
+      <CanvasHistoryActions props={props} />
+      <CanvasCreationActions props={props} />
+      <CanvasOrganizeAction props={props} />
+    </>
+  );
+}
+
+function CanvasHistoryActions({ props }: { props: StoryCanvasToolbarProps }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <CanvasToolsSeparator />
+      <div className="canvas-tools-row">
+        <CanvasToolButton
+          label={t('editor.undo')}
+          icon="undo"
+          disabled={!props.canUndo || props.historyBusy}
+          onClick={props.onUndo}
+        />
+        <CanvasToolButton
+          label={t('editor.redo')}
+          icon="redo"
+          disabled={!props.canRedo || props.historyBusy}
+          onClick={props.onRedo}
+        />
+      </div>
+      <CanvasToolButton
+        label={t('editor.history.open')}
+        icon="history"
+        active={props.historyOpen}
+        pressed={props.historyOpen}
+        onClick={props.onToggleHistory}
+      />
+      <CanvasToolsSeparator />
+    </>
+  );
+}
+
+function CanvasCreationActions({ props }: { props: StoryCanvasToolbarProps }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <CanvasToolButton label={t('editor.addRoot')} icon="root" onClick={props.onCreateRoot} />
+      <CanvasToolButton label={t('decoration.addFrame')} icon="frame" onClick={props.onAddFrame} />
+      <CanvasToolButton label={t('decoration.addText')} icon="text" onClick={props.onAddText} />
+      {props.canComment && <CanvasCommentAction props={props} />}
+      <CanvasToolsSeparator />
+    </>
+  );
+}
+
+function CanvasOrganizeAction({ props }: { props: StoryCanvasToolbarProps }) {
+  const { t } = useTranslation();
+  const label = props.organizeSelectionCount
+    ? t('editor.organizeSelected', { count: props.organizeSelectionCount })
+    : t('editor.organizeGraph');
+  return (
+    <CanvasToolButton
+      label={label}
+      icon="organize"
+      disabled={!props.canOrganize}
+      onClick={props.onOrganize}
+    />
+  );
+}
+
+function CanvasCommentAction({ props }: { props: StoryCanvasToolbarProps }) {
+  return (
+    <>
+      {!props.canEdit && <CanvasToolsSeparator />}
+      <CanvasPostItButton
+        placingComment={props.placingComment}
+        onClick={props.onToggleCommentPlacement}
+      />
+    </>
+  );
+}
+
+function CanvasPostItButton({
+  placingComment,
+  onClick,
+}: {
+  placingComment: boolean;
+  onClick: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <CanvasToolButton
+      label={t(placingComment ? 'comments.clickCanvas' : 'comments.placeOnCanvas')}
       icon="postIt"
       active={placingComment}
       pressed={placingComment}
-      onClick={onToggleCommentPlacement}
+      onClick={onClick}
     />
-  ) : null;
-
-  return (
-    <div className="canvas-tools" role="toolbar" aria-label={t('editor.canvasTools')}>
-      <CanvasToolButton
-        label={t(contextPanelOpen ? 'editor.collapseContext' : 'editor.expandContext')}
-        icon="sidebar"
-        active={contextPanelOpen}
-        expanded={contextPanelOpen}
-        controls="story-context-panel-content"
-        onClick={onToggleContextPanel}
-      />
-      {canEdit ? (
-        <>
-          <CanvasToolsSeparator />
-          <div className="canvas-tools-row">
-            <CanvasToolButton
-              label={t('editor.undo')}
-              icon="undo"
-              disabled={!canUndo || historyBusy}
-              onClick={onUndo}
-            />
-            <CanvasToolButton
-              label={t('editor.redo')}
-              icon="redo"
-              disabled={!canRedo || historyBusy}
-              onClick={onRedo}
-            />
-          </div>
-          <CanvasToolButton
-            label={t('editor.history.open')}
-            icon="history"
-            active={historyOpen}
-            pressed={historyOpen}
-            onClick={onToggleHistory}
-          />
-          <CanvasToolsSeparator />
-          <CanvasToolButton label={t('editor.addRoot')} icon="root" onClick={onCreateRoot} />
-          <CanvasToolButton label={t('decoration.addFrame')} icon="frame" onClick={onAddFrame} />
-          <CanvasToolButton label={t('decoration.addText')} icon="text" onClick={onAddText} />
-          {postIt}
-          <CanvasToolsSeparator />
-          <CanvasToolButton
-            label={organizeLabel}
-            icon="organize"
-            disabled={!canOrganize}
-            onClick={onOrganize}
-          />
-        </>
-      ) : postIt ? (
-        <>
-          <CanvasToolsSeparator />
-          {postIt}
-        </>
-      ) : null}
-    </div>
   );
 }
 
@@ -178,8 +219,7 @@ function CanvasToolButton({
   );
 }
 
-export function CanvasActionIcon({ name }: { name: CanvasActionIconName }) {
-  const paths = {
+const canvasActionPaths = {
     sidebar: (
       <>
         <rect x="3" y="4" width="18" height="16" rx="2" />
@@ -285,11 +325,12 @@ export function CanvasActionIcon({ name }: { name: CanvasActionIconName }) {
         <path d="M12 9v5M12 17h.01" />
       </>
     ),
-  } satisfies Record<CanvasActionIconName, ReactNode>;
+} satisfies Record<CanvasActionIconName, ReactNode>;
 
+export function CanvasActionIcon({ name }: { name: CanvasActionIconName }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24">
-      {paths[name]}
+      {canvasActionPaths[name]}
     </svg>
   );
 }

@@ -350,10 +350,10 @@ function useGroupPointerPosition() {
     pointerPosition.current = { x: event.clientX, y: event.clientY };
   }, []);
   const onTouchMoveCapture = useCallback((event: ReactTouchEvent<HTMLElement>) => {
-    const touch = event.touches.item(0);
-    if (touch === null) {
+    if (event.touches.length === 0) {
       return;
     }
+    const touch = event.touches.item(0);
     pointerY.current = touch.clientY;
     pointerPosition.current = { x: touch.clientX, y: touch.clientY };
   }, []);

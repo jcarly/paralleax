@@ -1,6 +1,12 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
-import type { Interaction, ReaderProgressState, Story } from '@paralleax/shared';
-import { getAvailableInteractions } from '@paralleax/shared';
+import {
+  isNonEmptyString,
+  type Interaction,
+  type ReaderProgressState,
+  type Story,
+  getAvailableInteractions,
+} from '@paralleax/shared';
+
 import { transitionPlayerInteraction } from './transitionPlayerInteraction';
 
 interface ReaderChoiceNavigationOptions {
@@ -85,7 +91,9 @@ function isChoiceAvailable(
   if (!story) {
     return false;
   }
-  const startedAt = options.currentStepStartedAt ? Date.parse(options.currentStepStartedAt) : now;
+  const startedAt = isNonEmptyString(options.currentStepStartedAt)
+    ? Date.parse(options.currentStepStartedAt)
+    : now;
   return getAvailableInteractions(
     story,
     current?.id ?? null,

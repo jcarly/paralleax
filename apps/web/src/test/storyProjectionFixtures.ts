@@ -20,10 +20,6 @@ export function storyProjectionBootstrap(
   story: Story,
   includeGraphDecorations = true,
 ): StoryEditorBootstrap {
-  const statAssignmentCount = getStatAssignmentOwners(story).reduce(
-    (count, owner) => count + owner.assignments.length,
-    0,
-  );
   return {
     id: story.id,
     revision: story.revision ?? 1,
@@ -34,22 +30,35 @@ export function storyProjectionBootstrap(
     owner: story.owner,
     createdAt: story.createdAt,
     updatedAt: story.updatedAt,
-    contextCounts: {
-      locations: story.locations?.length ?? 0,
-      characters: story.characters?.length ?? 0,
-      statDefinitions: story.statDefinitions?.length ?? 0,
-      statAssignments: statAssignmentCount,
-      itemDefinitions: story.itemDefinitions?.length ?? 0,
-      itemInstances: getStoryItemEntries(story).length,
-      groups: story.groups?.length ?? 0,
-      graphDecorations: includeGraphDecorations ? (story.graphDecorations?.length ?? 0) : 0,
-    },
+    contextCounts: storyProjectionContextCounts(story, includeGraphDecorations),
     interactionCount: story.interactions.length,
-    triggerCount: story.interactions.reduce(
-      (count, interaction) => count + interaction.triggers.length,
-      0,
-    ),
+    triggerCount: storyProjectionTriggerCount(story),
   };
+}
+
+function storyProjectionContextCounts(story: Story, includeGraphDecorations: boolean) {
+  const statAssignments = getStatAssignmentOwners(story).reduce(
+    (count, owner) => count + owner.assignments.length,
+    0,
+  );
+  return {
+    locations: collectionCount(story.locations),
+    characters: collectionCount(story.characters),
+    statDefinitions: collectionCount(story.statDefinitions),
+    statAssignments,
+    itemDefinitions: collectionCount(story.itemDefinitions),
+    itemInstances: getStoryItemEntries(story).length,
+    groups: collectionCount(story.groups),
+    graphDecorations: includeGraphDecorations ? collectionCount(story.graphDecorations) : 0,
+  };
+}
+
+function collectionCount(items: readonly unknown[] | undefined) {
+  return items?.length ?? 0;
+}
+
+function storyProjectionTriggerCount(story: Story) {
+  return story.interactions.reduce((count, interaction) => count + interaction.triggers.length, 0);
 }
 
 export function storyProjectionContextPage(
@@ -58,6 +67,27 @@ export function storyProjectionContextPage(
   pageSize = STORY_EDITOR_PAGE_SIZE,
   includeGraphDecorations = true,
 ): StoryEditorContextPage {
+  const collections = storyProjectionContextCollections(story, includeGraphDecorations);
+  return {
+    ...pageMetadata(story, page, pageSize, hasMoreContextItems(collections, page, pageSize)),
+    locations: pageItems(collections.locations, page, pageSize).map(
+      ({ stats: _stats, items: _items, ...location }) => location,
+    ),
+    characters: pageItems(collections.characters, page, pageSize).map(
+      ({ stats: _stats, items: _items, ...character }) => character,
+    ),
+    statDefinitions: pageItems(collections.statDefinitions, page, pageSize),
+    statAssignments: pageItems(collections.statAssignments, page, pageSize),
+    itemDefinitions: pageItems(collections.itemDefinitions, page, pageSize).map(
+      ({ stats: _stats, ...definition }) => definition,
+    ),
+    itemInstances: pageItems(collections.itemInstances, page, pageSize),
+    groups: pageItems(collections.groups, page, pageSize),
+    graphDecorations: pageItems(collections.graphDecorations, page, pageSize),
+  };
+}
+
+function storyProjectionContextCollections(story: Story, includeGraphDecorations: boolean) {
   const statAssignments = getStatAssignmentOwners(story).flatMap((owner) =>
     owner.assignments.map((assignment) => ({
       ...assignment,
@@ -70,40 +100,24 @@ export function storyProjectionContextPage(
     ownerType,
     ownerId,
   }));
-  const graphDecorations = includeGraphDecorations ? (story.graphDecorations ?? []) : [];
-  const groups = story.groups ?? [];
-  const collections = [
-    story.locations ?? [],
-    story.characters ?? [],
-    story.statDefinitions ?? [],
-    statAssignments,
-    story.itemDefinitions ?? [],
-    itemInstances,
-    groups,
-    graphDecorations,
-  ];
   return {
-    ...pageMetadata(
-      story,
-      page,
-      pageSize,
-      collections.some((items) => hasMore(items, page, pageSize)),
-    ),
-    locations: pageItems(story.locations ?? [], page, pageSize).map(
-      ({ stats: _stats, items: _items, ...location }) => location,
-    ),
-    characters: pageItems(story.characters ?? [], page, pageSize).map(
-      ({ stats: _stats, items: _items, ...character }) => character,
-    ),
-    statDefinitions: pageItems(story.statDefinitions ?? [], page, pageSize),
-    statAssignments: pageItems(statAssignments, page, pageSize),
-    itemDefinitions: pageItems(story.itemDefinitions ?? [], page, pageSize).map(
-      ({ stats: _stats, ...definition }) => definition,
-    ),
-    itemInstances: pageItems(itemInstances, page, pageSize),
-    groups: pageItems(groups, page, pageSize),
-    graphDecorations: pageItems(graphDecorations, page, pageSize),
+    locations: story.locations ?? [],
+    characters: story.characters ?? [],
+    statDefinitions: story.statDefinitions ?? [],
+    statAssignments,
+    itemDefinitions: story.itemDefinitions ?? [],
+    itemInstances,
+    groups: story.groups ?? [],
+    graphDecorations: includeGraphDecorations ? (story.graphDecorations ?? []) : [],
   };
+}
+
+function hasMoreContextItems(
+  collections: ReturnType<typeof storyProjectionContextCollections>,
+  page: number,
+  pageSize: number,
+) {
+  return Object.values(collections).some((items) => hasMore(items, page, pageSize));
 }
 
 export function storyProjectionInteractionPage(

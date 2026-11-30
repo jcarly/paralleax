@@ -128,10 +128,14 @@ function getDefaultInteractionPosition(index: number): Position {
 }
 
 function hasPosition(interaction: Interaction): boolean {
+  const position: unknown = Reflect.get(interaction, 'position');
+  if (typeof position !== 'object' || position === null || !('x' in position) || !('y' in position)) {
+    return false;
+  }
   return (
-    typeof interaction.position?.x === 'number' &&
-    Number.isFinite(interaction.position.x) &&
-    typeof interaction.position?.y === 'number' &&
-    Number.isFinite(interaction.position.y)
+    typeof position.x === 'number' &&
+    Number.isFinite(position.x) &&
+    typeof position.y === 'number' &&
+    Number.isFinite(position.y)
   );
 }

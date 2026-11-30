@@ -97,7 +97,7 @@ export class CommentsRepository {
       ),
       [storyId, threadId],
     );
-    const row = result.rows[0];
+    const row = result.rows.at(0);
     if (row === undefined) {
       return undefined;
     }

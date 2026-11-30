@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import {
+  isNonEmptyString,
   moveStoryGroup,
   removeStoryGroup,
   setStoryGroupInteractions,
@@ -168,7 +169,7 @@ async function patchGroupFromRequest(route: Route, state: GroupFixtureState, id:
     requireStoryGroups(state.current).find((entry) => entry.id === id),
     `group ${id}`,
   );
-  if (patch.title) {
+  if (isNonEmptyString(patch.title)) {
     group.title = patch.title;
   }
   if (patch.interactionIds) {
@@ -217,7 +218,7 @@ async function openGroupTree(page: Page, state: GroupFixtureState) {
   await page.goto('/stories/story-1/edit');
   const groups = page.getByRole('region', { name: 'Groups', exact: true });
   await expect(groups).toBeVisible();
-  if (state.current.groups?.length) {
+  if ((state.current.groups?.length ?? 0) > 0) {
     const toggle = groups.getByRole('button', { name: /Groups/ });
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');

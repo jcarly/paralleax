@@ -1,4 +1,5 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page, type Route } from '@playwright/test';
+import { z } from 'zod';
 import type {
   PaginatedResult,
   Story,
@@ -23,6 +24,32 @@ export const testAuthor: AuthUser = {
   role: 'user',
   createdAt: '2026-01-01T00:00:00.000Z',
 };
+
+const runtimeSliceRequestSchema = z
+  .object({
+    currentInteractionId: z.string().nullable().optional(),
+    interactionIds: z.array(z.string()).optional(),
+    includeOptions: z.boolean().optional(),
+    page: z.number().optional(),
+    pageSize: z.number().optional(),
+  })
+  .strict();
+
+const graphPositionUpdatesSchema = z.object({
+  interactionUpdates: z.array(
+    z.object({
+      interactionId: z.string(),
+      position: z.object({ x: z.number(), y: z.number() }),
+    }),
+  ),
+  triggerUpdates: z.array(
+    z.object({
+      interactionId: z.string(),
+      triggerIds: z.array(z.string()),
+      position: z.object({ x: z.number(), y: z.number() }),
+    }),
+  ),
+});
 
 export async function mockAuthenticatedUser(page: Page, user: AuthUser = testAuthor) {
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: user }));
@@ -177,17 +204,7 @@ export async function mockStory(
     const current = resolveStory(initialStory);
     const url = new URL(route.request().url());
     const { page: pageNumber, pageSize } = pageRequest(url);
-    const response = url.pathname.endsWith('/editor/context')
-      ? storyProjectionContextPage(current, pageNumber, pageSize)
-      : url.pathname.endsWith('/editor/interactions')
-        ? storyProjectionInteractionPage(current, pageNumber, pageSize)
-        : url.pathname.endsWith('/editor/triggers')
-          ? storyProjectionTriggerPage(current, pageNumber, pageSize)
-          : url.pathname.endsWith('/editor/content/interactions')
-            ? storyProjectionInteractionContentPage(current, pageNumber, pageSize)
-            : url.pathname.endsWith('/editor/content/triggers')
-              ? storyProjectionTriggerContentPage(current, pageNumber, pageSize)
-              : storyProjectionBootstrap(current);
+    const response = storyEditorProjection(current, url.pathname, pageNumber, pageSize);
     const payload = structuredClone(response);
     onEditorResponse?.({
       path: url.pathname,
@@ -205,6 +222,29 @@ export async function mockStory(
   });
 }
 
+type StoryEditorProjection = (story: Story, page: number, pageSize: number) => unknown;
+
+const storyEditorProjections: Partial<Record<string, StoryEditorProjection>> = {
+  '/editor/context': (current, page, pageSize) =>
+    storyProjectionContextPage(current, page, pageSize),
+  '/editor/interactions': (current, page, pageSize) =>
+    storyProjectionInteractionPage(current, page, pageSize),
+  '/editor/triggers': (current, page, pageSize) =>
+    storyProjectionTriggerPage(current, page, pageSize),
+  '/editor/content/interactions': (current, page, pageSize) =>
+    storyProjectionInteractionContentPage(current, page, pageSize),
+  '/editor/content/triggers': (current, page, pageSize) =>
+    storyProjectionTriggerContentPage(current, page, pageSize),
+};
+
+function storyEditorProjection(current: Story, path: string, page: number, pageSize: number) {
+  const suffix = Object.keys(storyEditorProjections).find((candidate) => path.endsWith(candidate));
+  return (
+    storyEditorProjections[suffix ?? '']?.(current, page, pageSize) ??
+    storyProjectionBootstrap(current)
+  );
+}
+
 export async function mockRuntimeStory(
   page: Page,
   initialStory: StorySource,
@@ -212,31 +252,63 @@ export async function mockRuntimeStory(
     bootstrapFailure?: () => { status: number; message: string } | undefined;
   } = {},
 ) {
-  await page.route('**/api/stories/story-1/runtime**', async (route) => {
-    const current = resolveStory(initialStory);
-    const url = new URL(route.request().url());
-    if (url.pathname.endsWith('/runtime/context')) {
-      const { page: pageNumber, pageSize } = pageRequest(url);
-      await route.fulfill({
-        json: structuredClone(storyProjectionContextPage(current, pageNumber, pageSize, false)),
-      });
-      return;
-    }
-    if (url.pathname.endsWith('/runtime/slice')) {
-      const request = route.request().postDataJSON() as Partial<StoryRuntimeSliceRequest>;
-      await route.fulfill({ json: structuredClone(storyProjectionRuntimeSlice(current, request)) });
-      return;
-    }
-    const bootstrapFailure = options.bootstrapFailure?.();
-    if (bootstrapFailure) {
-      await route.fulfill({
-        status: bootstrapFailure.status,
-        json: { message: bootstrapFailure.message },
-      });
-      return;
-    }
-    await route.fulfill({ json: structuredClone(storyProjectionBootstrap(current, false)) });
+  await page.route('**/api/stories/story-1/runtime**', (route) =>
+    fulfillRuntimeStoryRequest(route, initialStory, options),
+  );
+}
+
+async function fulfillRuntimeStoryRequest(
+  route: Route,
+  initialStory: StorySource,
+  options: { bootstrapFailure?: () => { status: number; message: string } | undefined },
+) {
+  const current = resolveStory(initialStory);
+  const url = new URL(route.request().url());
+  if (await fulfillRuntimeContextRequest(route, current, url)) {
+    return;
+  }
+  if (await fulfillRuntimeSliceRequest(route, current, url)) {
+    return;
+  }
+  await fulfillRuntimeBootstrapRequest(route, current, options);
+}
+
+async function fulfillRuntimeContextRequest(route: Route, current: Story, url: URL) {
+  if (!url.pathname.endsWith('/runtime/context')) {
+    return false;
+  }
+  const { page: pageNumber, pageSize } = pageRequest(url);
+  await route.fulfill({
+    json: structuredClone(storyProjectionContextPage(current, pageNumber, pageSize, false)),
   });
+  return true;
+}
+
+async function fulfillRuntimeSliceRequest(route: Route, current: Story, url: URL) {
+  if (!url.pathname.endsWith('/runtime/slice')) {
+    return false;
+  }
+  const request: Partial<StoryRuntimeSliceRequest> = runtimeSliceRequestSchema.parse(
+    route.request().postDataJSON(),
+  );
+  await route.fulfill({ json: structuredClone(storyProjectionRuntimeSlice(current, request)) });
+  return true;
+}
+
+async function fulfillRuntimeBootstrapRequest(
+  route: Route,
+  current: Story,
+  options: { bootstrapFailure?: () => { status: number; message: string } | undefined },
+) {
+  const bootstrapFailure = options.bootstrapFailure?.();
+  if (bootstrapFailure) {
+    await route.fulfill({
+      status: bootstrapFailure.status,
+      json: { message: bootstrapFailure.message },
+    });
+    return;
+  }
+  await route.fulfill({ json: structuredClone(storyProjectionBootstrap(current, false)) });
 }
 
 export function paginated<T>(items: T[], page = 1, pageSize = 24): PaginatedResult<T> {
@@ -255,7 +327,7 @@ export async function mockGraphPositionUpdates(
   onUpdate: (updates: StoryGraphPositionUpdates) => void | Promise<void> = () => {},
 ) {
   await page.route('**/api/stories/story-1/graph/positions', async (route) => {
-    const updates = route.request().postDataJSON() as StoryGraphPositionUpdates;
+    const updates = graphPositionUpdatesSchema.parse(route.request().postDataJSON());
     await onUpdate(updates);
     await route.fulfill({
       json: {

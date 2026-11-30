@@ -1,17 +1,13 @@
-import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
 import type { ReaderProgressState, Story } from '@paralleax/shared';
 import { mockAuthenticatedUser, mockRuntimeStory } from './editorTestHarness';
+import { parseSaveReaderProgressInput } from './readerProgressTestSupport';
 
 test('resumes and updates authenticated reader progress', async ({ page }) => {
   const story = readerStoryFixture();
   const savedState = readerProgressFixture();
-  const savedInputs: Array<{
-    journeyInteractionIds: string[];
-    ownedItemIds: string[];
-    randomSeed: string;
-    stepStartedAt: string[];
-  }> = [];
+  const savedInputs: Array<ReturnType<typeof parseSaveReaderProgressInput>> = [];
 
   await mockSignedInReader(page);
   await page.route('**/api/stories/story-1/progress', async (route) => {
@@ -22,12 +18,7 @@ test('resumes and updates authenticated reader progress', async ({ page }) => {
       return;
     }
     expect(route.request().method()).toBe('PATCH');
-    const input = route.request().postDataJSON() as {
-      journeyInteractionIds: string[];
-      ownedItemIds: string[];
-      randomSeed: string;
-      stepStartedAt: string[];
-    };
+    const input = parseSaveReaderProgressInput(route.request().postDataJSON());
     savedInputs.push(input);
     await route.fulfill({
       json: {
@@ -52,14 +43,8 @@ test('resumes and updates authenticated reader progress', async ({ page }) => {
   await expect(page.getByText('2026-07-27 09:15')).toBeVisible();
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByRole('heading', { name: 'Continue' })).toBeVisible();
-  await expect
-    .poll(() => savedInputs.at(-1))
-    .toEqual({
-      journeyInteractionIds: ['start', 'next'],
-      ownedItemIds: [],
-      randomSeed: expect.any(String),
-      stepStartedAt: [expect.any(String), expect.any(String), expect.any(String)],
-    });
+  await expect.poll(() => savedInputs.length).toBeGreaterThan(0);
+  assertSavedProgress(savedInputs.at(-1), ['start', 'next'], 3);
   await expect(page.getByText('Progress saved')).toBeVisible();
 });
 
@@ -84,12 +69,7 @@ test('passes through an empty unique-output Interaction in Reader mode', async (
       await route.fulfill({ json: { progress: null } });
       return;
     }
-    const input = route.request().postDataJSON() as {
-      journeyInteractionIds: string[];
-      ownedItemIds: string[];
-      randomSeed: string;
-      stepStartedAt: string[];
-    };
+    const input = parseSaveReaderProgressInput(route.request().postDataJSON());
     savedInputs.push(input);
     await route.fulfill({
       json: {
@@ -165,35 +145,9 @@ test('automatically enters one available interaction and keeps the reader open d
   });
   let savedJourneyInteractionIds: string[] = [];
   await mockSignedInReader(page);
-  await page.route('**/api/stories/story-1/progress', async (route) => {
-    if (route.request().method() === 'GET') {
-      await route.fulfill({ json: { progress: null } });
-      return;
-    }
-    const input = route.request().postDataJSON() as {
-      journeyInteractionIds: string[];
-      ownedItemIds: string[];
-      randomSeed: string;
-      stepStartedAt: string[];
-    };
-    savedJourneyInteractionIds = input.journeyInteractionIds;
+  await mockPausedReaderProgressSave(page, savedState, saveRelease, (journeyInteractionIds) => {
+    savedJourneyInteractionIds = journeyInteractionIds;
     markSaveStarted();
-    await saveRelease;
-    await route.fulfill({
-      json: {
-        state: {
-          ...savedState,
-          version: 4,
-          journeyInteractionIds: input.journeyInteractionIds,
-          currentInteractionId: input.journeyInteractionIds.at(-1) ?? null,
-          visitedInteractionIds: input.journeyInteractionIds,
-          ownedItemIds: input.ownedItemIds,
-          randomSeed: input.randomSeed,
-          stepStartedAt: input.stepStartedAt,
-        },
-        updatedAt: '2026-07-27T09:16:00.000Z',
-      },
-    });
   });
   await mockRuntimeStory(page, story);
 
@@ -212,6 +166,49 @@ test('automatically enters one available interaction and keeps the reader open d
   releaseSave();
   await expect(page.getByText('Progress saved')).toBeVisible();
 });
+
+async function mockPausedReaderProgressSave(
+  page: Page,
+  savedState: ReaderProgressState,
+  saveRelease: Promise<void>,
+  onSaveStarted: (journeyInteractionIds: string[]) => void,
+) {
+  await page.route('**/api/stories/story-1/progress', async (route) => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({ json: { progress: null } });
+      return;
+    }
+    const input = parseSaveReaderProgressInput(route.request().postDataJSON());
+    onSaveStarted(input.journeyInteractionIds);
+    await saveRelease;
+    await route.fulfill({
+      json: {
+        state: {
+          ...savedState,
+          version: 4,
+          journeyInteractionIds: input.journeyInteractionIds,
+          currentInteractionId: input.journeyInteractionIds.at(-1) ?? null,
+          visitedInteractionIds: input.journeyInteractionIds,
+          ownedItemIds: input.ownedItemIds,
+          randomSeed: input.randomSeed,
+          stepStartedAt: input.stepStartedAt,
+        },
+        updatedAt: '2026-07-27T09:16:00.000Z',
+      },
+    });
+  });
+}
+
+function assertSavedProgress(
+  input: ReturnType<typeof parseSaveReaderProgressInput> | undefined,
+  journeyInteractionIds: string[],
+  stepCount: number,
+) {
+  expect(input).toMatchObject({ journeyInteractionIds, ownedItemIds: [] });
+  expect(typeof input?.randomSeed).toBe('string');
+  expect(input?.stepStartedAt).toHaveLength(stepCount);
+  expect(input?.stepStartedAt.every((value) => Number.isFinite(Date.parse(value)))).toBe(true);
+}
 
 async function mockSignedInReader(page: Page) {
   await mockAuthenticatedUser(page, {

@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import type { Locator, Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
 import {
   getEdgeEndDirection,
   mockGraphPositionUpdates,
@@ -475,7 +475,7 @@ test('keeps child creation controls clickable above invisible routing handles', 
           id: 'interaction-child',
           title: 'New interaction',
           body: 'Describe what happens here.',
-          position: creationInput?.position ?? { x: 120, y: 300 },
+          position: creationInput.position ?? { x: 120, y: 300 },
           triggers: [
             {
               id: 'trigger-child',

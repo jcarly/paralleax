@@ -1,4 +1,19 @@
 import { expect, type Locator, type Page, type Response } from '@playwright/test';
+import {
+  NATIVE_STORY_FORMAT,
+  NATIVE_STORY_VERSION,
+  isNonEmptyString,
+  type CharacterMutationResult,
+  type InteractionMutationResult,
+  type ItemDefinitionMutationResult,
+  type NativeStoryContent,
+  type ReaderProgress,
+  type StatDefinitionMutationResult,
+  type Story,
+  type TriggerMutationResult,
+} from '@paralleax/shared';
+import { validateNativeStoryStructure } from '@paralleax/shared/native-story-validation';
+import { z } from 'zod';
 
 interface CreatedInteraction {
   id: string;
@@ -55,7 +70,7 @@ export async function registerUser(page: Page, prefix: string): Promise<Acceptan
   const verificationUrl = verificationEmail.text.match(
     /https?:\/\/[^\s]+\/verify-email\?token=[A-Za-z0-9_-]{43}/,
   )?.[0];
-  if (!verificationUrl) {
+  if (!isNonEmptyString(verificationUrl)) {
     throw new Error('The verification email did not contain an account action link');
   }
   await page.goto(verificationUrl);
@@ -76,7 +91,8 @@ async function latestTestEmail(page: Page, recipient: string): Promise<TestEmail
   if (!response.ok()) {
     throw new Error(`The test email outbox returned ${response.status()} for ${recipient}`);
   }
-  return (await response.json()) as TestEmail;
+  const payload: unknown = await response.json();
+  return { text: readString(asRecord(payload, 'test email'), 'text') };
 }
 
 export async function createStory(page: Page, prefix: string) {
@@ -88,9 +104,10 @@ export async function createStory(page: Page, prefix: string) {
   const storyCreation = waitForApiResponse(page, 'POST', /\/api\/stories$/);
   await page.getByRole('button', { name: 'Create story' }).click();
   const response = await expectSuccessful(storyCreation);
-  const story = (await response.json()) as { id: string };
+  const payload: unknown = await response.json();
+  const storyId = readString(asRecord(payload, 'created story'), 'id');
 
-  await expect(page).toHaveURL(new RegExp(`/stories/${story.id}/edit`));
+  await expect(page).toHaveURL(new RegExp(`/stories/${storyId}/edit`));
   await expect(page.locator('.story-title-input')).toHaveValue(storyTitle);
   await expect(page.getByTestId('interaction-node').first()).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Story context' })).toBeVisible();
@@ -101,7 +118,7 @@ export async function createStory(page: Page, prefix: string) {
   await expect(closeGuide).toBeVisible();
   await closeGuide.click();
 
-  return { storyId: story.id, storyTitle };
+  return { storyId, storyTitle };
 }
 
 export async function openStoryAccess(page: Page, storyTitle: string) {
@@ -324,18 +341,33 @@ export async function expectSuccessful(responsePromise: Promise<Response>) {
   return response;
 }
 
+export function requireBaseUrl(value: string | undefined): string {
+  if (value === undefined || value === '') {
+    throw new Error(
+      'The Playwright project must define a base URL for the second browser context.',
+    );
+  }
+  return value;
+}
+
 export async function createdInteraction(responsePromise: Promise<Response>) {
   const response = await expectSuccessful(responsePromise);
-  const body = (await response.json()) as { interaction: CreatedInteraction };
-  return body.interaction;
+  const payload: unknown = await response.json();
+  const body = asRecord(payload, 'created interaction response');
+  const interaction = parseInteraction(body.interaction);
+  return {
+    id: interaction.id,
+    triggers: interaction.triggers.map(({ id }) => ({ id })),
+  } satisfies CreatedInteraction;
 }
 
 export async function requestApiJson<T>(
   page: Page,
   method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
   path: string,
-  data?: unknown,
+  options: { parse: (value: unknown) => T; data?: unknown },
 ): Promise<T> {
+  const { parse, data } = options;
   const response = await page.request.fetch(path, {
     method,
     ...(data === undefined ? {} : { data }),
@@ -343,5 +375,182 @@ export async function requestApiJson<T>(
   if (!response.ok()) {
     throw new Error(`${method} ${path} returned ${response.status()}: ${await response.text()}`);
   }
-  return (await response.json()) as T;
+  const payload: unknown = await response.json();
+  return parse(payload);
+}
+
+const statValueSchema = z.union([z.number(), z.boolean(), z.string()]);
+const readerProgressSchema = z.object({
+  state: z.object({
+    version: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
+    randomSeed: z.string().optional(),
+    stepStartedAt: z.array(z.string()).optional(),
+    journeyInteractionIds: z.array(z.string()),
+    currentInteractionId: z.string().nullable(),
+    visitedInteractionIds: z.array(z.string()),
+    currentDateTime: z.string(),
+    currentLocationId: z.string().nullable(),
+    statValues: z.record(z.string(), statValueSchema),
+    ownedItemIds: z.array(z.string()),
+    itemStatValues: z.record(z.string(), z.record(z.string(), statValueSchema)).optional(),
+  }),
+  updatedAt: z.string(),
+});
+
+export function parseStoryResponse(value: unknown): Story {
+  const record = asRecord(value, 'story response');
+  const content = Object.fromEntries(
+    Object.entries(record).filter(
+      ([key]) =>
+        !['id', 'revision', 'createdAt', 'updatedAt', 'access', 'capabilities', 'owner'].includes(
+          key,
+        ),
+    ),
+  );
+  const story = validateStoryContent(content);
+  const revision = optionalNumber(record, 'revision');
+  return {
+    ...story,
+    id: readString(record, 'id'),
+    ...(revision === undefined ? {} : { revision }),
+    createdAt: readString(record, 'createdAt'),
+    updatedAt: readString(record, 'updatedAt'),
+  };
+}
+
+export function parseCharacterMutationResponse(value: unknown): CharacterMutationResult {
+  const record = asRecord(value, 'character mutation response');
+  const story = validateStoryContent({
+    title: 'Acceptance response',
+    interactions: [],
+    characters: [record.character],
+  });
+  return {
+    revision: readNumber(record, 'revision'),
+    updatedAt: readString(record, 'updatedAt'),
+    character: requiredValue(story.characters?.[0], 'character'),
+  };
+}
+
+export function parseStatDefinitionMutationResponse(value: unknown): StatDefinitionMutationResult {
+  const record = asRecord(value, 'stat definition mutation response');
+  const story = validateStoryContent({
+    title: 'Acceptance response',
+    interactions: [],
+    statDefinitions: [record.statDefinition],
+  });
+  return {
+    revision: readNumber(record, 'revision'),
+    updatedAt: readString(record, 'updatedAt'),
+    statDefinition: requiredValue(story.statDefinitions?.[0], 'stat definition'),
+  };
+}
+
+export function parseItemDefinitionMutationResponse(value: unknown): ItemDefinitionMutationResult {
+  const record = asRecord(value, 'item definition mutation response');
+  const story = validateStoryContent({
+    title: 'Acceptance response',
+    interactions: [],
+    itemDefinitions: [record.itemDefinition],
+  });
+  return {
+    revision: readNumber(record, 'revision'),
+    updatedAt: readString(record, 'updatedAt'),
+    itemDefinition: requiredValue(story.itemDefinitions?.[0], 'item definition'),
+  };
+}
+
+export function parseInteractionMutationResponse(value: unknown): InteractionMutationResult {
+  const record = asRecord(value, 'interaction mutation response');
+  return {
+    revision: readNumber(record, 'revision'),
+    updatedAt: readString(record, 'updatedAt'),
+    interaction: parseInteraction(record.interaction),
+  };
+}
+
+export function parseTriggerMutationResponse(value: unknown): TriggerMutationResult {
+  const record = asRecord(value, 'trigger mutation response');
+  const interaction = parseInteraction({
+    id: 'acceptance-trigger-owner',
+    title: 'Acceptance response',
+    body: '',
+    position: { x: 0, y: 0 },
+    triggers: [record.trigger],
+  });
+  return {
+    revision: readNumber(record, 'revision'),
+    updatedAt: readString(record, 'updatedAt'),
+    interactionId: readString(record, 'interactionId'),
+    trigger: requiredValue(interaction.triggers[0], 'trigger'),
+  };
+}
+
+export function parseReaderProgress(value: unknown): ReaderProgress {
+  return readerProgressSchema.parse(value);
+}
+
+export function parseReaderProgressResponse(value: unknown): { progress: ReaderProgress } {
+  return z.object({ progress: readerProgressSchema }).parse(value);
+}
+
+function validateStoryContent(value: unknown): NativeStoryContent {
+  const result = validateNativeStoryStructure({
+    format: NATIVE_STORY_FORMAT,
+    version: NATIVE_STORY_VERSION,
+    story: value,
+  });
+  if (result.status !== 'structurally_valid') {
+    throw new Error('The API returned invalid story content');
+  }
+  return result.story;
+}
+
+function parseInteraction(value: unknown): Story['interactions'][number] {
+  const story = validateStoryContent({
+    title: 'Acceptance response',
+    interactions: [value],
+  });
+  return requiredValue(story.interactions[0], 'interaction');
+}
+
+function asRecord(value: unknown, label: string): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Error(`The API returned an invalid ${label}`);
+  }
+  return value;
+}
+
+function readString(record: Record<string, unknown>, key: string): string {
+  const value = record[key];
+  if (!isNonEmptyString(value)) {
+    throw new Error(`The API returned an invalid ${key} value`);
+  }
+  return value;
+}
+
+function readNumber(record: Record<string, unknown>, key: string): number {
+  const value = record[key];
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new Error(`The API returned an invalid ${key} value`);
+  }
+  return value;
+}
+
+function optionalNumber(record: Record<string, unknown>, key: string): number | undefined {
+  const value = record[key];
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new Error(`The API returned an invalid ${key} value`);
+  }
+  return value;
+}
+
+function requiredValue<T>(value: T | undefined, label: string): T {
+  if (value === undefined) {
+    throw new Error(`The API returned an invalid ${label}`);
+  }
+  return value;
 }

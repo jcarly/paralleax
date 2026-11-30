@@ -112,18 +112,15 @@ function Example() {
         Open
       </button>
       {open ? (
-        <ModalPortal>
-          <section
-            role="dialog"
-            aria-label="First"
-            onKeyDown={(event) => {
-              handleModalDialogKeyDown(event, () => {
-                setOpen(false);
-              });
-            }}
-          >
+        <ModalPortal
+          onDialogKeyDown={(event) => {
+            handleModalDialogKeyDown(event, () => {
+              setOpen(false);
+            });
+          }}
+        >
+          <section role="dialog" aria-label="First">
             <button
-              autoFocus
               onClick={() => {
                 setNested(true);
               }}
@@ -131,17 +128,15 @@ function Example() {
               Nested
             </button>
             {nested ? (
-              <ModalPortal>
-                <section
-                  role="dialog"
-                  aria-label="Second"
-                  onKeyDown={(event) => {
-                    handleModalDialogKeyDown(event, () => {
-                      setNested(false);
-                    });
-                  }}
-                >
-                  <button autoFocus>Last</button>
+              <ModalPortal
+                onDialogKeyDown={(event) => {
+                  handleModalDialogKeyDown(event, () => {
+                    setNested(false);
+                  });
+                }}
+              >
+                <section role="dialog" aria-label="Second">
+                  <button>Last</button>
                 </section>
               </ModalPortal>
             ) : null}
@@ -167,7 +162,7 @@ function ExplicitFocusExample() {
         <ModalPortal>
           <section role="dialog" aria-label="Focused dialog">
             <button type="button">Close</button>
-            <input autoFocus aria-label="Initial focus" data-modal-autofocus />
+            <input aria-label="Initial focus" data-modal-autofocus />
           </section>
         </ModalPortal>
       ) : null}

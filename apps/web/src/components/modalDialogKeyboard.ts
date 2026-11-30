@@ -1,7 +1,12 @@
-import type { KeyboardEvent } from 'react';
-
 const focusableSelector =
   'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])';
+
+export interface ModalDialogKeyboardEvent {
+  key: string;
+  shiftKey: boolean;
+  currentTarget: HTMLElement;
+  preventDefault: () => void;
+}
 
 export function getModalDialogFocusTargets(dialog: HTMLElement) {
   return Array.from(dialog.querySelectorAll<HTMLElement>(focusableSelector)).filter((element) => {
@@ -24,7 +29,7 @@ export function getModalDialogFocusTargets(dialog: HTMLElement) {
   });
 }
 
-export function handleModalDialogKeyDown(event: KeyboardEvent<HTMLElement>, onCancel: () => void) {
+export function handleModalDialogKeyDown(event: ModalDialogKeyboardEvent, onCancel: () => void) {
   if (event.key === 'Escape') {
     event.preventDefault();
     onCancel();

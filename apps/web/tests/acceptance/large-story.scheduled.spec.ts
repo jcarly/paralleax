@@ -22,10 +22,32 @@ test('opens, navigates, edits, reloads, and simulates a realistically sized Stor
 }) => {
   test.setTimeout(12 * 60_000);
   await registerUser(page, 'Large Story acceptance');
-
   const source = largeQspSource(locationCount);
   expect(Buffer.byteLength(source)).toBeLessThan(80 * 1024);
 
+  const importStartedAt = await uploadAndReviewLargeStory(page, source);
+  const importMs = await confirmLargeStoryImport(page, importStartedAt);
+  const editorMetrics = await openImportedLargeStory(page);
+  const finalTitle = 'Location ' + (locationCount - 1);
+  const selectionMetrics = await selectAndRenameLargeStory(page, finalTitle);
+  const dragMetrics = await saveLargeStoryGraphPosition(page, selectionMetrics.persistedTitle);
+  const locationMetrics = await createLargeStoryLocation(page);
+  const characterMetrics = await createLargeStoryCharacter(page);
+  await reloadAndSimulateLargeStory(page, selectionMetrics.persistedTitle);
+
+  const metrics = {
+    importMs,
+    editorMetrics,
+    selectionMetrics,
+    dragMetrics,
+    locationMetrics,
+    characterMetrics,
+  };
+  logLargeStoryMetrics(source, metrics);
+  expectLargeStoryBudgets(metrics);
+});
+
+async function uploadAndReviewLargeStory(page: Page, source: string) {
   await page.getByRole('button', { name: 'Import a story' }).click();
   await page.getByLabel('Source format').selectOption('qsp');
   await page.getByLabel('QSP game or location files').setInputFiles({
@@ -33,7 +55,6 @@ test('opens, navigates, edits, reloads, and simulates a realistically sized Stor
     mimeType: 'text/plain',
     buffer: Buffer.from(source),
   });
-
   const importStartedAt = performance.now();
   const importRequest = waitForApiResponse(
     page,
@@ -47,17 +68,19 @@ test('opens, navigates, edits, reloads, and simulates a realistically sized Stor
   if (!isQspReviewResult(resultBody)) {
     throw new Error('Expected the QSP import review response to include report counts');
   }
-  const result = resultBody;
-  expect(result.status).toBe('confirmation_required');
-  expect(result.report.interactionCount).toBe(expectedInteractionCount);
-  expect(result.report.warningCount).toBeGreaterThan(0);
-  expect(result.report.errorCount).toBe(0);
-
+  expect(resultBody.status).toBe('confirmation_required');
+  expect(resultBody.report.interactionCount).toBe(expectedInteractionCount);
+  expect(resultBody.report.warningCount).toBeGreaterThan(0);
+  expect(resultBody.report.errorCount).toBe(0);
   const reviewDialog = page.getByRole('dialog', { name: 'Review the import report' });
   await expect(reviewDialog.getByText('QSP compatibility coverage')).toBeVisible();
   await expect(reviewDialog.getByText('Locations and entry point')).toBeVisible();
   await expect(reviewDialog.getByRole('link', { name: 'Download report' })).toBeVisible();
+  return importStartedAt;
+}
 
+async function confirmLargeStoryImport(page: Page, importStartedAt: number) {
+  const reviewDialog = page.getByRole('dialog', { name: 'Review the import report' });
   const confirmedImport = waitForApiResponse(
     page,
     'POST',
@@ -67,57 +90,60 @@ test('opens, navigates, edits, reloads, and simulates a realistically sized Stor
   await reviewDialog.getByRole('button', { name: 'Confirm import' }).click();
   const confirmedResponse = await expectSuccessful(confirmedImport);
   const importMs = performance.now() - importStartedAt;
-  const confirmedResultBody: unknown = await confirmedResponse.json();
-  if (!isQspImportedResult(confirmedResultBody)) {
+  const resultBody: unknown = await confirmedResponse.json();
+  if (!isQspImportedResult(resultBody)) {
     throw new Error('Expected the confirmed QSP import response to include a Story');
   }
-  const confirmedResult = confirmedResultBody;
-  expect(confirmedResult.status).toBe('imported');
-  expect(confirmedResult.story.id).toBeTruthy();
-
+  expect(resultBody.status).toBe('imported');
+  expect(resultBody.story.id).toBeTruthy();
   const dialog = page.getByRole('dialog', { name: 'QSP story imported' });
   await expect(dialog.getByText('QSP compatibility coverage')).toBeVisible();
   await expect(dialog.getByRole('link', { name: 'Download report' })).toBeVisible();
+  return importMs;
+}
 
-  const stopEditorResponseTracking = trackEditorResponses(page);
+async function openImportedLargeStory(page: Page) {
+  const dialog = page.getByRole('dialog', { name: 'QSP story imported' });
+  const stopTracking = trackEditorResponses(page);
   const editorStartedAt = performance.now();
   await dialog.getByRole('link', { name: 'Open in editor' }).click();
   await expect(page.locator('.story-title-input')).toHaveValue('scheduled-large');
   await expect(page.getByRole('button', { name: 'Add root' })).toBeEnabled({
     timeout: 2 * 60_000,
   });
-  const editorLoadMs = performance.now() - editorStartedAt;
-  const editorResponses = await stopEditorResponseTracking();
+  return {
+    editorLoadMs: performance.now() - editorStartedAt,
+    editorResponses: await stopTracking(),
+  };
+}
 
-  const finalTitle = `Location ${locationCount - 1}`;
+async function selectAndRenameLargeStory(page: Page, finalTitle: string) {
   const storySearch = page.getByRole('searchbox', {
     name: 'Search story context and interactions',
   });
   const selectionStartedAt = performance.now();
   await storySearch.fill(finalTitle);
   await page.getByRole('button', { name: 'Next interaction result' }).click();
-
   const inspector = page.getByRole('complementary', { name: 'Inspector' });
   await expect(interactionTitleValue(inspector, finalTitle)).toBeVisible();
   const selectionMs = performance.now() - selectionStartedAt;
-  const persistedTitle = `${finalTitle} verified`;
+  const persistedTitle = finalTitle + ' verified';
   const titleField = await openInteractionTitleEditor(inspector, finalTitle);
   const titleUpdate = waitForInteractionPatch(page);
   await titleField.fill(persistedTitle);
   await titleField.blur();
   await expectSuccessful(titleUpdate);
+  return { selectionMs, persistedTitle };
+}
 
+async function saveLargeStoryGraphPosition(page: Page, persistedTitle: string) {
   const selectedNode = page.getByTestId('interaction-node').filter({ hasText: persistedTitle });
   const selectedBox = requireValue(
     await selectedNode.boundingBox(),
     'selected interaction bounding box',
   );
-  const graphPositionUpdate = waitForApiResponse(
-    page,
-    'PATCH',
-    /\/api\/stories\/[^/]+\/graph\/positions$/,
-  );
-  const dragStartedAt = performance.now();
+  const update = waitForApiResponse(page, 'PATCH', /\/api\/stories\/[^/]+\/graph\/positions$/);
+  const startedAt = performance.now();
   await page.mouse.move(
     selectedBox.x + selectedBox.width / 2,
     selectedBox.y + selectedBox.height / 2,
@@ -129,90 +155,121 @@ test('opens, navigates, edits, reloads, and simulates a realistically sized Stor
     { steps: 8 },
   );
   await page.mouse.up();
-  const graphPositionResponse = await expectSuccessful(graphPositionUpdate);
-  const dragSaveMs = performance.now() - dragStartedAt;
-  const graphPositionMetric = await apiResponseMetric(graphPositionResponse);
+  const response = await expectSuccessful(update);
+  return {
+    dragSaveMs: performance.now() - startedAt,
+    graphPositionMetric: await apiResponseMetric(response),
+  };
+}
 
-  const locationStartedAt = performance.now();
-  const locationCreation = waitForApiResponse(page, 'POST', /\/api\/stories\/[^/]+\/locations$/);
+async function createLargeStoryLocation(page: Page) {
+  const startedAt = performance.now();
+  const creation = waitForApiResponse(page, 'POST', /\/api\/stories\/[^/]+\/locations$/);
   await page.getByRole('button', { name: 'Add location' }).click();
-  const locationResponse = await expectSuccessful(locationCreation);
-  await expect(inspector.getByLabel('Name')).toHaveValue('New location');
-  const locationCreationMs = performance.now() - locationStartedAt;
-  const locationMetric = await apiResponseMetric(locationResponse);
+  const response = await expectSuccessful(creation);
+  await expect(page.getByRole('complementary', { name: 'Inspector' }).getByLabel('Name')).toHaveValue(
+    'New location',
+  );
+  return {
+    creationMs: performance.now() - startedAt,
+    metric: await apiResponseMetric(response),
+  };
+}
 
-  const characterStartedAt = performance.now();
-  const characterCreation = waitForApiResponse(page, 'POST', /\/api\/stories\/[^/]+\/characters$/);
+async function createLargeStoryCharacter(page: Page) {
+  const startedAt = performance.now();
+  const creation = waitForApiResponse(page, 'POST', /\/api\/stories\/[^/]+\/characters$/);
   await page.getByRole('button', { name: 'Add character' }).click();
-  const characterResponse = await expectSuccessful(characterCreation);
-  await expect(inspector.getByLabel('Name')).toHaveValue('New character');
-  const characterCreationMs = performance.now() - characterStartedAt;
-  const characterMetric = await apiResponseMetric(characterResponse);
+  const response = await expectSuccessful(creation);
+  await expect(page.getByRole('complementary', { name: 'Inspector' }).getByLabel('Name')).toHaveValue(
+    'New character',
+  );
+  return {
+    creationMs: performance.now() - startedAt,
+    metric: await apiResponseMetric(response),
+  };
+}
 
+async function reloadAndSimulateLargeStory(page: Page, persistedTitle: string) {
   await page.reload();
   await expect(page.getByRole('button', { name: 'Add root' })).toBeEnabled({
     timeout: 2 * 60_000,
   });
-  await page
-    .getByRole('searchbox', { name: 'Search story context and interactions' })
-    .fill(persistedTitle);
+  const search = page.getByRole('searchbox', { name: 'Search story context and interactions' });
+  await search.fill(persistedTitle);
   await page.getByRole('button', { name: 'Next interaction result' }).click();
-  await expect(
-    interactionTitleValue(page.getByRole('complementary', { name: 'Inspector' }), persistedTitle),
-  ).toBeVisible();
-
-  await page
-    .getByRole('searchbox', { name: 'Search story context and interactions' })
-    .fill('Narrative content for Location 1.');
+  const inspector = page.getByRole('complementary', { name: 'Inspector' });
+  await expect(interactionTitleValue(inspector, persistedTitle)).toBeVisible();
+  await search.fill('Narrative content for Location 1.');
   await page.getByRole('button', { name: 'Next interaction result' }).click();
-  await expect(
-    interactionTitleValue(page.getByRole('complementary', { name: 'Inspector' }), 'Location 1'),
-  ).toBeVisible();
+  await expect(interactionTitleValue(inspector, 'Location 1')).toBeVisible();
   await page.getByRole('link', { name: 'Test from current interaction' }).click();
   await expect(page.getByLabel('Current interaction title')).toHaveValue('Location 1');
   await page.getByRole('button', { name: 'Continue to 2' }).click();
   await expect(page.getByLabel('Current interaction title')).toHaveValue('Continue to 2');
   await page.getByRole('button', { name: 'Location 2' }).click();
   await expect(page.getByLabel('Current interaction title')).toHaveValue('Location 2');
+}
 
+function logLargeStoryMetrics(source: string, metrics: LargeStoryAcceptanceMetrics) {
+  const { importMs, editorMetrics, selectionMetrics, dragMetrics, locationMetrics, characterMetrics } =
+    metrics;
   console.info(
-    `LARGE_STORY_ACCEPTANCE ${JSON.stringify({
-      locations: locationCount,
-      interactions: expectedInteractionCount,
-      sourceBytes: Buffer.byteLength(source),
-      importMs: Math.round(importMs),
-      editorLoadMs: Math.round(editorLoadMs),
-      editorRequestCount: editorResponses.length,
-      editorResponseBytes: editorResponses.reduce(
-        (total, measurement) => total + measurement.responseBytes,
-        0,
-      ),
-      editorApiTotalMs: Math.round(
-        editorResponses.reduce((total, measurement) => total + measurement.apiMs, 0),
-      ),
-      editorApiMaxMs: Math.round(
-        Math.max(...editorResponses.map((measurement) => measurement.apiMs), 0),
-      ),
-      selectionMs: Math.round(selectionMs),
-      dragSaveMs: Math.round(dragSaveMs),
-      graphPositionMetric,
-      locationCreationMs: Math.round(locationCreationMs),
-      locationMetric,
-      characterCreationMs: Math.round(characterCreationMs),
-      characterMetric,
-    })}`,
+    'LARGE_STORY_ACCEPTANCE ' +
+      JSON.stringify({
+        locations: locationCount,
+        interactions: expectedInteractionCount,
+        sourceBytes: Buffer.byteLength(source),
+        importMs: Math.round(importMs),
+        editorLoadMs: Math.round(editorMetrics.editorLoadMs),
+        editorRequestCount: editorMetrics.editorResponses.length,
+        editorResponseBytes: editorMetrics.editorResponses.reduce(
+          (total, measurement) => total + measurement.responseBytes,
+          0,
+        ),
+        editorApiTotalMs: Math.round(
+          editorMetrics.editorResponses.reduce((total, measurement) => total + measurement.apiMs, 0),
+        ),
+        editorApiMaxMs: Math.round(
+          Math.max(...editorMetrics.editorResponses.map((measurement) => measurement.apiMs), 0),
+        ),
+        selectionMs: Math.round(selectionMetrics.selectionMs),
+        dragSaveMs: Math.round(dragMetrics.dragSaveMs),
+        graphPositionMetric: dragMetrics.graphPositionMetric,
+        locationCreationMs: Math.round(locationMetrics.creationMs),
+        locationMetric: locationMetrics.metric,
+        characterCreationMs: Math.round(characterMetrics.creationMs),
+        characterMetric: characterMetrics.metric,
+      }),
   );
+}
 
-  expect(editorLoadMs).toBeLessThan(performanceBudget('LARGE_STORY_EDITOR_BUDGET_MS', 30_000));
-  expect(selectionMs).toBeLessThan(performanceBudget('LARGE_STORY_SELECTION_BUDGET_MS', 10_000));
-  expect(dragSaveMs).toBeLessThan(performanceBudget('LARGE_STORY_DRAG_BUDGET_MS', 10_000));
-  expect(locationCreationMs).toBeLessThan(
+function expectLargeStoryBudgets(metrics: LargeStoryAcceptanceMetrics) {
+  expect(metrics.editorMetrics.editorLoadMs).toBeLessThan(
+    performanceBudget('LARGE_STORY_EDITOR_BUDGET_MS', 30_000),
+  );
+  expect(metrics.selectionMetrics.selectionMs).toBeLessThan(
+    performanceBudget('LARGE_STORY_SELECTION_BUDGET_MS', 10_000),
+  );
+  expect(metrics.dragMetrics.dragSaveMs).toBeLessThan(
+    performanceBudget('LARGE_STORY_DRAG_BUDGET_MS', 10_000),
+  );
+  expect(metrics.locationMetrics.creationMs).toBeLessThan(
     performanceBudget('LARGE_STORY_CONTEXT_BUDGET_MS', 10_000),
   );
-  expect(characterCreationMs).toBeLessThan(
+  expect(metrics.characterMetrics.creationMs).toBeLessThan(
     performanceBudget('LARGE_STORY_CONTEXT_BUDGET_MS', 10_000),
   );
-});
+}
+
+interface LargeStoryAcceptanceMetrics {
+  importMs: number;
+  editorMetrics: Awaited<ReturnType<typeof openImportedLargeStory>>;
+  selectionMetrics: Awaited<ReturnType<typeof selectAndRenameLargeStory>>;
+  dragMetrics: Awaited<ReturnType<typeof saveLargeStoryGraphPosition>>;
+  locationMetrics: Awaited<ReturnType<typeof createLargeStoryLocation>>;
+  characterMetrics: Awaited<ReturnType<typeof createLargeStoryCharacter>>;
+}
 
 interface ApiResponseMetric {
   path: string;

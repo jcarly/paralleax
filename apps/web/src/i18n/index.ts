@@ -27,14 +27,14 @@ export function detectInterfaceLanguage(): SupportedLanguage {
     // The interface still follows the browser when storage is unavailable.
   }
 
-  for (const language of globalThis.navigator?.languages ?? []) {
+  for (const language of globalThis.navigator.languages) {
     const supportedLanguage = normalizeLanguage(language);
     if (supportedLanguage) {
       return supportedLanguage;
     }
   }
 
-  return normalizeLanguage(globalThis.navigator?.language) ?? 'en';
+  return normalizeLanguage(globalThis.navigator.language) ?? 'en';
 }
 
 function applyLanguage(language: string) {

@@ -3,17 +3,8 @@ import { BrevoClient, BrevoError, BrevoTimeoutError } from '@getbrevo/brevo';
 import { apiErrorResponse } from '../operations/api-error-response';
 import { AppConfigService, type EmailAddress } from '../config/app-config.service';
 import { TestEmailOutbox } from './test-email-outbox';
-
-export interface EmailMessage {
-  to: string;
-  subject: string;
-  text: string;
-  html?: string;
-}
-
-export interface DeliveredEmail {
-  messageId: string;
-}
+import type { DeliveredEmail, EmailMessage } from './email.types';
+import { isNonEmptyString } from '@paralleax/shared';
 
 /**
  * Delivers transactional email through the Brevo HTTPS API.
@@ -57,7 +48,7 @@ export class EmailService {
         { maxRetries: 0 },
       );
       const messageId = result.messageId ?? result.messageIds?.[0];
-      if (!messageId) {
+      if (!isNonEmptyString(messageId)) {
         this.logger.error({
           event: 'email_delivery_rejected',
           provider: 'brevo',

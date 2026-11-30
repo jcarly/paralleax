@@ -359,7 +359,7 @@ async function preparePlayer(page: Page) {
       return;
     }
 
-    const state = route.request().postDataJSON();
+    const state: unknown = route.request().postDataJSON();
     await route.fulfill({ json: { state, updatedAt: '2026-10-24T09:00:00.000Z' } });
   });
   await page.route('**/api/stories/story-1/progress/saves', (route) =>
@@ -495,7 +495,7 @@ async function readStyle(page: Page, selector: string) {
   });
 }
 
-async function readNarrativeTypography(page: Page, bodySelector: string) {
+async function readNarrativeTypography(page: Page, targetSelector: string) {
   return page.evaluate(
     ({ bodySelector }) => {
       const body = document.querySelector(bodySelector);
@@ -508,6 +508,6 @@ async function readNarrativeTypography(page: Page, bodySelector: string) {
         bodyLineHeight: getComputedStyle(body).lineHeight,
       };
     },
-    { bodySelector },
+    { bodySelector: targetSelector },
   );
 }

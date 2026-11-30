@@ -725,14 +725,11 @@ also uses ESLint to reject framework, browser, and HTTP dependencies. These
 rules preserve the workspace ownership described above; they do not ban the
 existing editor/player collaboration with shared web features.
 
-The 2026-10-26 dependency graph contains 560 modules and 2,030 edges. The audit
-found no workspace-boundary violations and no runtime-only cycles. Its only
-existing cycle is mixed: `email.service.ts` imports `test-email-outbox.ts` at
-runtime, while `test-email-outbox.ts` imports `EmailMessage` as a type from the
-service. The committed
-`.dependency-cruiser-known-violations.json` records that exact cycle; new cycles,
-including type-only cycles, fail. Review the baseline when changing either
-module, and use shrink-only baseline updates when a known violation is removed.
+The 2026-10-26 dependency graph contained 560 modules and 2,030 edges. Its only
+known cycle was the email service and test outbox importing the email message
+type from each other. That cycle was removed by moving the email contracts into
+`email.types.ts`; the dependency baseline is now empty. New cycles, including
+type-only cycles, fail the architecture check.
 
 ESLint blocks cyclomatic and cognitive complexity above 10, nesting above 3,
 more than 4 parameters, and functions longer than 50 nonblank/noncomment lines.

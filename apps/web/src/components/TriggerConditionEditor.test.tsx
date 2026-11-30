@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, it, expect } from 'vitest';
+import { afterEach, it, expect, vi } from 'vitest';
 import type { Story, TriggerCondition } from '@paralleax/shared';
 import type { ConditionType } from '../triggerConditionAuthoring';
 import { AddConditionControl, TriggerConditionFields } from './TriggerConditionEditor';
@@ -41,12 +41,9 @@ function changeStatComparisonType(itemId: string) {
 }
 
 it('keeps empty availability reasons available and nonempty reasons disabled', () => {
+  const onAdd = vi.fn();
   render(
-    <AddConditionControl
-      initiallyOpen
-      unavailableReasons={unavailableReasons}
-      onAdd={() => undefined}
-    />,
+    <AddConditionControl initiallyOpen unavailableReasons={unavailableReasons} onAdd={onAdd} />,
   );
 
   const interaction = screen.getByRole('button', { name: 'Interaction' });
@@ -56,8 +53,12 @@ it('keeps empty availability reasons available and nonempty reasons disabled', (
   expect(interaction).not.toHaveAttribute('aria-describedby');
   expect(character).toBeEnabled();
   expect(character).not.toHaveAttribute('aria-describedby');
-  expect(location).toBeDisabled();
+  expect(location).toHaveAttribute('aria-disabled', 'true');
+  expect(location).toBeEnabled();
+  location.focus();
   expect(screen.getByRole('tooltip')).toHaveTextContent('No locations');
+  fireEvent.click(location);
+  expect(onAdd).not.toHaveBeenCalled();
 });
 
 it('omits an empty item id when changing comparison type', () => {

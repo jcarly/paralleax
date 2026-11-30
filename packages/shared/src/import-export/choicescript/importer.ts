@@ -48,7 +48,13 @@ export function importChoiceScript(
     return { report };
   }
 
-  const story = mapChoiceScriptGraphToStory(graph, orderedScenes, declarations, report, options);
+  const story = mapChoiceScriptGraphToStory({
+    graph,
+    orderedScenes,
+    declarations,
+    report,
+    options,
+  });
   return { story, report };
 }
 function orderScenes(scenes: ParsedScene[], report: ChoiceScriptImportReport): ParsedScene[] {

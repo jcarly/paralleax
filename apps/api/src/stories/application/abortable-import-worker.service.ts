@@ -1,5 +1,5 @@
-import { ServiceUnavailableException } from '@nestjs/common';
-import type { OnModuleDestroy } from '@nestjs/common';
+import { ServiceUnavailableException, type OnModuleDestroy } from '@nestjs/common';
+
 import { Worker } from 'node:worker_threads';
 
 export type ImportWorkerMessage<TProgress, TResult> =
@@ -37,7 +37,7 @@ export abstract class AbortableImportWorkerService implements OnModuleDestroy {
     if (this.isShuttingDown) {
       throw new ServiceUnavailableException('Import workers are unavailable during API shutdown.');
     }
-    if (options.abortSignal?.aborted) {
+    if (options.abortSignal?.aborted === true) {
       throw new Error(`${options.name} worker cancelled before execution.`);
     }
 
@@ -137,8 +137,6 @@ function observeWorkerMessages<TProgress, TResult>(
       callbacks.succeed(message.result);
       return;
     }
-    if (message.type === 'error') {
-      callbacks.fail(new Error(message.message));
-    }
+    callbacks.fail(new Error(message.message));
   });
 }
