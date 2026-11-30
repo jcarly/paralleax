@@ -29,7 +29,6 @@ test('a reader and an author review an interaction through persisted live commen
   });
   const readerPage = await readerContext.newPage();
   try {
-    await registerUser(readerPage, 'Review reader');
     const threadId = await createReaderComment(ownerPage, readerPage, storyId, storyTitle);
     await replyAndResolveComment(ownerPage, readerPage, storyId, threadId);
     await deleteAndRestoreComment(readerPage, storyId, threadId);
