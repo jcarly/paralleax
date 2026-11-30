@@ -43,9 +43,7 @@ test('resumes and updates authenticated reader progress', async ({ page }) => {
   await expect(page.getByText('2026-07-27 09:15')).toBeVisible();
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByRole('heading', { name: 'Continue' })).toBeVisible();
-  await expect
-    .poll(() => savedInputs.at(-1)?.journeyInteractionIds)
-    .toEqual(['start', 'next']);
+  await expect.poll(() => savedInputs.at(-1)?.journeyInteractionIds).toEqual(['start', 'next']);
   assertSavedProgress(savedInputs.at(-1), ['start', 'next'], 3);
   await expect(page.getByText('Progress saved')).toBeVisible();
 });
