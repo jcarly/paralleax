@@ -317,15 +317,17 @@ test('rejects descendant cycles and cancels valid drags without saving', async (
 test('requires the configured mouse movement before activating a group drag', async ({ page }) => {
   const state = await installGroups(page);
   const source = page.getByRole('button', { name: 'Other 0 interactions' });
+  await expect(source).toBeVisible();
+  await source.scrollIntoViewIfNeeded();
   const bounds = requireBoundingBox(await source.boundingBox(), 'group drag source');
   const start = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
 
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
-  await page.mouse.move(start.x + 4, start.y);
+  await page.mouse.move(start.x + 4, start.y, { steps: 4 });
   await expect(page.locator('.story-group-drag-preview')).toHaveCount(0);
 
-  await page.mouse.move(start.x + 6, start.y);
+  await page.mouse.move(start.x + 8, start.y, { steps: 4 });
   await expect(page.locator('.story-group-drag-preview')).toHaveText('Other');
   await page.keyboard.press('Escape');
   await page.mouse.up();
