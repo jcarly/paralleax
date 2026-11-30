@@ -228,7 +228,11 @@ function qspFormatForFileName(name: string): QspSourceFormat {
 
 function qspLocationsSourceName(files: File[]) {
   const relativeRoot = files
-    .map(({ webkitRelativePath }) => webkitRelativePath.split('/').filter(Boolean)[0])
+    .map(({ webkitRelativePath }) =>
+      typeof webkitRelativePath === 'string' && webkitRelativePath.length > 0
+        ? webkitRelativePath.split('/').filter(Boolean)[0]
+        : undefined,
+    )
     .find(Boolean);
   return `${relativeRoot ?? 'QSP locations'}.qsrc`;
 }

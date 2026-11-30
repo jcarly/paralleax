@@ -1,13 +1,12 @@
 import type { CommentAnchor, StoryCommentThread } from '@paralleax/shared';
-import * as apiResponseSchemas from './apiResponseSchemas.js';
-import { request } from './apiTransport';
+import { request, loadResponseSchema } from './apiTransport';
 
 export const commentThreadApi = {
   listCommentThreads: (storyId: string, includeDeleted = false) =>
     request<StoryCommentThread[]>(
       `/stories/${storyId}/comment-threads${includeDeleted ? '?includeDeleted=true' : ''}`,
       undefined,
-      apiResponseSchemas.storyCommentThreadArraySchema,
+      loadResponseSchema('storyCommentThreadArraySchema'),
     ),
   createCommentThread: (storyId: string, anchor: CommentAnchor, body: string) =>
     request<StoryCommentThread>(
@@ -16,7 +15,7 @@ export const commentThreadApi = {
         method: 'POST',
         body: JSON.stringify({ anchor, body }),
       },
-      apiResponseSchemas.storyCommentThreadSchema,
+      loadResponseSchema('storyCommentThreadSchema'),
     ),
   addCommentMessage: (storyId: string, threadId: string, body: string) =>
     request<StoryCommentThread>(
@@ -25,7 +24,7 @@ export const commentThreadApi = {
         method: 'POST',
         body: JSON.stringify({ body }),
       },
-      apiResponseSchemas.storyCommentThreadSchema,
+      loadResponseSchema('storyCommentThreadSchema'),
     ),
   updateCommentThreadStatus: (
     storyId: string,
@@ -38,7 +37,7 @@ export const commentThreadApi = {
         method: 'PATCH',
         body: JSON.stringify({ status }),
       },
-      apiResponseSchemas.storyCommentThreadSchema,
+      loadResponseSchema('storyCommentThreadSchema'),
     ),
   updateCommentThreadAnchor: (storyId: string, threadId: string, anchor: CommentAnchor) =>
     request<StoryCommentThread>(
@@ -47,7 +46,7 @@ export const commentThreadApi = {
         method: 'PATCH',
         body: JSON.stringify({ anchor }),
       },
-      apiResponseSchemas.storyCommentThreadSchema,
+      loadResponseSchema('storyCommentThreadSchema'),
     ),
   deleteCommentThread: (storyId: string, threadId: string) =>
     request<StoryCommentThread>(
@@ -55,7 +54,7 @@ export const commentThreadApi = {
       {
         method: 'DELETE',
       },
-      apiResponseSchemas.storyCommentThreadSchema,
+      loadResponseSchema('storyCommentThreadSchema'),
     ),
   restoreCommentThread: (storyId: string, threadId: string) =>
     request<StoryCommentThread>(
@@ -63,6 +62,6 @@ export const commentThreadApi = {
       {
         method: 'PATCH',
       },
-      apiResponseSchemas.storyCommentThreadSchema,
+      loadResponseSchema('storyCommentThreadSchema'),
     ),
 };

@@ -21,8 +21,12 @@ import type { StoryEditorInspectorModel } from '../features/story-editor/inspect
 import { useStoryEditorInspectorLayout } from '../features/story-editor/inspectors/useStoryEditorInspectorLayout';
 import { StoryContextPanel } from '../features/story-editor/navigation/StoryContextPanel';
 import { StoryEditorToolbar } from '../features/story-editor/StoryEditorToolbar';
-import { StoryUnavailablePage } from '../features/story/StoryUnavailablePage';
 import { isRealtimeEditableTarget } from '../features/realtime/storyRealtime';
+const StoryUnavailablePage = lazy(() =>
+  import('../features/story/StoryUnavailablePage').then((module) => ({
+    default: module.StoryUnavailablePage,
+  })),
+);
 const StorySettingsDialog = lazy(() =>
   import('../features/story-settings/StorySettingsDialog').then((module) => ({
     default: module.StorySettingsDialog,

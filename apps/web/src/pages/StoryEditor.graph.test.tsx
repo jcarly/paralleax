@@ -78,7 +78,11 @@ it('selects, inspects, and centers the interaction requested by the creation rou
 
   const inspector = await screen.findByRole('complementary', { name: 'Inspector' });
   expect(
-    await within(inspector).findByRole('button', { name: 'Title: Original title' }),
+    await within(inspector).findByRole(
+      'button',
+      { name: 'Title: Original title' },
+      { timeout: 10_000 },
+    ),
   ).toBeInTheDocument();
   expect(
     screen.getByTestId('flow-node-interaction-1').querySelector('.interaction-node'),

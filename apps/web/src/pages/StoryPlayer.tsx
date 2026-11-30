@@ -1,6 +1,12 @@
-import { StoryUnavailablePage } from '../features/story/StoryUnavailablePage';
+import { lazy } from 'react';
 import { useStoryPlayerController } from '../features/story-player/useStoryPlayerController';
 import { StoryPlayerView } from './StoryPlayerView';
+
+const StoryUnavailablePage = lazy(() =>
+  import('../features/story/StoryUnavailablePage').then((module) => ({
+    default: module.StoryUnavailablePage,
+  })),
+);
 
 export function StoryPlayer({
   authenticated = true,

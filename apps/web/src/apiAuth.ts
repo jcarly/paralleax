@@ -1,10 +1,9 @@
 import type { UserRole } from '@paralleax/shared';
 import type { AuthUser, ManagedUser, RegistrationResult } from './api.types.js';
-import * as apiResponseSchemas from './apiResponseSchemas.js';
-import { request } from './apiTransport';
+import { request, loadResponseSchema } from './apiTransport';
 
 export const authApi = {
-  me: () => request<AuthUser>('/auth/me', undefined, apiResponseSchemas.authUserSchema),
+  me: () => request<AuthUser>('/auth/me', undefined, loadResponseSchema('authUserSchema')),
   register: (email: string, password: string, displayName: string) =>
     request<RegistrationResult>(
       '/auth/register',
@@ -12,7 +11,7 @@ export const authApi = {
         method: 'POST',
         body: JSON.stringify({ email, password, displayName }),
       },
-      apiResponseSchemas.registrationResultSchema,
+      loadResponseSchema('registrationResultSchema'),
     ),
   login: (email: string, password: string) =>
     request<AuthUser>(
@@ -21,7 +20,7 @@ export const authApi = {
         method: 'POST',
         body: JSON.stringify({ email, password }),
       },
-      apiResponseSchemas.authUserSchema,
+      loadResponseSchema('authUserSchema'),
     ),
   verifyEmail: (token: string) =>
     request<AuthUser>(
@@ -30,7 +29,7 @@ export const authApi = {
         method: 'POST',
         body: JSON.stringify({ token }),
       },
-      apiResponseSchemas.authUserSchema,
+      loadResponseSchema('authUserSchema'),
     ),
   resendVerification: (email: string) =>
     request<void>(
@@ -39,7 +38,7 @@ export const authApi = {
         method: 'POST',
         body: JSON.stringify({ email }),
       },
-      apiResponseSchemas.emptyResponseSchema,
+      loadResponseSchema('emptyResponseSchema'),
     ),
   requestPasswordReset: (email: string) =>
     request<void>(
@@ -48,7 +47,7 @@ export const authApi = {
         method: 'POST',
         body: JSON.stringify({ email }),
       },
-      apiResponseSchemas.emptyResponseSchema,
+      loadResponseSchema('emptyResponseSchema'),
     ),
   resetPassword: (token: string, password: string) =>
     request<AuthUser>(
@@ -57,10 +56,10 @@ export const authApi = {
         method: 'POST',
         body: JSON.stringify({ token, password }),
       },
-      apiResponseSchemas.authUserSchema,
+      loadResponseSchema('authUserSchema'),
     ),
   logout: () =>
-    request<void>('/auth/logout', { method: 'POST' }, apiResponseSchemas.emptyResponseSchema),
+    request<void>('/auth/logout', { method: 'POST' }, loadResponseSchema('emptyResponseSchema')),
   updateCurrentUser: (displayName: string) =>
     request<AuthUser>(
       '/auth/me',
@@ -68,7 +67,7 @@ export const authApi = {
         method: 'PATCH',
         body: JSON.stringify({ displayName }),
       },
-      apiResponseSchemas.authUserSchema,
+      loadResponseSchema('authUserSchema'),
     ),
   changePassword: (currentPassword: string, password: string) =>
     request<AuthUser>(
@@ -77,16 +76,16 @@ export const authApi = {
         method: 'PATCH',
         body: JSON.stringify({ currentPassword, password }),
       },
-      apiResponseSchemas.authUserSchema,
+      loadResponseSchema('authUserSchema'),
     ),
   revokeOtherSessions: () =>
     request<void>(
       '/auth/sessions/revoke-others',
       { method: 'POST' },
-      apiResponseSchemas.emptyResponseSchema,
+      loadResponseSchema('emptyResponseSchema'),
     ),
   listUsers: () =>
-    request<ManagedUser[]>('/admin/users', undefined, apiResponseSchemas.managedUserArraySchema),
+    request<ManagedUser[]>('/admin/users', undefined, loadResponseSchema('managedUserArraySchema')),
   updateUserRole: (id: string, role: UserRole) =>
     request<ManagedUser>(
       `/admin/users/${id}`,
@@ -94,6 +93,6 @@ export const authApi = {
         method: 'PATCH',
         body: JSON.stringify({ role }),
       },
-      apiResponseSchemas.managedUserSchema,
+      loadResponseSchema('managedUserSchema'),
     ),
 };

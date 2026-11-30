@@ -409,6 +409,9 @@ it('organizes the current graph selection from the canvas context submenu', asyn
     expect(organizeSelection).toBeEnabled();
     await user.click(organizeSelection);
 
+    await waitFor(() => {
+      expect(computeLayout).toHaveBeenCalled();
+    });
     const [, optionalLayoutOptions] = requireValue(
       computeLayout.mock.lastCall,
       'selection layout request',

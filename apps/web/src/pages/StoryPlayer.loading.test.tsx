@@ -600,7 +600,7 @@ it('keeps unavailable conditional text visible with an explanation in simulation
     'conditional-text-unavailable',
   );
   expect(
-    within(screen.getByRole('group', { name: 'Current interaction content' })).getByText(
+    within(screen.getByRole('button', { name: 'Current interaction content' })).getByText(
       /Requires "Secret" to be visited/,
     ),
   ).toBeInTheDocument();

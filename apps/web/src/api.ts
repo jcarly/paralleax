@@ -51,8 +51,7 @@ export type {
 } from './api.types.js';
 
 export { ApiError } from './apiTransport';
-import * as apiResponseSchemas from './apiResponseSchemas.js';
-import { request, uploadBinary } from './apiTransport';
+import { request, loadResponseSchema, uploadBinary } from './apiTransport';
 
 function readerProgressPath(storyId: string, mode: ReaderAutosaveMode): string {
   return `/stories/${storyId}/progress${mode === 'simulation' ? '/simulation' : ''}`;
@@ -87,27 +86,27 @@ export const api = {
     request<PaginatedResult<StorySummary>>(
       storyListPath('/stories', options),
       undefined,
-      apiResponseSchemas.storySummaryPageSchema,
+      loadResponseSchema('storySummaryPageSchema'),
     ),
   listPublicStories: (options: Partial<StoryListOptions> = {}) =>
     request<PaginatedResult<StorySummary>>(
       storyListPath('/stories/public', options),
       undefined,
-      apiResponseSchemas.storySummaryPageSchema,
+      loadResponseSchema('storySummaryPageSchema'),
     ),
   getStory: (id: string) =>
-    request<Story>(`/stories/${id}`, undefined, apiResponseSchemas.storySchema),
+    request<Story>(`/stories/${id}`, undefined, loadResponseSchema('storySchema')),
   getStoryRuntimeBootstrap: (id: string) =>
     request<StoryRuntimeBootstrap>(
       `/stories/${id}/runtime`,
       undefined,
-      apiResponseSchemas.storyEditorBootstrapSchema,
+      loadResponseSchema('storyEditorBootstrapSchema'),
     ),
   getStoryRuntimeContextPage: (id: string, page: number, pageSize = STORY_EDITOR_PAGE_SIZE) =>
     request<StoryRuntimeContextPage>(
       paginationPath(`/stories/${id}/runtime/context`, page, pageSize),
       undefined,
-      apiResponseSchemas.storyEditorContextPageSchema,
+      loadResponseSchema('storyEditorContextPageSchema'),
     ),
   getStoryRuntimeSlice: (id: string, input: Partial<StoryRuntimeSliceRequest> = {}) =>
     request<StoryRuntimeSlice>(
@@ -124,31 +123,31 @@ export const api = {
           pageSize: input.pageSize ?? STORY_EDITOR_PAGE_SIZE,
         }),
       },
-      apiResponseSchemas.storyRuntimeSliceSchema,
+      loadResponseSchema('storyRuntimeSliceSchema'),
     ),
   getStoryEditorBootstrap: (id: string) =>
     request<StoryEditorBootstrap>(
       `/stories/${id}/editor`,
       undefined,
-      apiResponseSchemas.storyEditorBootstrapSchema,
+      loadResponseSchema('storyEditorBootstrapSchema'),
     ),
   getStoryEditorContextPage: (id: string, page: number, pageSize = STORY_EDITOR_PAGE_SIZE) =>
     request<StoryEditorContextPage>(
       paginationPath(`/stories/${id}/editor/context`, page, pageSize),
       undefined,
-      apiResponseSchemas.storyEditorContextPageSchema,
+      loadResponseSchema('storyEditorContextPageSchema'),
     ),
   getStoryEditorInteractionPage: (id: string, page: number, pageSize = STORY_EDITOR_PAGE_SIZE) =>
     request<StoryEditorInteractionPage>(
       paginationPath(`/stories/${id}/editor/interactions`, page, pageSize),
       undefined,
-      apiResponseSchemas.storyEditorInteractionPageSchema,
+      loadResponseSchema('storyEditorInteractionPageSchema'),
     ),
   getStoryEditorTriggerPage: (id: string, page: number, pageSize = STORY_EDITOR_PAGE_SIZE) =>
     request<StoryEditorTriggerPage>(
       paginationPath(`/stories/${id}/editor/triggers`, page, pageSize),
       undefined,
-      apiResponseSchemas.storyEditorTriggerPageSchema,
+      loadResponseSchema('storyEditorTriggerPageSchema'),
     ),
   getStoryEditorInteractionContentPage: (
     id: string,
@@ -158,37 +157,37 @@ export const api = {
     request<StoryEditorInteractionContentPage>(
       paginationPath(`/stories/${id}/editor/content/interactions`, page, pageSize),
       undefined,
-      apiResponseSchemas.storyEditorInteractionContentPageSchema,
+      loadResponseSchema('storyEditorInteractionContentPageSchema'),
     ),
   getStoryEditorTriggerContentPage: (id: string, page: number, pageSize = STORY_EDITOR_PAGE_SIZE) =>
     request<StoryEditorTriggerContentPage>(
       paginationPath(`/stories/${id}/editor/content/triggers`, page, pageSize),
       undefined,
-      apiResponseSchemas.storyEditorTriggerContentPageSchema,
+      loadResponseSchema('storyEditorTriggerContentPageSchema'),
     ),
   getStoryHistory: (id: string) =>
     request<StoryHistory>(
       `/stories/${id}/history`,
       undefined,
-      apiResponseSchemas.storyHistorySchema,
+      loadResponseSchema('storyHistorySchema'),
     ),
   undoStoryChange: (id: string) =>
     request<StoryHistoryMutationResult>(
       `/stories/${id}/history/undo`,
       { method: 'POST' },
-      apiResponseSchemas.storyHistoryMutationResultSchema,
+      loadResponseSchema('storyHistoryMutationResultSchema'),
     ),
   redoStoryChange: (id: string) =>
     request<StoryHistoryMutationResult>(
       `/stories/${id}/history/redo`,
       { method: 'POST' },
-      apiResponseSchemas.storyHistoryMutationResultSchema,
+      loadResponseSchema('storyHistoryMutationResultSchema'),
     ),
   getStoryAccess: (id: string) =>
     request<StoryAccessConfiguration>(
       `/stories/${id}/access`,
       undefined,
-      apiResponseSchemas.storyAccessConfigurationSchema,
+      loadResponseSchema('storyAccessConfigurationSchema'),
     ),
   updateStoryAccess: (id: string, settings: StoryAccessSettings) =>
     request<StoryAccessConfiguration>(
@@ -201,7 +200,7 @@ export const api = {
           commentPolicy: settings.commentPolicy,
         }),
       },
-      apiResponseSchemas.storyAccessConfigurationSchema,
+      loadResponseSchema('storyAccessConfigurationSchema'),
     ),
   setStoryCollaborator: (id: string, email: string, role: StoryCollaboratorRole) =>
     request<StoryAccessConfiguration>(
@@ -210,19 +209,19 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ email, role }),
       },
-      apiResponseSchemas.storyAccessConfigurationSchema,
+      loadResponseSchema('storyAccessConfigurationSchema'),
     ),
   removeStoryCollaborator: (id: string, userId: string) =>
     request<void>(
       `/stories/${id}/access/collaborators/${userId}`,
       { method: 'DELETE' },
-      apiResponseSchemas.emptyResponseSchema,
+      loadResponseSchema('emptyResponseSchema'),
     ),
   getReaderProgress: (storyId: string, mode: ReaderAutosaveMode = 'reader') =>
     request<{ progress: ReaderProgress | null }>(
       readerProgressPath(storyId, mode),
       undefined,
-      apiResponseSchemas.readerProgressEnvelopeSchema,
+      loadResponseSchema('readerProgressEnvelopeSchema'),
     ).then(({ progress }) => progress),
   saveReaderProgress: (
     storyId: string,
@@ -235,25 +234,25 @@ export const api = {
         method: 'PATCH',
         body: JSON.stringify(input),
       },
-      apiResponseSchemas.readerProgressSchema,
+      loadResponseSchema('readerProgressSchema'),
     ),
   deleteReaderProgress: (storyId: string, mode: ReaderAutosaveMode = 'reader') =>
     request<void>(
       readerProgressPath(storyId, mode),
       { method: 'DELETE' },
-      apiResponseSchemas.emptyResponseSchema,
+      loadResponseSchema('emptyResponseSchema'),
     ),
   listReaderSaves: (storyId: string) =>
     request<ReaderSaveSummary[]>(
       `/stories/${storyId}/progress/saves`,
       undefined,
-      apiResponseSchemas.readerSaveSummaryArraySchema,
+      loadResponseSchema('readerSaveSummaryArraySchema'),
     ),
   getReaderSave: (storyId: string, saveId: string) =>
     request<ReaderSave>(
       `/stories/${storyId}/progress/saves/${saveId}`,
       undefined,
-      apiResponseSchemas.readerSaveSchema,
+      loadResponseSchema('readerSaveSchema'),
     ),
   createReaderSave: (storyId: string, input: CreateReaderSaveInput) =>
     request<ReaderSave>(
@@ -262,7 +261,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(input),
       },
-      apiResponseSchemas.readerSaveSchema,
+      loadResponseSchema('readerSaveSchema'),
     ),
   updateReaderSave: (storyId: string, saveId: string, input: CreateReaderSaveInput) =>
     request<ReaderSave>(
@@ -271,25 +270,25 @@ export const api = {
         method: 'PATCH',
         body: JSON.stringify(input),
       },
-      apiResponseSchemas.readerSaveSchema,
+      loadResponseSchema('readerSaveSchema'),
     ),
   deleteReaderSave: (storyId: string, saveId: string) =>
     request<void>(
       `/stories/${storyId}/progress/saves/${saveId}`,
       { method: 'DELETE' },
-      apiResponseSchemas.emptyResponseSchema,
+      loadResponseSchema('emptyResponseSchema'),
     ),
   createStory: (title: string) =>
     request<Story>(
       '/stories',
       { method: 'POST', body: JSON.stringify({ title }) },
-      apiResponseSchemas.storySchema,
+      loadResponseSchema('storySchema'),
     ),
   createDemoStories: () =>
     request<Story[]>(
       '/stories/demo',
       { method: 'POST', body: JSON.stringify({}) },
-      apiResponseSchemas.storyArraySchema,
+      loadResponseSchema('storyArraySchema'),
     ),
   importChoiceScript: (
     files: ChoiceScriptSourceFile[],
@@ -303,13 +302,13 @@ export const api = {
         body: JSON.stringify({ files, ...(confirmWarnings ? { confirmWarnings: true } : {}) }),
         ...(signal ? { signal } : {}),
       },
-      apiResponseSchemas.choiceScriptImportResponseSchema,
+      loadResponseSchema('choiceScriptImportResponseSchema'),
     ),
   previewNativeStory: (file: Blob, signal?: AbortSignal) =>
     uploadBinary<NativeStoryImportSummary>(
       '/stories/imports/native/preview',
       file,
-      apiResponseSchemas.nativeStoryImportSummarySchema,
+      loadResponseSchema('nativeStoryImportSummarySchema'),
       undefined,
       signal,
     ),
@@ -317,7 +316,7 @@ export const api = {
     uploadBinary<NativeStoryImportResult>(
       '/stories/imports/native',
       file,
-      apiResponseSchemas.nativeStoryImportResultSchema,
+      loadResponseSchema('nativeStoryImportResultSchema'),
       undefined,
       signal,
     ),
@@ -338,7 +337,7 @@ export const api = {
         }),
         signal,
       },
-      apiResponseSchemas.qspImportResponseSchema,
+      loadResponseSchema('qspImportResponseSchema'),
     ),
   importUnlimitedQsp: ({
     file,
@@ -350,7 +349,7 @@ export const api = {
     uploadBinary<QspImportResponse>(
       `/stories/imports/qsp/admin?name=${encodeURIComponent(file.name)}&format=${file.format}${confirmWarnings ? '&confirmWarnings=true' : ''}${isNonEmptyString(progressId) ? `&progressId=${encodeURIComponent(progressId)}` : ''}`,
       file.content,
-      apiResponseSchemas.qspImportResponseSchema,
+      loadResponseSchema('qspImportResponseSchema'),
       onUploadProgress,
       signal,
     ),
@@ -358,16 +357,20 @@ export const api = {
     request<Story>(
       `/stories/${id}`,
       { method: 'PATCH', body: JSON.stringify({ title }) },
-      apiResponseSchemas.storySchema,
+      loadResponseSchema('storySchema'),
     ),
   updateStory: (id: string, input: UpdateStoryInput) =>
     request<Story>(
       `/stories/${id}`,
       { method: 'PATCH', body: JSON.stringify(input) },
-      apiResponseSchemas.storySchema,
+      loadResponseSchema('storySchema'),
     ),
   deleteStory: (id: string) =>
-    request<void>(`/stories/${id}`, { method: 'DELETE' }, apiResponseSchemas.emptyResponseSchema),
+    request<void>(
+      `/stories/${id}`,
+      { method: 'DELETE' },
+      loadResponseSchema('emptyResponseSchema'),
+    ),
   updateStoryGraphPositions: (id: string, input: StoryGraphPositionUpdates) =>
     request<StoryMutationMetadata>(
       `/stories/${id}/graph/positions`,
@@ -375,7 +378,7 @@ export const api = {
         method: 'PATCH',
         body: JSON.stringify(input),
       },
-      apiResponseSchemas.storyMutationMetadataSchema,
+      loadResponseSchema('storyMutationMetadataSchema'),
     ),
   ...commentThreadApi,
   ...storyMutationApi,

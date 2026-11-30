@@ -38,8 +38,7 @@ import type {
   UpdateStatDefinitionInput,
   UpdateTriggerInput,
 } from '@paralleax/shared';
-import * as apiResponseSchemas from './apiResponseSchemas.js';
-import { request } from './apiTransport';
+import { request, loadResponseSchema } from './apiTransport';
 
 type InteractionSaveResponse = InteractionMutationResult | Story;
 type TriggerSaveResponse = TriggerMutationResult | Story;
@@ -52,7 +51,7 @@ export const storyMutationApi = {
         method: 'POST',
         body: JSON.stringify(input),
       },
-      apiResponseSchemas.interactionSaveResponseSchema,
+      loadResponseSchema('interactionSaveResponseSchema'),
     ),
   updateInteraction: (storyId: string, interactionId: string, input: UpdateInteractionInput) =>
     request<InteractionSaveResponse>(
@@ -61,7 +60,7 @@ export const storyMutationApi = {
         method: 'PATCH',
         body: JSON.stringify(input),
       },
-      apiResponseSchemas.interactionSaveResponseSchema,
+      loadResponseSchema('interactionSaveResponseSchema'),
     ),
   deleteInteraction: (storyId: string, interactionId: string) =>
     request<InteractionDeletionResult>(
@@ -69,7 +68,7 @@ export const storyMutationApi = {
       {
         method: 'DELETE',
       },
-      apiResponseSchemas.interactionDeletionResultSchema,
+      loadResponseSchema('interactionDeletionResultSchema'),
     ),
   createGraphDecoration: (storyId: string, input: CreateGraphDecorationInput) =>
     request<GraphDecorationMutationResult>(
@@ -78,7 +77,7 @@ export const storyMutationApi = {
         method: 'POST',
         body: JSON.stringify(input),
       },
-      apiResponseSchemas.graphDecorationMutationResultSchema,
+      loadResponseSchema('graphDecorationMutationResultSchema'),
     ),
   createGroup: (storyId: string, input: CreateGroupInput) =>
     request<GroupMutationResult>(
@@ -87,7 +86,7 @@ export const storyMutationApi = {
         method: 'POST',
         body: JSON.stringify(input),
       },
-      apiResponseSchemas.groupMutationResultSchema,
+      loadResponseSchema('groupMutationResultSchema'),
     ),
   updateGroup: (storyId: string, groupId: string, input: UpdateGroupInput) =>
     request<GroupMutationResult>(
@@ -96,13 +95,13 @@ export const storyMutationApi = {
         method: 'PATCH',
         body: JSON.stringify(input),
       },
-      apiResponseSchemas.groupMutationResultSchema,
+      loadResponseSchema('groupMutationResultSchema'),
     ),
   deleteGroup: (storyId: string, groupId: string) =>
     request<GroupDeletionResult>(
       `/stories/${storyId}/groups/${groupId}`,
       { method: 'DELETE' },
-      apiResponseSchemas.groupDeletionResultSchema,
+      loadResponseSchema('groupDeletionResultSchema'),
     ),
   updateGraphDecoration: (
     storyId: string,
@@ -112,7 +111,7 @@ export const storyMutationApi = {
     request<GraphDecorationMutationResult>(
       `/stories/${storyId}/graph-decorations/${decorationId}`,
       { method: 'PATCH', body: JSON.stringify(input) },
-      apiResponseSchemas.graphDecorationMutationResultSchema,
+      loadResponseSchema('graphDecorationMutationResultSchema'),
     ),
   deleteGraphDecoration: (storyId: string, decorationId: string) =>
     request<GraphDecorationDeletionResult>(
@@ -120,7 +119,7 @@ export const storyMutationApi = {
       {
         method: 'DELETE',
       },
-      apiResponseSchemas.graphDecorationDeletionResultSchema,
+      loadResponseSchema('graphDecorationDeletionResultSchema'),
     ),
   createLocation: (storyId: string, input: CreateLocationInput) =>
     request<LocationMutationResult>(
@@ -129,7 +128,7 @@ export const storyMutationApi = {
         method: 'POST',
         body: JSON.stringify(input),
       },
-      apiResponseSchemas.locationMutationResultSchema,
+      loadResponseSchema('locationMutationResultSchema'),
     ),
   updateLocation: (storyId: string, locationId: string, input: UpdateLocationInput) =>
     request<LocationMutationResult>(
@@ -138,7 +137,7 @@ export const storyMutationApi = {
         method: 'PATCH',
         body: JSON.stringify(input),
       },
-      apiResponseSchemas.locationMutationResultSchema,
+      loadResponseSchema('locationMutationResultSchema'),
     ),
   createCharacter: (storyId: string, input: CreateCharacterInput) =>
     request<CharacterMutationResult>(
@@ -147,7 +146,7 @@ export const storyMutationApi = {
         method: 'POST',
         body: JSON.stringify(input),
       },
-      apiResponseSchemas.characterMutationResultSchema,
+      loadResponseSchema('characterMutationResultSchema'),
     ),
   updateCharacter: (storyId: string, characterId: string, input: UpdateCharacterInput) =>
     request<CharacterMutationResult>(
@@ -156,7 +155,7 @@ export const storyMutationApi = {
         method: 'PATCH',
         body: JSON.stringify(input),
       },
-      apiResponseSchemas.characterMutationResultSchema,
+      loadResponseSchema('characterMutationResultSchema'),
     ),
   createStatDefinition: (storyId: string, input: CreateStatDefinitionInput) =>
     request<StatDefinitionMutationResult>(
@@ -165,7 +164,7 @@ export const storyMutationApi = {
         method: 'POST',
         body: JSON.stringify(input),
       },
-      apiResponseSchemas.statDefinitionMutationResultSchema,
+      loadResponseSchema('statDefinitionMutationResultSchema'),
     ),
   updateStatDefinition: (
     storyId: string,
@@ -175,7 +174,7 @@ export const storyMutationApi = {
     request<StatDefinitionMutationResult>(
       `/stories/${storyId}/stat-definitions/${statDefinitionId}`,
       { method: 'PATCH', body: JSON.stringify(input) },
-      apiResponseSchemas.statDefinitionMutationResultSchema,
+      loadResponseSchema('statDefinitionMutationResultSchema'),
     ),
   deleteStatDefinition: (storyId: string, statDefinitionId: string) =>
     request<Story>(
@@ -183,7 +182,7 @@ export const storyMutationApi = {
       {
         method: 'DELETE',
       },
-      apiResponseSchemas.storySchema,
+      loadResponseSchema('storySchema'),
     ),
   createStatAssignment: (storyId: string, input: CreateStatAssignmentInput) =>
     request<Story>(
@@ -192,7 +191,7 @@ export const storyMutationApi = {
         method: 'POST',
         body: JSON.stringify(input),
       },
-      apiResponseSchemas.storySchema,
+      loadResponseSchema('storySchema'),
     ),
   updateStatAssignment: (storyId: string, statId: string, input: UpdateStatAssignmentInput) =>
     request<Story>(
@@ -201,7 +200,7 @@ export const storyMutationApi = {
         method: 'PATCH',
         body: JSON.stringify(input),
       },
-      apiResponseSchemas.storySchema,
+      loadResponseSchema('storySchema'),
     ),
   deleteStatAssignment: (storyId: string, statId: string) =>
     request<Story>(
@@ -209,7 +208,7 @@ export const storyMutationApi = {
       {
         method: 'DELETE',
       },
-      apiResponseSchemas.storySchema,
+      loadResponseSchema('storySchema'),
     ),
   createItemDefinition: (storyId: string, input: CreateItemDefinitionInput) =>
     request<ItemDefinitionMutationResult>(
@@ -218,7 +217,7 @@ export const storyMutationApi = {
         method: 'POST',
         body: JSON.stringify(input),
       },
-      apiResponseSchemas.itemDefinitionMutationResultSchema,
+      loadResponseSchema('itemDefinitionMutationResultSchema'),
     ),
   updateItemDefinition: (
     storyId: string,
@@ -228,7 +227,7 @@ export const storyMutationApi = {
     request<ItemDefinitionMutationResult>(
       `/stories/${storyId}/item-definitions/${itemDefinitionId}`,
       { method: 'PATCH', body: JSON.stringify(input) },
-      apiResponseSchemas.itemDefinitionMutationResultSchema,
+      loadResponseSchema('itemDefinitionMutationResultSchema'),
     ),
   createCharacterStat: (storyId: string, characterId: string, input: CreateCharacterStatInput) =>
     request<CharacterStatMutationResult>(
@@ -237,7 +236,7 @@ export const storyMutationApi = {
         method: 'POST',
         body: JSON.stringify(input),
       },
-      apiResponseSchemas.characterStatMutationResultSchema,
+      loadResponseSchema('characterStatMutationResultSchema'),
     ),
   updateCharacterStat: (
     storyId: string,
@@ -251,7 +250,7 @@ export const storyMutationApi = {
         method: 'PATCH',
         body: JSON.stringify(input),
       },
-      apiResponseSchemas.characterStatMutationResultSchema,
+      loadResponseSchema('characterStatMutationResultSchema'),
     ),
   deleteCharacterStat: (storyId: string, characterId: string, statId: string) =>
     request<CharacterStatDeletionResult>(
@@ -259,7 +258,7 @@ export const storyMutationApi = {
       {
         method: 'DELETE',
       },
-      apiResponseSchemas.characterStatDeletionResultSchema,
+      loadResponseSchema('characterStatDeletionResultSchema'),
     ),
   createCharacterItem: (storyId: string, characterId: string, input: CreateCharacterItemInput) =>
     request<CharacterItemMutationResult>(
@@ -268,13 +267,13 @@ export const storyMutationApi = {
         method: 'POST',
         body: JSON.stringify(input),
       },
-      apiResponseSchemas.characterItemMutationResultSchema,
+      loadResponseSchema('characterItemMutationResultSchema'),
     ),
   deleteCharacterItem: (storyId: string, characterId: string, itemId: string) =>
     request<CharacterItemDeletionResult>(
       `/stories/${storyId}/characters/${characterId}/items/${itemId}`,
       { method: 'DELETE' },
-      apiResponseSchemas.characterItemDeletionResultSchema,
+      loadResponseSchema('characterItemDeletionResultSchema'),
     ),
   moveItemInstance: (storyId: string, itemId: string, input: MoveItemInstanceInput) =>
     request<Story>(
@@ -283,7 +282,7 @@ export const storyMutationApi = {
         method: 'PATCH',
         body: JSON.stringify(input),
       },
-      apiResponseSchemas.storySchema,
+      loadResponseSchema('storySchema'),
     ),
   addTrigger: (
     storyId: string,
@@ -296,7 +295,7 @@ export const storyMutationApi = {
         method: 'POST',
         body: JSON.stringify(input),
       },
-      apiResponseSchemas.triggerSaveResponseSchema,
+      loadResponseSchema('triggerSaveResponseSchema'),
     ),
   updateTrigger: (
     storyId: string,
@@ -310,12 +309,12 @@ export const storyMutationApi = {
         method: 'PATCH',
         body: JSON.stringify(input),
       },
-      apiResponseSchemas.triggerSaveResponseSchema,
+      loadResponseSchema('triggerSaveResponseSchema'),
     ),
   deleteTrigger: (storyId: string, interactionId: string, triggerId: string) =>
     request<TriggerDeletionResult>(
       `/stories/${storyId}/interactions/${interactionId}/triggers/${triggerId}`,
       { method: 'DELETE' },
-      apiResponseSchemas.triggerDeletionResultSchema,
+      loadResponseSchema('triggerDeletionResultSchema'),
     ),
 };

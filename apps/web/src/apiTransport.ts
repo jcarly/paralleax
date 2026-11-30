@@ -1,5 +1,13 @@
-import { isNonEmptyString } from '@paralleax/shared';
-import { z } from 'zod';
+import type { ZodType } from 'zod';
+import type * as apiResponseSchemas from './apiResponseSchemas.js';
+
+type ApiResponseSchemaName = keyof typeof apiResponseSchemas;
+
+type ResponseSchemaResult<T> = { schema: ZodType<T> } | { error: unknown };
+
+export function loadResponseSchema<Name extends ApiResponseSchemaName>(name: Name) {
+  return import('./apiResponseSchemas.js').then((schemas) => schemas[name]);
+}
 
 export class ApiError extends Error {
   readonly code?: string;
@@ -22,8 +30,9 @@ export class ApiError extends Error {
 export async function request<T>(
   path: string,
   init: RequestInit | undefined,
-  responseSchema: z.ZodType<T>,
+  responseSchema: Promise<ZodType<T>>,
 ): Promise<T> {
+  const schemaResult = settleResponseSchema(responseSchema);
   const response = await fetch(`/api${path}`, {
     headers: { 'Content-Type': 'application/json' },
     ...init,
@@ -33,7 +42,11 @@ export async function request<T>(
   }
   try {
     const body: unknown = response.status === 204 ? undefined : await response.json();
-    return parseSuccessfulResponse(responseSchema, body, response.status);
+    const loadedSchema = await schemaResult;
+    if (!('schema' in loadedSchema)) {
+      throw loadedSchema.error;
+    }
+    return parseSuccessfulResponse(loadedSchema.schema, body, response.status);
   } catch (error) {
     if (error instanceof ApiError) {
       throw error;
@@ -45,17 +58,18 @@ export async function request<T>(
 type BinaryUploadArgs<T> = [
   path: string,
   content: Blob,
-  responseSchema: z.ZodType<T>,
+  responseSchema: Promise<ZodType<T>>,
   onUploadProgress?: (percentage: number) => void,
   signal?: AbortSignal,
 ];
 
 export function uploadBinary<T>(...args: BinaryUploadArgs<T>): Promise<T> {
   const [path, content, responseSchema, onUploadProgress, signal] = args;
+  const schemaResult = settleResponseSchema(responseSchema);
   return new Promise((resolve, reject) => {
     const xhr = createBinaryUploadRequest({
       path,
-      responseSchema,
+      responseSchema: schemaResult,
       onUploadProgress,
       signal,
       resolve,
@@ -67,7 +81,7 @@ export function uploadBinary<T>(...args: BinaryUploadArgs<T>): Promise<T> {
 
 interface BinaryUploadRequestContext<T> {
   path: string;
-  responseSchema: z.ZodType<T>;
+  responseSchema: Promise<ResponseSchemaResult<T>>;
   onUploadProgress: ((percentage: number) => void) | undefined;
   signal: AbortSignal | undefined;
   resolve: (value: T | PromiseLike<T>) => void;
@@ -76,7 +90,7 @@ interface BinaryUploadRequestContext<T> {
 
 interface BinaryUploadResponseContext<T> {
   path: string;
-  responseSchema: z.ZodType<T>;
+  responseSchema: Promise<ResponseSchemaResult<T>>;
   xhr: XMLHttpRequest;
   cleanup: () => void;
   resolve: (value: T | PromiseLike<T>) => void;
@@ -104,9 +118,8 @@ function createBinaryUploadRequest<T>(context: BinaryUploadRequestContext<T>) {
     onUploadProgress?.(Math.min(100, Math.round((event.loaded / event.total) * 100)));
   };
   xhr.upload.onload = () => onUploadProgress?.(100);
-  xhr.onload = () => {
-    handleBinaryUploadResponse({ path, responseSchema, xhr, cleanup, resolve, reject });
-  };
+  xhr.onload = () =>
+    void handleBinaryUploadResponse({ path, responseSchema, xhr, cleanup, resolve, reject });
   xhr.onerror = () => {
     cleanup();
     reject(new ApiError('The server could not be reached', 0, { code: 'NETWORK_UNAVAILABLE' }));
@@ -121,7 +134,7 @@ function createBinaryUploadRequest<T>(context: BinaryUploadRequestContext<T>) {
   return xhr;
 }
 
-function handleBinaryUploadResponse<T>(context: BinaryUploadResponseContext<T>) {
+async function handleBinaryUploadResponse<T>(context: BinaryUploadResponseContext<T>) {
   const { path, responseSchema, xhr, cleanup, resolve, reject } = context;
   if (xhr.status < 200 || xhr.status >= 300) {
     cleanup();
@@ -131,7 +144,12 @@ function handleBinaryUploadResponse<T>(context: BinaryUploadResponseContext<T>) 
   try {
     cleanup();
     const body: unknown = xhr.status === 204 ? undefined : JSON.parse(xhr.responseText);
-    const result = responseSchema.safeParse(body);
+    const loadedSchema = await responseSchema;
+    if (!('schema' in loadedSchema)) {
+      reject(invalidServerResponse(xhr.status));
+      return;
+    }
+    const result = loadedSchema.schema.safeParse(body);
     if (!result.success) {
       reject(invalidServerResponse(xhr.status));
       return;
@@ -143,16 +161,21 @@ function handleBinaryUploadResponse<T>(context: BinaryUploadResponseContext<T>) 
   }
 }
 
-function parseSuccessfulResponse<T>(
-  responseSchema: z.ZodType<T>,
-  body: unknown,
-  status: number,
-): T {
+function parseSuccessfulResponse<T>(responseSchema: ZodType<T>, body: unknown, status: number): T {
   const result = responseSchema.safeParse(body);
   if (!result.success) {
     throw invalidServerResponse(status);
   }
   return result.data;
+}
+
+function settleResponseSchema<T>(
+  responseSchema: Promise<ZodType<T>>,
+): Promise<ResponseSchemaResult<T>> {
+  return responseSchema.then(
+    (schema) => ({ schema }),
+    (error: unknown) => ({ error }),
+  );
 }
 
 function invalidServerResponse(status: number) {
@@ -170,27 +193,57 @@ function apiError(path: string, status: number, body: string) {
   let requestId: string | undefined;
   let details: unknown;
   try {
-    const parsedError = z
-      .object({
-        code: z.string().optional(),
-        message: z.union([z.string(), z.array(z.string())]).optional(),
-        requestId: z.string().optional(),
-        details: z.unknown().optional(),
-      })
-      .safeParse(JSON.parse(body));
-    if (!parsedError.success) {
+    const parsedError = parseApiErrorBody(body);
+    if (parsedError === undefined) {
       return new ApiError(message, status);
     }
-    if (Array.isArray(parsedError.data.message)) {
-      message = parsedError.data.message.join(', ');
-    } else if (isNonEmptyString(parsedError.data.message)) {
-      message = parsedError.data.message;
+    if (Array.isArray(parsedError.message)) {
+      message = parsedError.message.join(', ');
+    } else if (typeof parsedError.message === 'string' && parsedError.message.length > 0) {
+      message = parsedError.message;
     }
-    code = parsedError.data.code;
-    requestId = parsedError.data.requestId;
-    details = parsedError.data.details;
+    code = parsedError.code;
+    requestId = parsedError.requestId;
+    details = parsedError.details;
   } catch {
     // Preserve plain-text and non-JSON error responses.
   }
   return new ApiError(message, status, { code, requestId, details });
+}
+
+function parseApiErrorBody(body: string): ApiErrorBody | undefined {
+  const parsed: unknown = JSON.parse(body);
+  return isApiErrorBody(parsed) ? parsed : undefined;
+}
+
+type ApiErrorBody = {
+  code?: string;
+  message?: string | string[];
+  requestId?: string;
+  details?: unknown;
+};
+
+function isApiErrorBody(value: unknown): value is ApiErrorBody {
+  return (
+    isRecord(value) &&
+    isOptionalString(value.code) &&
+    isOptionalErrorMessage(value.message) &&
+    isOptionalString(value.requestId)
+  );
+}
+
+function isOptionalString(value: unknown): value is string | undefined {
+  return value === undefined || typeof value === 'string';
+}
+
+function isOptionalErrorMessage(value: unknown): value is string | string[] | undefined {
+  return value === undefined || typeof value === 'string' || isStringArray(value);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string');
 }

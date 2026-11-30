@@ -6,6 +6,7 @@ export interface ApiCallExpectation {
   request: () => Promise<unknown>;
   path: string;
   init?: RequestInit;
+  response?: Response;
 }
 
 export function createApiFetchMock() {
@@ -24,7 +25,10 @@ export async function assertApiCallSequence(
   fetchMock: Mock,
   calls: readonly ApiCallExpectation[],
 ): Promise<void> {
-  for (const { request, path, init } of calls) {
+  for (const { request, path, init, response } of calls) {
+    if (response) {
+      fetchMock.mockResolvedValueOnce(response);
+    }
     await request();
     expect(fetchMock).toHaveBeenLastCalledWith(path, { ...jsonHeaders, ...init });
   }

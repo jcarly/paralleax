@@ -72,7 +72,12 @@ function renderConditionalTextFrames(
   unavailableMessage: string,
 ) {
   content.querySelectorAll<HTMLElement>(`[${attribute}]`).forEach((frame) => {
-    const state = states[frame.getAttribute(attribute) ?? ''];
+    const targetId = frame.getAttribute(attribute) ?? '';
+    if (!Object.hasOwn(states, targetId)) {
+      frame.remove();
+      return;
+    }
+    const state = states[targetId];
     if (!state.visible) {
       frame.remove();
       return;
