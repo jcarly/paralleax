@@ -238,6 +238,22 @@ async function hoverRow(page: Page, target: Locator, fraction = 0.5) {
   await page.mouse.move(box.x + box.width / 2, box.y + box.height * fraction, { steps: 10 });
 }
 
+async function selectNodeWithRectangle(
+  page: Page,
+  node: Locator,
+  modifier: 'Shift' | 'Alt',
+): Promise<void> {
+  const bounds = requireBoundingBox(await node.boundingBox(), 'selection node');
+  await page.keyboard.down(modifier);
+  await page.mouse.move(bounds.x - 6, bounds.y - 6);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width + 6, bounds.y + bounds.height + 6, {
+    steps: 8,
+  });
+  await page.mouse.up();
+  await page.keyboard.up(modifier);
+}
+
 test('drags into collapsed groups, returns to root, reorders, undoes and reloads canonical order', async ({
   page,
 }) => {
@@ -325,9 +341,13 @@ test('creates the first group from selection and loads its inline name without a
   empty.groups = [];
   const state = await installGroups(page, empty);
   await expect(page.getByRole('tree')).toHaveCount(0);
-  await page
-    .locator('.react-flow__node[data-id="interaction-2"]')
-    .click({ modifiers: ['Control'] });
+  await page.locator('.react-flow__node[data-id="interaction-1"]').click();
+  await selectNodeWithRectangle(
+    page,
+    page.locator('.react-flow__node[data-id="interaction-2"]'),
+    'Shift',
+  );
+  await expect(page.getByText('2 interactions selected')).toBeVisible();
   await page.getByRole('button', { name: 'Create group', exact: true }).click();
   const title = page.getByRole('textbox', { name: 'Group title', exact: true });
   await expect(title).toBeFocused();
@@ -538,21 +558,10 @@ test('adds with Shift rectangles and removes with Alt rectangles without changin
   await page.goto('/stories/story-1/edit');
   const first = page.locator('.react-flow__node[data-id="interaction-1"]');
   const second = page.locator('.react-flow__node[data-id="interaction-2"]');
-  await first.click({ modifiers: ['Control'] });
-  async function rectangle(node: typeof first, modifier: 'Shift' | 'Alt') {
-    const bounds = requireBoundingBox(await node.boundingBox(), 'selection node');
-    await page.keyboard.down(modifier);
-    await page.mouse.move(bounds.x - 6, bounds.y - 6);
-    await page.mouse.down();
-    await page.mouse.move(bounds.x + bounds.width + 6, bounds.y + bounds.height + 6, {
-      steps: 8,
-    });
-    await page.mouse.up();
-    await page.keyboard.up(modifier);
-  }
-  await rectangle(second, 'Shift');
+  await first.click();
+  await selectNodeWithRectangle(page, second, 'Shift');
   await expect(page.getByText('2 interactions selected')).toBeVisible();
-  await rectangle(first, 'Alt');
+  await selectNodeWithRectangle(page, first, 'Alt');
   await expect(page.getByText('1 interaction selected')).toBeVisible();
   await expect(second).toHaveClass(/selected/);
   await expect(first).not.toHaveClass(/selected/);
