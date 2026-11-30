@@ -29,7 +29,6 @@ it('tokenizes scene metadata, typed commands, and nested choice statements', () 
       options: [
         expect.objectContaining({
           title: 'Continue',
-          condition: expect.objectContaining({ name: 'courage', operator: 'gte', value: 40 }),
           statements: [
             expect.objectContaining({ kind: 'set', operation: 'add', value: 2 }),
             expect.objectContaining({ kind: 'text', lines: ['Done.'] }),
@@ -38,6 +37,10 @@ it('tokenizes scene metadata, typed commands, and nested choice statements', () 
       ],
     }),
   ]);
+  expect(scenes[0].statements[2]).toMatchObject({
+    kind: 'choice',
+    options: [{ condition: { name: 'courage', operator: 'gte', value: 40 } }],
+  });
   expect(report).toMatchObject({
     convertedCommandCount: 4,
     approximatedCommandCount: 0,
