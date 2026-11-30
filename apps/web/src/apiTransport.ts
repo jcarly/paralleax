@@ -37,7 +37,7 @@ export async function request<T>(
   const schemaResult = settleResponseSchema(responseSchema);
   const schema =
     getResponseSchemaTiming(init, options) === 'before-request'
-      ? await waitForResponseSchema(responseSchema, init?.signal)
+      ? await waitForResponseSchema(schemaResult, init?.signal)
       : undefined;
   const response = await fetchApi(path, init);
   return parseRequestResponse(path, response, schema, schemaResult);
@@ -99,7 +99,8 @@ type BinaryUploadArgs<T> = [
 
 export function uploadBinary<T>(...args: BinaryUploadArgs<T>): Promise<T> {
   const [path, content, responseSchema, onUploadProgress, signal] = args;
-  return waitForResponseSchema(responseSchema, signal).then(
+  const schemaResult = settleResponseSchema(responseSchema);
+  return waitForResponseSchema(schemaResult, signal).then(
     (schema) =>
       new Promise((resolve, reject) => {
         const xhr = createBinaryUploadRequest({
@@ -188,7 +189,7 @@ async function handleBinaryUploadResponse<T>(context: BinaryUploadResponseContex
 }
 
 function waitForResponseSchema<T>(
-  responseSchema: Promise<ZodType<T>>,
+  schemaResult: Promise<ResponseSchemaResult<T>>,
   signal: AbortSignal | null | undefined,
 ): Promise<ZodType<T>> {
   if (signal?.aborted === true) {
@@ -201,20 +202,16 @@ function waitForResponseSchema<T>(
       reject(requestCancelled());
     };
     signal?.addEventListener('abort', abort, { once: true });
-    void responseSchema.then(
-      (schema) => {
-        cleanup();
-        if (signal?.aborted === true) {
-          reject(requestCancelled());
-          return;
-        }
-        resolve(schema);
-      },
-      () => {
-        cleanup();
+    void schemaResult.then((result) => {
+      cleanup();
+      if (signal?.aborted === true) {
+        reject(requestCancelled());
+      } else if ('error' in result) {
         reject(responseSchemaUnavailable());
-      },
-    );
+      } else {
+        resolve(result.schema);
+      }
+    });
   });
 }
 

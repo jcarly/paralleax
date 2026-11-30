@@ -32,23 +32,133 @@ it('does not create a binary upload if its response schema cannot load', async (
   expect(xhrConstructor).not.toHaveBeenCalled();
 });
 
+it('observes a schema load failure when a binary upload is already cancelled', async () => {
+  const xhrConstructor = vi.fn();
+  vi.stubGlobal('XMLHttpRequest', xhrConstructor);
+  const controller = new AbortController();
+  controller.abort();
+  let rejectSchema: ((error: Error) => void) | undefined;
+  const responseSchema = new Promise<typeof stringSchema>((_resolve, reject) => {
+    rejectSchema = reject;
+  });
+  const unhandledRejections: unknown[] = [];
+  const captureUnhandledRejection = (error: unknown) => unhandledRejections.push(error);
+  process.on('unhandledRejection', captureUnhandledRejection);
+
+  try {
+    const upload = uploadBinary(
+      '/stories/imports/native',
+      new Blob(['story']),
+      responseSchema,
+      undefined,
+      controller.signal,
+    );
+    await expect(upload).rejects.toMatchObject({ code: 'REQUEST_CANCELLED' });
+    rejectSchema?.(new Error('chunk unavailable'));
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    expect(xhrConstructor).not.toHaveBeenCalled();
+    expect(unhandledRejections).toEqual([]);
+  } finally {
+    process.off('unhandledRejection', captureUnhandledRejection);
+  }
+});
+
+it('does not start a binary upload when its schema loads after prior cancellation', async () => {
+  const xhrConstructor = vi.fn();
+  vi.stubGlobal('XMLHttpRequest', xhrConstructor);
+  const controller = new AbortController();
+  controller.abort();
+
+  await expect(
+    uploadBinary(
+      '/stories/imports/native',
+      new Blob(['story']),
+      Promise.resolve(stringSchema),
+      undefined,
+      controller.signal,
+    ),
+  ).rejects.toMatchObject({ code: 'REQUEST_CANCELLED' });
+
+  expect(xhrConstructor).not.toHaveBeenCalled();
+});
+
 it('cancels a binary upload while waiting for its response schema', async () => {
   const xhrConstructor = vi.fn();
   vi.stubGlobal('XMLHttpRequest', xhrConstructor);
   const controller = new AbortController();
-  const responseSchema = new Promise<typeof stringSchema>(() => undefined);
+  let rejectSchema: ((error: Error) => void) | undefined;
+  const responseSchema = new Promise<typeof stringSchema>((_resolve, reject) => {
+    rejectSchema = reject;
+  });
+  const unhandledRejections: unknown[] = [];
+  const captureUnhandledRejection = (error: unknown) => unhandledRejections.push(error);
+  process.on('unhandledRejection', captureUnhandledRejection);
+
+  try {
+    const upload = uploadBinary(
+      '/stories/imports/native',
+      new Blob(['story']),
+      responseSchema,
+      undefined,
+      controller.signal,
+    );
+    controller.abort();
+
+    await expect(upload).rejects.toMatchObject({ code: 'REQUEST_CANCELLED' });
+    rejectSchema?.(new Error('chunk unavailable'));
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    expect(xhrConstructor).not.toHaveBeenCalled();
+    expect(unhandledRejections).toEqual([]);
+  } finally {
+    process.off('unhandledRejection', captureUnhandledRejection);
+  }
+});
+
+it('cancels a binary upload after it has started', async () => {
+  const xhrInstances: FakeXmlHttpRequest[] = [];
+
+  class FakeXmlHttpRequest {
+    status = 0;
+    responseText = '';
+    upload = {
+      onprogress: null as ((event: ProgressEvent) => void) | null,
+      onload: null as (() => void) | null,
+    };
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    onabort: (() => void) | null = null;
+    open = vi.fn();
+    setRequestHeader = vi.fn();
+    send = vi.fn();
+    abort = vi.fn(() => this.onabort?.());
+
+    constructor() {
+      xhrInstances.push(this);
+    }
+  }
+
+  vi.stubGlobal('XMLHttpRequest', FakeXmlHttpRequest);
+  const controller = new AbortController();
   const upload = uploadBinary(
     '/stories/imports/native',
     new Blob(['story']),
-    responseSchema,
+    Promise.resolve(stringSchema),
     undefined,
     controller.signal,
   );
+  await vi.waitFor(() => {
+    expect(xhrInstances).toHaveLength(1);
+  });
+  const xhr = xhrInstances[0];
+  const cancellation = expect(upload).rejects.toMatchObject({ code: 'REQUEST_CANCELLED' });
 
   controller.abort();
 
-  await expect(upload).rejects.toMatchObject({ code: 'REQUEST_CANCELLED' });
-  expect(xhrConstructor).not.toHaveBeenCalled();
+  expect(xhr.send).toHaveBeenCalledWith(expect.any(Blob));
+  expect(xhr.abort).toHaveBeenCalledOnce();
+  await cancellation;
 });
 
 it('starts a read-only POST while its response schema loads', async () => {
