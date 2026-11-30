@@ -163,6 +163,8 @@
   --shadow-node-selected: 0 8px 22px #2f625022;
   --shadow-node-hover: 0 5px 16px #2d2d2d1c;
   --shadow-player: 0 12px 35px #2d2d2d18;
+  --shadow-button-hover: 0 4px 12px #2d2d2d1c;
+  --shadow-comments-panel: -12px 0 30px #2d2d2d1c;
   /* stylelint-enable color-no-hex */
 
   font-family: var(--font-interface);
@@ -325,7 +327,7 @@ button,
 }
 button:hover,
 .button:hover {
-  box-shadow: 0 4px 12px var(--shadow-node-hover);
+  box-shadow: var(--shadow-button-hover);
 }
 button:focus-visible,
 .button:focus-visible,

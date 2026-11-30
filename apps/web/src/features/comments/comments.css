@@ -11,7 +11,7 @@
   width: min(390px, calc(100vw - 1rem));
   border-left: 1px solid var(--color-border);
   background: var(--color-surface);
-  box-shadow: -12px 0 30px var(--shadow-node-hover);
+  box-shadow: var(--shadow-comments-panel);
 }
 .comments-panel-header-actions {
   display: flex;
