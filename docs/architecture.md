@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 23484)
-Total output lines: 1446
-
 # Architecture
 
 Paralleax is a TypeScript monorepo for the Story, Interaction, Trigger, and
@@ -634,7 +631,218 @@ the route component:
   never calls it.
 - `features/story-player/storyPlayerPresentation.ts`: translated condition
   summaries and first-failure labels, including probability and timer failures.
-  It consumes …3484 tokens truncated…replaces
+  It consumes shared trigger diagnostics and
+  does not evaluate narrative conditions independently.
+- `features/story-player/storyRuntimeLoader.ts`: paginated runtime-context and
+  current-option loading. It retains journey interactions, replaces stale option
+  candidates per step, and chunks long saved journeys without owning narrative
+  evaluation rules.
+- `features/story-player/loadStoryPlayerRuntime.ts`: initial bootstrap,
+  authorized progress lookup, runtime-context loading, and first-slice assembly.
+- `features/story-player/runtime/useStoryPlayerLoading.ts`: initial request
+  cancellation, retry/error state, and the loaded-route key. The route applies the
+  loaded result to its one `Story` projection and replays the reader session.
+- `features/story-player/runtime/useStoryPlayerRuntimeSlice.ts`: current-step
+  option loading, request-key tracking, cancellation, and localized slice-load
+  errors. `StoryPlayer` remains the owner of the mutable `Story` state and passes
+  it to this hook for slice updates. The loader helper and slice hook both reuse
+  `storyRuntimeLoader.ts` rather than duplicating its paging logic.
+- `features/story-player/runtime/loadLatestRuntimeSliceForSession.ts`: repeats
+  the realtime slice request if the reader journey changes while loading, so the
+  caller applies a slice for the latest session.
+- `features/story-player/runtime/useStoryPlayerRealtimeRefresh.ts`: owns refresh
+  generations, latest-session requests, invalidation coalescing, and deferral
+  while a Simulation edit or mutation is active. The route still applies the
+  refreshed projection and handles access recovery.
+- `features/story-player/navigation/useReaderNavigationGuards.ts`: per-step choice
+  commit, stale-navigation version, and automatic-cycle guards. The page keeps
+  transition eligibility, rendering checks, and choice selection.
+- `features/story-player/navigation/restoreReaderSave.ts`: hydrates the saved
+  journey's runtime slice and replays it through the existing session owner. The
+  route applies the resulting Story projection, session, and progress write.
+- `features/story-player/navigation/useAutomaticReaderTransitions.ts`: owns the
+  queued opening choice and empty-body pass-through effects. It reuses the page's
+  choice callback, navigation guards, and browser-side rich-text visibility
+  projection.
+- `features/story-player/navigation/useReaderChoiceNavigation.ts`: revalidates
+  a selected choice at action time, prevents duplicate commits for one step, and
+  advances/persists through the existing session and progress owners.
+- `features/story-player/simulation/useSimulationAuthoringCommands.ts`: owns
+  local interaction patches, current-content and option-title saves, option
+  creation, and canonical reload after uncertain creation. Mutation status and
+  retry behavior remain in `useSimulationMutationPersistence`; the route keeps
+  the single mutable `Story` projection.
+- `features/story-player/ChoiceTimerBar.tsx`: accessible CSS-driven countdown
+  projection. The route schedules only expiration and focus synchronization,
+  avoiding continuous whole-player rerenders.
+- `features/story-player/components/PlayerChoices.tsx`: renders the already
+  projected Reader and Simulation choices, timer bars, inline title editing,
+  Simulation option creation action, and Reader ending state. Availability,
+  navigation, and authoring mutations remain owned by the route and their
+  existing feature modules.
+- `features/story-player/components/PlayerScene.tsx`: renders the current
+  location, story time, and present-character projection supplied by the route.
+- `features/story-player/components/PlayerContextPanels.tsx`: renders the
+  playable-character profile and stats, inventory, Simulation force-unavailable
+  control, and encountered characters from the current Story and reader state.
+- `features/story-player/components/PlayerToolbar.tsx`: renders mode, realtime,
+  persistence, save, navigation, comment, and editor-exit controls while keeping
+  their route-owned actions and dialog focus ref intact.
+
+The web app may map a story into React Flow nodes and edges, but it must not
+store story semantics as React Flow data. React Flow data is a projection of the
+domain model.
+
+Vite loads the editor and reader as separate route chunks. The story library and
+application shell therefore do not download React Flow until an author opens the
+editor. Route imports remain literal so Vite can analyze and split them
+deterministically. Edit and reader links preload their corresponding chunk on
+hover or keyboard focus so explicit navigation intent hides most of the added
+route-loading latency.
+
+The React Flow stylesheet is imported by the two graphical routes rather than
+the application entry. Each route imports its local graph overrides after the
+library stylesheet so custom handle positioning and hit-testing remain the last
+word in the CSS cascade. Vite emits a production manifest, and every web build
+checks its complete static import graph using compressed asset sizes. Production
+JavaScript uses Terser minification to stay within the entry and route budgets. The
+initial JavaScript and stylesheet budgets are 150 KiB and 24 KiB; incremental
+Story Editor and Story Player assets are limited to 147.5 KiB and 95 KiB. The
+editor budget includes about 1 KiB of release-build headroom for metadata-dependent
+bundle changes; the cap remains enforced. Build variables change chunk hashes
+and so shift compressed sizes by tens of bytes across chunks, so the CI Quality
+build uses the same empty build variables as the production image and both
+measure the same bundle. On 2026-11-18 the editor measured 143.5 KiB in that
+configuration. On 2026-11-23, the local Node 24 build measured 146.1 KiB after
+library-only link handling and icon paths were moved out of the shared editor
+bundle; the supplied Node 26 CI run before that extraction measured 146.4 KiB.
+The remaining synchronous `FieldHelpTooltip` code supports accessible editor
+field descriptions on first keyboard focus. Deferring it would delay the help
+text when an author focuses a field. A budget increase must state in this
+section what grew and why the growth cannot load on demand. The editor preloads its click-creation
+helper and ELK adapter during the existing idle preparation; create and organize
+actions also load them on demand. The Story settings dialog loads when it
+opens; the styles of its always-visible toolbar button load with the icon.
+The interaction inspector loads when an interaction is selected. The contract
+also fails if either route stops being a dynamic entry or becomes a static dependency of the application entry.
+
+## Automated Architecture Checks
+
+`npm run lint:architecture` analyzes only the three production source roots and
+runs in CI. It rejects web-to-API and API-to-web imports, application imports
+that bypass the `@paralleax/shared` facade, API controllers that import
+repositories or persistence/database modules, and React Flow imports outside
+the configured graph projection and presentation modules. The shared package
+also uses ESLint to reject framework, browser, and HTTP dependencies. These
+rules preserve the workspace ownership described above; they do not ban the
+existing editor/player collaboration with shared web features.
+
+The 2026-10-26 dependency graph contained 560 modules and 2,030 edges. Its only
+known cycle was the email service and test outbox importing the email message
+type from each other. That cycle was removed by moving the email contracts into
+`email.types.ts`; the dependency baseline is now empty. New cycles, including
+type-only cycles, fail the architecture check.
+
+ESLint blocks cyclomatic and cognitive complexity above 10, nesting above 3,
+more than 4 parameters, and functions longer than 50 nonblank/noncomment lines.
+Source, tests, scripts and configurations receive these guards. Dedicated
+lint-only TypeScript projects extend selective typed safety rules to tests.
+The initial strict-rule migration records 4,404 historical findings across 387
+tracked files. The 2026-10-25 threshold-20 measurements remain historical in
+ADR-039 and the backlog, rather than describing current configuration.
+
+Native ESLint/Stylelint suppressions still count per file and rule by explicit
+author choice. Count increases and new baseline entries fail unless a reviewed
+transition records exact previous/new digests and rationale. Equal-count
+replacements and worsening an existing violation can still pass; changed-code
+review is essential. Dependency Cruiser uses an exact dependency baseline and
+now errors on stale entries. Stylelint checks stale counts across all source CSS.
+
+`npm run lint` includes ESLint, CSS, the production clone gate and baseline-growth
+checks. `npm run lint:baseline:prune` shrinks all baselines without adding new
+violations. Review the diff; no generation runs in CI. Git comparison uses the
+PR base or previous push commit, with `HEAD` as the local default. Run
+`npm run lint:baseline -- <ref>` for an explicit local comparison.
+
+jscpd 4.3 detects production clones of at least 100 tokens and 10 lines. A small
+JSON-report adapter identifies clones by content and file pair, preserving line
+movement and rejecting stale/new entries. Tests remain outside the clone corpus,
+and broad semantic duplication remains a review concern. File limits include
+the large editor/reader orchestrators, with scanned-file coverage checked.
+
+The dependency map and the audit exceptions are summarized in
+[`architecture-map-ai.md`](architecture-map-ai.md). The tool and baseline
+decisions are recorded in [ADR-039](decisions/ADR-039-automated-architecture-guardrails.md)
+and [ADR-041](decisions/ADR-041-strict-quality-gates-and-native-baselines.md).
+Commands, counts and limitations are in the [quality audit](audits/2026-10-26-quality-gates.md).
+
+## React Flow Boundary
+
+React Flow is currently a good fit for the editor because Paralleax needs custom
+interaction nodes, graph edges, dragging, zooming, panning, and connection
+gestures. These needs match React Flow's native primitives without forcing the
+narrative model into a UI-specific shape.
+
+Canvas panning uses the middle mouse button directly, or the primary button while
+the Space key is held. Primary dragging remains available for authored graph
+elements and does not pan an empty canvas by itself. This is web interaction
+configuration only and is never persisted in the story model.
+
+The important boundary is that React Flow must remain a canvas interaction and
+rendering layer. Stories, interactions, triggers, and reader rules must stay in
+the Paralleax domain model and shared packages. The application may map domain
+objects to React Flow nodes and edges, but it should not store stories as React
+Flow data.
+
+The graph is therefore a representation of the narrative model, not the product
+itself. Other surfaces, such as simulation, navigation, filtering, review, or a
+future reader platform, must be able to use the same story model without
+duplicating it.
+
+### Planned Workbench projection direction
+
+The next product direction extends this boundary rather than replacing it. Future
+Structure, Character, Location, Time, State, Group, and dependency views should
+reuse one generic Workbench query/projection layer over the canonical Story. A
+projection should return stable domain identifiers classified as focused,
+contextual, or background, plus lightweight logic markers and optional layout
+hints. React Flow remains the renderer for graph-shaped projections and never
+becomes the query model or persistence source.
+
+An Interaction has at most one direct neutral Group. Creating or updating a
+Group transfers its assigned Interactions through shared operations, and the web
+applies the same operation to compact mutation results. Transfers form one
+reversible authored mutation across all affected Groups. A deferred unique
+constraint on `(story_id, interaction_id)` enforces direct membership at commit;
+migration `202610190043` retains the first persisted Group for legacy duplicates,
+regardless of nesting depth. Group membership
+is authored organization metadata, not a consequence of canvas overlap and not a
+reader rule. Groups support one optional same-Story parent through a deferred
+composite foreign key; shared validation rejects cycles, including history replay.
+Group mutations reuse Story authorization, history and invalidation. Per-author
+collapse, visibility, and combined-filter state must not
+be inserted into the canonical Story until an ADR establishes their ownership and
+collaboration semantics. Separate `CharacterView`, `LocationView`, `StateView`,
+and `TimeView` implementations with duplicated filtering rules are explicitly not
+the intended architecture. See [Workbench product direction](workbench.md).
+
+Group tree moves extend that same mutation with a destination sibling, changing
+parent and `Story.groups` order atomically. Existing `sort_order` persistence and
+entity-order history deltas retain both across reload and Undo/Redo. The compact
+response projects committed order without a drag-specific canonical store. The
+web loads the tree and its `@dnd-kit/core` mechanics only for Stories containing
+Groups; empty Stories keep the lightweight navigation state. See
+[ADR-037](decisions/ADR-037-group-tree-authoring.md).
+
+Current trigger rendering is a projection: a linked trigger is shown as a small
+React Flow trigger node between its input interactions and its output
+interaction. Each input edge connects an interaction to that trigger node, and
+the trigger node connects to the output interaction. Root triggers remain markers
+on the interaction itself. The underlying domain model still owns trigger
+semantics; React Flow nodes only make the relationships easier to manipulate.
+
+While an interaction is dragged, `StoryEditor` leaves the canonical Story and
+the complete React Flow projection unchanged. A focused graph helper replaces
 only connected trigger nodes whose positions actually change; the dragged
 interaction and React Flow then keep their existing node identities. Automatic
 markers use their transient geometric midpoint. A marker with a saved position
