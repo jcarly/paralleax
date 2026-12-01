@@ -74,18 +74,9 @@ test('staging Basic Auth stays optional, protects all routes, and preserves appl
     5,
   );
   assert.match(dockerfile, /COPY --chmod=755 deploy\/staging-basic-auth\.envsh/);
-  assert.match(
-    dockerfile,
-    /COPY --chmod=644 deploy\/nginx\.conf\.template/,
-  );
-  assert.match(
-    dockerfile,
-    /COPY --chmod=644 deploy\/runtime-config\.jq/,
-  );
+  assert.match(dockerfile, /COPY --chmod=644 deploy\/nginx\.conf\.template/);
+  assert.match(dockerfile, /COPY --chmod=644 deploy\/runtime-config\.jq/);
   assert.match(dockerfile, /COPY --chmod=755 deploy\/sentry-csp\.envsh/);
-  assert.match(
-    dockerfile,
-    /COPY --chmod=755 deploy\/staging-basic-auth\.envsh/,
-  );
+  assert.match(dockerfile, /COPY --chmod=755 deploy\/staging-basic-auth\.envsh/);
   assert.doesNotMatch(nginx, /STAGING_BASIC_AUTH_PASSWORD/);
 });

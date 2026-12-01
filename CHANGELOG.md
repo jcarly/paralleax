@@ -2,12 +2,13 @@
 
 ## Unreleased
 
-- Refined the PAR-21 staging proposal and ADR-051 (Proposed): separate image
-  publication, manual staging validation and manual same-digest production
-  promotion; clarified that the current tag workflow still deploys production
-  immediately. Added explicit-stop, volume-retention and Serverless comparisons,
-  plus Basic Auth compatibility and regression requirements. No Railway
-  resource or production setting was changed.
+- Implemented the PAR-21 staging-first release path on `task/par-21-staging-isolation`:
+  tag validation gates publication of the exact tested API/web images, and
+  separate manual workflows validate staging and promote the same digests.
+  Added staging-only IaC, Nginx Basic Auth with MCP/smoke support, and immutable
+  evidence records. D1, D6 and D8 are accepted in ADR-051. No Railway resource,
+  real secret, production tag or deployment was created; the workflows become
+  active after merge and live operational checks remain open.
 
 - Import diagnostics now return complete counts and a bounded preview without retaining a report on the server. Full report download remains planned.
 
@@ -358,9 +359,9 @@ you are` and `Choose a starting interaction.`: the starting choices speak for
   Docker inputs, while Sentry upload credentials are mounted only as a web
   BuildKit secret. Replaced the service Config as Code files with a named IaC
   partial for API and web; it preserves existing app variable values and the
-  web domain, while Postgres and its volume remain unmanaged. Disabling live
-  branch auto-deploy, clearing Config File Path settings, and applying a reviewed
-  Railway plan are still required before the live services use this configuration.
+  web domain, while Postgres and its volume remain unmanaged. The 2026-12-01
+  audit found immutable GHCR sources live; repository-source drift and Railway
+  Config File Path state still require a separately reviewed, read-only plan.
 
 - Replaced named interview notes and a project-specific import example with an
   anonymized product-discovery synthesis and source-neutral QSP import lessons.

@@ -2,7 +2,7 @@
 
 Status: Required operator runbook
 
-Last reviewed: 2026-10-28
+Last reviewed: 2026-12-01
 
 ## Scope
 
@@ -52,7 +52,7 @@ Before accepting valuable user-created project data, record evidence for all of
 the following. Test accounts and feedback remain subject to the alpha notice and
 the service's normal security, access, and privacy controls:
 
-- separate staging and production projects (see the proposed [staging plan](staging-environment.md); not provisioned yet);
+- separate staging and production projects (the accepted [staging plan](staging-environment.md) is implemented in PAR-21; staging is not provisioned yet);
 - a managed PostgreSQL database, configured as Railway `postgres-ssl:18` (confirm the running version with `SHOW server_version`; the repository verifies backups on 17 and 18) with encrypted connections;
 - automated encrypted backups in a separate failure domain;
 - a completed restore drill following the PostgreSQL recovery runbook;
@@ -136,31 +136,29 @@ outside the workflow. Use merge commits for promotion, then synchronize
 `main` back into integration branches.
 
 Create a version tag only on the intended commit of `main` after its
-Main-readiness checks succeed. A newly created version tag selects full change
-validation, but the current `production-images` job explicitly skips tags and
-the `release` job does not depend on `main-readiness`. The tag path therefore
-does not enforce the complete Main-readiness image gate. After its listed
-checks pass, the release job publishes API and web images to GHCR and deploys
-those digests directly to the Railway alpha. It deploys the API first, waits
-for its healthcheck, then deploys the web image and runs the production smoke
-check. Re-tagging or deleting a version does not deploy. No branch push
-publishes images or runs the GitHub Actions release job.
+Main-readiness checks succeed. The tag release must also pass `Release target`,
+all Main-readiness-equivalent jobs on that exact commit, production image tests
+against the exact candidate image IDs, and `Release readiness`. The publication
+workflow pushes those tested image IDs without rebuilding, verifies anonymous
+digest pulls, records the commit, tag, run id and API/web digests in an immutable
+manifest, and has no Railway credential or deploy step.
 
-This is the current workflow behavior: publishing and production deployment are
-one automatic release job. The PAR-21 staging-first pipeline and an enforced
-Main-readiness-equivalent tag gate are proposed but not implemented. Until the
-workflow is split, a version tag deploys directly to production and does not
-wait for staging validation.
+Staging and production deployments are separate manual workflows dispatched
+from `main`. Staging verifies the publication run and manifest before its
+project-scoped token becomes available, deploys API migrations then web by digest,
+and records automated smoke results separately from the human author checklist.
+Production promotion requires that successful functional checklist and verifies
+all run ids, source commit, tag and both digests before its production-only token
+is available. It deploys the same digests without rebuilding. Deployment
+workflows are serialized and validate their Railway project and environment.
 
-The proposed PAR-21 path requires every Main-readiness-equivalent check,
-including image validation of the exact candidate artifacts, before publication.
-It publishes each validated image once with an immutable manifest, then uses
-separate manual staging and production-promotion workflows. Production
-promotion must verify a successful staging record that names the exact
-publishing run and both image digests, then deploy those same digests without
-rebuilding. See the
-[staging plan](staging-environment.md#immutable-images); this proposal does not
-change the current release job.
+Until these PAR-21 changes are reviewed, merged and configured, `main` retains
+the audited tag workflow: it publishes and deploys directly to production. Do
+not create a production tag to test the new path. No tag or Railway deployment
+was created by the PAR-21 implementation work.
+
+See the [staging plan](staging-environment.md#immutable-images) for artifact
+validation, manual records, token boundaries and pre-provisioning cost review.
 
 The release tags each image with the version and source commit for discovery,
 but Railway receives `ghcr.io/...@sha256:...` references. The web image stores
@@ -202,33 +200,24 @@ follow its stated reset/retention limit.
 
 ### Railway
 
-Railway does not run this Compose topology as one container. Create three
-services in the same project and environment: Railway PostgreSQL, `api`, and
-`web`. Connect both application services to this repository with the repository
-root as their root directory.
+Railway does not run this Compose topology as one container. The production
+project contains PostgreSQL, `@paralleax/api`, and `@paralleax/web`; the app
+services run immutable GHCR images selected by the release workflow. Native
+GitHub auto-deploy must not replace a validated image.
 
-The tag release job targets the existing `fearless-warmth` project and its
-`production` environment, where the services are named `@paralleax/api` and
-`@paralleax/web`. GitHub Actions is the sole application deployment path: disable
-Railway's native GitHub auto-deploy trigger on both services. Otherwise a push
-to `main` can deploy independently of CI and later replace a tagged release.
-The first successful version-tag release switches each application service
-source from the branch to its published image digest; PostgreSQL remains
-unchanged.
+The production project is `fearless-warmth`, environment `production`; the
+application services are `@paralleax/api` and `@paralleax/web`. A read-only
+inventory on 2026-12-01 found both services using immutable public GHCR image
+digests and PostgreSQL using the custom `postgres-ssl:18` image tag. There is no
+staging project. The actual PostgreSQL server version remains unverified; the
+tag is not proof. No database credentials were read. The new manual workflows
+are not active on `main` until PAR-21 is merged and their environments and
+secrets are configured.
 
-The production configuration was checked on 2026-11-11. Both application
-services were still connected to `main` with native deployments active. The API
-service's effective builder was `RAILPACK` despite the repository declaring
-`DOCKERFILE`; its failed build rejected the Dockerfile's BuildKit secret mount.
-The API watched only `/apps/api/**` and the web service only `/apps/web/**`,
-missing shared packages and Docker build inputs. The live Config File Path
-settings still point at the legacy custom files until the one-time migration
-below is applied. Do not treat repository configuration as proof that the live
-Railway builder, triggers, or Config File Path have changed. Once the first
-version tag deploys, verify both sources show immutable GHCR digests and the API
-and web healthchecks still pass.
-
-The app settings are now authored in `.railway/railway.ts` as the named
+The `.railway/railway.ts` production partial owns only the API and web services.
+PostgreSQL and its volume remain outside that partial. The production partial
+was not applied as part of PAR-21. The app settings are authored in
+`.railway/railway.ts` as the named
 `paralleax-apps` partial. It owns only `@paralleax/api` and `@paralleax/web`.
 Postgres and `postgres-volume` remain outside IaC ownership, so a plan for this
 partial must not list either resource. For the initial migration, the file
@@ -243,66 +232,42 @@ name in that preserve list whenever an app variable is added or retired.
 Existing private network endpoints and the `paralleax.app` web domain are also
 represented in IaC; Railway-generated service domains remain provider-managed.
 
-To migrate the live app settings:
+The production partial still declares GitHub `main` as the bootstrap source,
+while the audited live application services now use immutable GHCR image
+digests. This is known source drift. Do not run `railway config apply` against
+the production project or accept a plan that changes either image source. No
+production settings, variables, domains or services were changed by PAR-21.
+Reconcile this source-of-truth mismatch in a separately reviewed production IaC
+change before any future production plan/apply.
 
-1. Before merging the legacy JSON file removals or pushing a source change,
-   disable native GitHub auto-deploy on both app services and verify it is off.
-2. Install Railway CLI `5.68.0` or newer, link the repository root to
-   `fearless-warmth` / `production`, and run `railway config partials list`.
-   Resolve any existing owner for either app service before proceeding.
-3. In each application's Railway service settings, clear the custom Config File
-   Path (`/deploy/railway.api.json` or `/deploy/railway.web.json`). Railway
-   requires legacy service configuration to be cleared before IaC can manage
-   that service.
-4. Run `railway config plan` and review the full plan. It may update build or
-   deploy settings on the API and web only, and remove the old Railpack build
-   command. Stop if it creates, deletes, or changes another resource, a variable,
-   domain, source, Postgres, or volume. In particular, verify that all existing
-   application variables are preserved and the immutable image sources remain
-   untouched.
-5. Apply only the reviewed plan with `railway config apply`. If Railway stages a
-   deployment, keep the existing release validation gates and do not deploy an
-   unvalidated image.
-6. Run `railway config plan` again and confirm there is no remaining drift.
+Configure the GitHub Actions environments before the new workflow path is
+activated:
 
-**Source drift after the first tagged release:** the GitHub Actions workflow
-changes both sources to immutable GHCR image digests. The IaC file still declares
-GitHub `main` to preserve the pre-release source during migration. A later
-`railway config plan` may therefore propose replacing an image digest with the
-GitHub repository. Do **not** apply that plan. Before making any further IaC
-changes, reconcile the source-of-truth strategy so the current immutable images
-are retained. A source change requires an explicit release decision, even when
-all other parts of the plan are safe.
+- Create branch-restricted `staging` and `production` environments. Add a
+  project-scoped staging `RAILWAY_TOKEN` only to `staging`; add the existing
+  production `RAILWAY_API_TOKEN` only to the production promotion job. Never
+  expose the production token to staging or publication.
+- Add staging project id, environment id, API/web service ids and expected
+  generated web domain as staging variables. Add staging-only PostgreSQL,
+  session, Brevo, and pre-hashed Basic Auth values as secrets. Do not copy
+  production values.
+- If browser source-map uploads are enabled, keep `SENTRY_AUTH_TOKEN` in the
+  publication workflow as a BuildKit secret and `SENTRY_ORG`, `SENTRY_PROJECT`,
+  and optional `SENTRY_URL` as Actions variables. Railway does not need the
+  build token.
+- Keep both GHCR packages public if the workflows are expected to pull without
+  a registry credential. The publication workflow checks anonymous digest pulls
+  before it records the manifest.
 
-Railway's automatic Config as Code converter is not used for these custom file
-paths. The TypeScript config writes the Docker builder and restart policy
-explicitly so the migration does not depend on converter output.
+The workflows are inactive on `main` until merged and configured. The staging
+project and its required secrets/domain have not been created. Review and approve the
+project-only IaC plan and cost estimate in the [staging plan](staging-environment.md)
+before provisioning.
 
-Before creating the first release tag, configure the GitHub repository:
-
-- Create a Railway **workspace token** with access to `fearless-warmth`, or an
-  **account token** if the project belongs to your personal Railway account.
-  Store it as the repository Actions secret `RAILWAY_API_TOKEN`. The tagged
-  release changes service sources to GHCR images, which requires broader
-  permissions than a project-scoped `RAILWAY_TOKEN` provides. Do not pass both
-  token types to the same CLI invocation. Treat this credential as privileged;
-  keep it in GitHub Actions secrets, not build arguments or application images.
-  The workflow verifies read access to both services before building images.
-- If browser source-map uploads are enabled, add `SENTRY_AUTH_TOKEN` as an
-  Actions secret and `SENTRY_ORG`, `SENTRY_PROJECT`, and optional `SENTRY_URL`
-  as Actions variables. Keep the token in GitHub Actions only; Railway deploys
-  the already-built web image and does not need this build secret.
-- The workflow publishes packages linked to this public repository and checks
-  that both image digests can be pulled anonymously before it changes either
-  Railway service. If that check fails on the first release, set both package
-  visibilities to Public in GitHub Packages settings and rerun the tag workflow.
-  Public images require no Railway registry credentials.
-
-The workflow switches the service source to a digest but does not create Railway
-credentials. The IaC partial keeps the API migration pre-deploy command
+The promotion workflow deploys a digest but does not create Railway
+credentials. The production IaC partial keeps the API migration pre-deploy command
 `node apps/api/dist/main.js --migrate`, the `/api/health` API healthcheck, and
-the `/healthz` web healthcheck configured after the service source changes from
-the repository to an image.
+the `/healthz` web healthcheck configured for the image source.
 
 Configure the `api` service with these variables:
 
@@ -347,15 +312,16 @@ same-origin `/runtime-config.json` with `Cache-Control: no-store`, and derives
 CSP origins from the validated configuration. No production value is a default.
 Use different projects and surveys for each environment.
 
-Before the first deployment of this image, migrate the intended public
-`VITE_SENTRY_DSN`, `VITE_POSTHOG_PROJECT_TOKEN` and `VITE_POSTHOG_API_HOST` from
-the old build configuration to the web service's runtime environment. Set
+Before promotion, verify the web service has the intended public
+`VITE_SENTRY_DSN`, `VITE_POSTHOG_PROJECT_TOKEN` and `VITE_POSTHOG_API_HOST` in
+its runtime environment; migrate any values still present only in old build
+configuration. Set
 `VITE_POSTHOG_FEEDBACK_SURVEY_ID` for that project, and set
 `VITE_SENTRY_TRACES_SAMPLE_RATE` only if tracing is wanted. These names remain
 for compatibility with Vite and local `.env` files; production Docker builds no
 longer bake their values into the bundle. Leave an integration's values empty
-to disable it. Existing deployments keep running until a new image is deployed;
-this repository change does not change their configuration. Remove stale
+to disable it. The 2026-12-01 audit did not inspect these runtime values; confirm
+the effective configuration with `/runtime-config.json` and CSP before promotion. Remove stale
 runtime `VITE_SENTRY_RELEASE`; the web image ignores it and uses the immutable
 release identifier stored alongside the source maps for that digest. Verify the
 generated JSON, effective CSP, and reporting in a safe environment before
@@ -390,13 +356,12 @@ After every deployment:
    `PARALLEAX_ACCEPTANCE_BASE_URL=https://acceptance.example.com npm run test:acceptance`.
    It creates a uniquely named test account and Story and must not target the
    production user database.
-4. Register a new account and confirm that its verification link is required
-   before sign-in.
-5. Create a story, add and edit an interaction, and reload the editor.
-6. Run Simulation Mode and confirm it does not alter reader progress.
-7. Sign out, sign in again, and confirm the story and reader progress persist.
-8. Record the image digests, migration id, database backup identifier, smoke
-   result, operator, and deployment time.
+4. On staging, complete the recorded manual validation workflow: verify email
+   registration, create and reload authored content, run Simulation Mode, and
+   confirm production Secure-cookie and Origin behavior.
+5. On production, confirm the image digests, migration id, backup identifier,
+   smoke result, operator and deployment time. Do not use production for staging
+   acceptance journeys.
 
 ## Monitoring And Alerts
 

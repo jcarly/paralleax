@@ -1,0 +1,162 @@
+name: Record manual staging validation
+
+on:
+  workflow_dispatch:
+    inputs:
+      staging_run_id:
+        description: Successful staging deployment run id
+        required: true
+        type: string
+      registration_email_verification:
+        description: Verified registration and real email delivery to a controlled inbox
+        required: false
+        default: false
+        type: boolean
+      authoring_reload:
+        description: Created an authoring change and confirmed it persists after reload
+        required: false
+        default: false
+        type: boolean
+      simulation:
+        description: Ran the authored scenario through the simulation flow
+        required: false
+        default: false
+        type: boolean
+      secure_cookie_and_origin_guard:
+        description: Confirmed Secure session cookies and rejection of an unsafe Origin
+        required: false
+        default: false
+        type: boolean
+      notes:
+        description: Briefly record the operator's observations and controlled inbox used
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  record-validation:
+    name: Verify and record the author journey
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Require this workflow to run from main
+        run: test "$GITHUB_REF" = 'refs/heads/main'
+
+      - name: Read staging run metadata
+        id: staging
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGING_RUN_ID: ${{ inputs.staging_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$STAGING_RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$STAGING_RUN_ID" > "$RUNNER_TEMP/staging-run.json"
+          echo "attempt=$(jq -er '.run_attempt | numbers | select(. >= 1)' "$RUNNER_TEMP/staging-run.json")" >> "$GITHUB_OUTPUT"
+
+      - name: Download the automated staging validation record
+        uses: actions/download-artifact@v7
+        with:
+          name: staging-validation-${{ steps.staging.outputs.attempt }}
+          run-id: ${{ inputs.staging_run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/staging
+
+      - name: Read the original publication run id
+        id: publication-id
+        run: |
+          echo "run_id=$(jq -er '.publicationRunId' "$RUNNER_TEMP/staging/staging-validation.json")" >> "$GITHUB_OUTPUT"
+
+      - name: Read publication run metadata
+        id: publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLICATION_RUN_ID: ${{ steps.publication-id.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$PUBLICATION_RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PUBLICATION_RUN_ID" > "$RUNNER_TEMP/publication-run.json"
+          echo "attempt=$(jq -er '.run_attempt | numbers | select(. >= 1)' "$RUNNER_TEMP/publication-run.json")" >> "$GITHUB_OUTPUT"
+
+      - name: Download the original immutable release manifest
+        uses: actions/download-artifact@v7
+        with:
+          name: release-manifest-${{ steps.publication.outputs.attempt }}
+          run-id: ${{ steps.publication-id.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/publication
+
+      - name: Read required publication job conclusions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLICATION_RUN_ID: ${{ steps.publication-id.outputs.run_id }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$PUBLICATION_RUN_ID/jobs?per_page=100" \
+            --jq '.jobs[] | {name, conclusion}' | jq -s '.' > "$RUNNER_TEMP/publication-jobs.json"
+
+      - name: Verify the publication, staging run, and automated checks
+        env:
+          PUBLICATION_RUN_ID: ${{ steps.publication-id.outputs.run_id }}
+          STAGING_RUN_ID: ${{ inputs.staging_run_id }}
+        run: |
+          set -euo pipefail
+          node scripts/release-artifact-cli.mjs validate-publication \
+            --manifest "$RUNNER_TEMP/publication/release-manifest.json" \
+            --run "$RUNNER_TEMP/publication-run.json" \
+            --jobs "$RUNNER_TEMP/publication-jobs.json" \
+            --run-id "$PUBLICATION_RUN_ID"
+          node scripts/release-artifact-cli.mjs validate-staging \
+            --manifest "$RUNNER_TEMP/publication/release-manifest.json" \
+            --record "$RUNNER_TEMP/staging/staging-validation.json" \
+            --run "$RUNNER_TEMP/staging-run.json" \
+            --staging-run-id "$STAGING_RUN_ID"
+
+      - name: Write the operator's explicit functional validation record
+        id: record
+        env:
+          VALIDATION_RUN_ID: ${{ github.run_id }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          STAGING_RUN_ID: ${{ inputs.staging_run_id }}
+          PUBLICATION_RUN_ID: ${{ steps.publication-id.outputs.run_id }}
+          VALIDATION_NOTES: ${{ inputs.notes }}
+          CHECK_REGISTRATION_EMAIL_VERIFICATION: ${{ inputs.registration_email_verification }}
+          CHECK_AUTHORING_RELOAD: ${{ inputs.authoring_reload }}
+          CHECK_SIMULATION: ${{ inputs.simulation }}
+          CHECK_SECURE_COOKIE_AND_ORIGIN_GUARD: ${{ inputs.secure_cookie_and_origin_guard }}
+        run: |
+          set -euo pipefail
+          test -n "$VALIDATION_NOTES"
+          manifest="$RUNNER_TEMP/publication/release-manifest.json"
+          export RELEASE_COMMIT="$(jq -er '.commit' "$manifest")"
+          export RELEASE_TAG="$(jq -er '.tag' "$manifest")"
+          export API_IMAGE="$(jq -er '.images.api' "$manifest")"
+          export WEB_IMAGE="$(jq -er '.images.web' "$manifest")"
+          node scripts/release-artifact-cli.mjs write-functional-record \
+            --output "$RUNNER_TEMP/functional-validation.json"
+          echo "result=$(jq -er '.result' "$RUNNER_TEMP/functional-validation.json")" >> "$GITHUB_OUTPUT"
+
+      - name: Attach the manual validation record
+        if: always() && steps.record.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: functional-validation-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/functional-validation.json
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Require every author journey check before promotion
+        if: steps.record.outputs.result != 'passed'
+        run: |
+          echo "::error::The functional validation record contains an unchecked or failed author journey item."
+          exit 1
