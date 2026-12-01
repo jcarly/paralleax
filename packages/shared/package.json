@@ -22,9 +22,9 @@
     "coverage": "vitest run --coverage --configLoader runner"
   },
   "devDependencies": {
-    "@vitest/coverage-v8": "^5.1.0",
+    "@vitest/coverage-v8": "^5.1.1",
     "typescript": "^5.9.3",
-    "vitest": "^5.0.0"
+    "vitest": "^5.1.1"
   },
   "dependencies": {
     "@qsp/converters": "^2.0.0",
