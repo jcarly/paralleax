@@ -1,51 +1,55 @@
 import { normalizeIdentifier } from './helpers.js';
-import {
-  readSourceCondition,
-  readVariableAssignment,
-  readVariableDeclaration,
-} from './expressions.js';
-import type { ChoiceOption, ParsedScene, SourceLine, Statement } from './models.js';
+import { readVariableAssignment, readVariableDeclaration } from './expressions.js';
+import type { ParsedScene, SourceLine, Statement } from './models.js';
 import { addChoiceScriptImportIssue, addChoiceScriptSourceIssue as addIssue } from './report.js';
 import type { ChoiceScriptImportReport, ChoiceScriptSourceFile } from './types.js';
+import { parseChoice } from './parser.choice.js';
 
 export function parseChoiceScriptScenes(
   files: ChoiceScriptSourceFile[],
   report: ChoiceScriptImportReport,
 ): ParsedScene[] {
-  const scenes: ParsedScene[] = [];
   const seenNames = new Set<string>();
-  for (const file of files) {
-    const sceneName = normalizeIdentifier(file.name.replace(/\.txt$/i, ''));
-    if (!sceneName) {
-      addChoiceScriptImportIssue(report, {
-        severity: 'error',
-        code: 'invalid_scene_name',
-        message: `The file name "${file.name}" does not define a valid scene name.`,
-        fileName: file.name,
-      });
-      continue;
-    }
-    if (seenNames.has(sceneName)) {
-      addChoiceScriptImportIssue(report, {
-        severity: 'error',
-        code: 'duplicate_scene',
-        message: `More than one source file defines the scene "${sceneName}".`,
-        fileName: file.name,
-      });
-      continue;
-    }
-    seenNames.add(sceneName);
-    const lines = tokenize(file, sceneName);
-    const metadata = readSceneMetadata(lines);
-    scenes.push({
-      name: sceneName,
+  return files.flatMap((file) => {
+    const scene = parseSceneFile(file, seenNames, report);
+    return scene ? [scene] : [];
+  });
+}
+
+function parseSceneFile(
+  file: ChoiceScriptSourceFile,
+  seenNames: Set<string>,
+  report: ChoiceScriptImportReport,
+): ParsedScene | undefined {
+  const sceneName = normalizeIdentifier(file.name.replace(/\.txt$/i, ''));
+  if (!sceneName) {
+    addChoiceScriptImportIssue(report, {
+      severity: 'error',
+      code: 'invalid_scene_name',
+      message: `The file name "${file.name}" does not define a valid scene name.`,
       fileName: file.name,
-      statements: parseStatements(lines, 0, lines.length, report),
-      title: metadata.title,
-      sceneList: metadata.sceneList,
     });
+    return undefined;
   }
-  return scenes;
+  if (seenNames.has(sceneName)) {
+    addChoiceScriptImportIssue(report, {
+      severity: 'error',
+      code: 'duplicate_scene',
+      message: `More than one source file defines the scene "${sceneName}".`,
+      fileName: file.name,
+    });
+    return undefined;
+  }
+  seenNames.add(sceneName);
+  const lines = tokenize(file, sceneName);
+  const metadata = readSceneMetadata(lines);
+  return {
+    name: sceneName,
+    fileName: file.name,
+    statements: parseStatements(lines, 0, lines.length, report),
+    title: metadata.title,
+    sceneList: metadata.sceneList,
+  };
 }
 
 function tokenize(file: ChoiceScriptSourceFile, sceneName: string): SourceLine[] {
@@ -70,32 +74,51 @@ function tokenize(file: ChoiceScriptSourceFile, sceneName: string): SourceLine[]
 }
 
 function readSceneMetadata(lines: SourceLine[]) {
+  return { title: readSceneTitle(lines), sceneList: readSceneList(lines) };
+}
+
+function readSceneTitle(lines: SourceLine[]): string | undefined {
   let title: string | undefined;
-  const sceneList: string[] = [];
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index];
+  for (const line of lines) {
     const titleMatch = line.text.match(/^\*title\s+(.+)$/i);
     if (titleMatch) {
       title = titleMatch[1].trim();
     }
+  }
+  return title;
+}
+
+function readSceneList(lines: SourceLine[]): string[] {
+  const sceneList: string[] = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
     if (!/^\*scene_list\b/i.test(line.text)) {
       continue;
     }
-    for (let child = index + 1; child < lines.length; child += 1) {
-      const candidate = lines[child];
-      if (!candidate.text) {
-        continue;
-      }
-      if (candidate.indent <= line.indent) {
-        break;
-      }
+    sceneList.push(...readIndentedSceneNames(lines, index, line.indent));
+  }
+  return sceneList;
+}
+
+function readIndentedSceneNames(
+  lines: SourceLine[],
+  parentIndex: number,
+  parentIndent: number,
+): string[] {
+  const names: string[] = [];
+  for (let child = parentIndex + 1; child < lines.length; child += 1) {
+    const candidate = lines[child];
+    if (candidate.text && candidate.indent <= parentIndent) {
+      break;
+    }
+    if (candidate.text) {
       const name = normalizeIdentifier(candidate.text.split(/\s+/)[0]);
       if (name) {
-        sceneList.push(name);
+        names.push(name);
       }
     }
   }
-  return { title, sceneList };
+  return names;
 }
 
 function parseStatements(
@@ -105,235 +128,239 @@ function parseStatements(
   report: ChoiceScriptImportReport,
 ): Statement[] {
   const statements: Statement[] = [];
-  let textLines: string[] = [];
-  let textSource: SourceLine | undefined;
-  const flushText = () => {
-    while (textLines[0] === '') {
-      textLines.shift();
-    }
-    while (textLines.at(-1) === '') {
-      textLines.pop();
-    }
-    if (textLines.length > 0 && textSource) {
-      statements.push({ kind: 'text', lines: textLines, source: textSource });
-    }
-    textLines = [];
-    textSource = undefined;
-  };
-
+  const text = { lines: [] as string[], source: undefined as SourceLine | undefined };
+  const context: StatementParseContext = { lines, end, report, statements, text };
   for (let index = start; index < end; index += 1) {
-    const line = lines[index];
-    const choiceMatch = line.text.match(/^\*(choice|fake_choice)\b/i);
-    if (choiceMatch) {
-      flushText();
-      const parsed = parseChoice(lines, index, end, report);
-      statements.push({
-        kind: 'choice',
-        fake: choiceMatch[1].toLowerCase() === 'fake_choice',
-        options: parsed.options,
-        source: line,
-      });
+    const choice = parseChoiceStatement(lines, index, end, report);
+    if (choice) {
+      appendTextStatement(statements, text);
+      statements.push(choice.statement);
       report.convertedCommandCount += 1;
-      index = parsed.endIndex - 1;
+      index = choice.endIndex - 1;
       continue;
     }
-    if (!line.text) {
-      if (textLines.length > 0) {
-        textLines.push('');
-      }
-      continue;
-    }
-    if (!line.text.startsWith('*')) {
-      textSource ??= line;
-      textLines.push(line.text);
-      if (/@\{|\[b\]|\[i\]|\$\{[^a-z_]/i.test(line.text)) {
-        addIssue(
-          report,
-          line,
-          'dynamic_text_preserved',
-          'Dynamic ChoiceScript text is preserved literally and is not evaluated.',
-        );
-        report.approximatedCommandCount += 1;
-      }
-      continue;
-    }
-
-    const command = line.text.match(/^\*([a-z_]+)/i)?.[1]?.toLowerCase() ?? '';
-    const argument = line.text.replace(/^\*[a-z_]+\s*/i, '').trim();
-    if (command === 'line_break') {
-      textSource ??= line;
-      textLines.push('');
-      report.convertedCommandCount += 1;
-      continue;
-    }
-    flushText();
-    if (command === 'label') {
-      statements.push({ kind: 'label', name: normalizeIdentifier(argument), source: line });
-      report.convertedCommandCount += 1;
-    } else if (command === 'goto') {
-      statements.push({ kind: 'goto', label: normalizeIdentifier(argument), source: line });
-      report.convertedCommandCount += 1;
-    } else if (command === 'goto_scene') {
-      const [scene, label] = argument.split(/\s+/);
-      statements.push({
-        kind: 'gotoScene',
-        scene: normalizeIdentifier(scene),
-        ...(label ? { label: normalizeIdentifier(label) } : {}),
-        source: line,
-      });
-      report.convertedCommandCount += 1;
-    } else if (command === 'finish') {
-      statements.push({ kind: 'finish', source: line });
-      report.convertedCommandCount += 1;
-    } else if (command === 'ending') {
-      statements.push({ kind: 'ending', source: line });
-      report.convertedCommandCount += 1;
-    } else if (command === 'create' || command === 'temp') {
-      const declaration = readVariableDeclaration(argument);
-      if (!declaration) {
-        addIssue(
-          report,
-          line,
-          'unsupported_variable_declaration',
-          `The *${command} declaration could not be converted to a typed variable.`,
-        );
-        report.approximatedCommandCount += 1;
-      } else {
-        statements.push({
-          kind: 'declare',
-          name: declaration.name,
-          value: declaration.value,
-          temporary: command === 'temp',
-          source: line,
-        });
-        report.convertedCommandCount += 1;
-      }
-    } else if (command === 'set') {
-      const assignment = readVariableAssignment(argument);
-      if (!assignment) {
-        addIssue(
-          report,
-          line,
-          'unsupported_variable_assignment',
-          'The *set expression could not be converted to a set/add stat effect.',
-        );
-        report.approximatedCommandCount += 1;
-      } else {
-        statements.push({ kind: 'set', ...assignment, source: line });
-        report.convertedCommandCount += 1;
-      }
-    } else if (['title', 'author', 'product', 'copyright', 'comment'].includes(command)) {
-      report.ignoredCommandCount += 1;
-    } else if (['scene_list', 'achievement', 'stat_chart'].includes(command)) {
-      report.ignoredCommandCount += 1;
-      index = skipIndentedBlock(lines, index, end);
-    } else {
-      addIssue(
-        report,
-        line,
-        `unsupported_${command || 'command'}`,
-        `The *${command || 'unknown'} command is not represented by Paralleax and was ignored.`,
-      );
-      report.approximatedCommandCount += 1;
-    }
+    index = parseSourceLine(context, index);
   }
-  flushText();
+  appendTextStatement(statements, text);
   return statements;
 }
 
-function parseChoice(
-  lines: SourceLine[],
-  choiceIndex: number,
-  end: number,
-  report: ChoiceScriptImportReport,
-): { options: ChoiceOption[]; endIndex: number } {
-  const choiceLine = lines[choiceIndex];
-  let optionIndent: number | undefined;
-  let cursor = choiceIndex + 1;
-  while (cursor < end) {
-    const candidate = lines[cursor];
-    if (!candidate.text) {
-      cursor += 1;
-      continue;
-    }
-    if (candidate.indent <= choiceLine.indent) {
-      break;
-    }
-    if (readOptionHeader(candidate.text)) {
-      optionIndent = candidate.indent;
-      break;
-    }
-    cursor += 1;
-  }
-  if (optionIndent === undefined) {
-    addIssue(
-      report,
-      choiceLine,
-      'choice_without_options',
-      'A ChoiceScript choice has no readable options.',
-      'error',
-    );
-    return { options: [], endIndex: Math.max(cursor, choiceIndex + 1) };
-  }
-
-  const optionStarts: number[] = [];
-  let choiceEnd = end;
-  for (let index = cursor; index < end; index += 1) {
-    const candidate = lines[index];
-    if (candidate.text && candidate.indent <= choiceLine.indent) {
-      choiceEnd = index;
-      break;
-    }
-    if (candidate.indent === optionIndent && readOptionHeader(candidate.text)) {
-      optionStarts.push(index);
-    }
-  }
-  const options = optionStarts.map((optionStart, optionIndex) => {
-    const source = lines[optionStart];
-    const header = readOptionHeader(source.text);
-    if (!header) {
-      throw new Error(`Expected a ChoiceScript option at line ${source.number}`);
-    }
-    const condition = header.conditionExpression
-      ? readSourceCondition(header.conditionExpression, source)
-      : undefined;
-    if (header.conditional && !condition) {
-      addIssue(
-        report,
-        source,
-        'conditional_option_approximated',
-        'A conditional option was imported as always available.',
-      );
-      report.approximatedCommandCount += 1;
-    }
-    const bodyEnd = optionStarts[optionIndex + 1] ?? choiceEnd;
-    report.convertedCommandCount += 1;
-    return {
-      title: header.title || 'Untitled option',
-      statements: parseStatements(lines, optionStart + 1, bodyEnd, report),
-      ...(condition ? { condition } : {}),
-      source,
-    };
-  });
-  return { options, endIndex: choiceEnd };
+interface StatementParseContext {
+  lines: SourceLine[];
+  end: number;
+  report: ChoiceScriptImportReport;
+  statements: Statement[];
+  text: { lines: string[]; source: SourceLine | undefined };
 }
 
-function readOptionHeader(
-  text: string,
-): { title: string; conditional: boolean; conditionExpression?: string } | undefined {
-  const direct = text.match(/^#\s*(.*)$/);
-  if (direct) {
-    return { title: direct[1].trim(), conditional: false };
+function parseChoiceStatement(
+  lines: SourceLine[],
+  index: number,
+  end: number,
+  report: ChoiceScriptImportReport,
+): { statement: Statement; endIndex: number } | undefined {
+  const line = lines[index];
+  const match = line.text.match(/^\*(choice|fake_choice)\b/i);
+  if (!match) {
+    return undefined;
   }
-  const conditional = text.match(/^\*(?:selectable_if|if)\s+(.+?)\s*#\s*(.*)$/i);
-  if (conditional) {
+  const parsed = parseChoice({ lines, report, parseStatements }, index, end);
+  return {
+    statement: {
+      kind: 'choice',
+      fake: match[1].toLowerCase() === 'fake_choice',
+      options: parsed.options,
+      source: line,
+    },
+    endIndex: parsed.endIndex,
+  };
+}
+
+function parseSourceLine(context: StatementParseContext, index: number): number {
+  const { lines, end, report, statements, text } = context;
+  const line = lines[index];
+  if (!line.text) {
+    if (text.lines.length > 0) {
+      text.lines.push('');
+    }
+    return index;
+  }
+  if (!line.text.startsWith('*')) {
+    appendNarrativeText(line, report, text);
+    return index;
+  }
+  if (isLineBreakCommand(line)) {
+    text.source ??= line;
+    text.lines.push('');
+    report.convertedCommandCount += 1;
+    return index;
+  }
+  appendTextStatement(statements, text);
+  const parsed = parseCommand(line, report);
+  if (parsed.statement) {
+    statements.push(parsed.statement);
+  }
+  if (parsed.skipBlock) {
+    return skipIndentedBlock(lines, index, end);
+  }
+  return index;
+}
+
+function appendNarrativeText(
+  line: SourceLine,
+  report: ChoiceScriptImportReport,
+  text: { lines: string[]; source: SourceLine | undefined },
+): void {
+  text.source ??= line;
+  text.lines.push(line.text);
+  if (/@\{|\[b\]|\[i\]|\$\{[^a-z_]/i.test(line.text)) {
+    addIssue(
+      report,
+      line,
+      'dynamic_text_preserved',
+      'Dynamic ChoiceScript text is preserved literally and is not evaluated.',
+    );
+    report.approximatedCommandCount += 1;
+  }
+}
+
+function appendTextStatement(
+  statements: Statement[],
+  text: { lines: string[]; source: SourceLine | undefined },
+): void {
+  const lines = text.lines;
+  while (lines[0] === '') {
+    lines.shift();
+  }
+  while (lines.at(-1) === '') {
+    lines.pop();
+  }
+  if (lines.length > 0 && text.source) {
+    statements.push({ kind: 'text', lines: [...lines], source: text.source });
+  }
+  text.lines = [];
+  text.source = undefined;
+}
+
+function isLineBreakCommand(line: SourceLine): boolean {
+  return /^\*line_break\b/i.test(line.text);
+}
+
+function parseCommand(
+  line: SourceLine,
+  report: ChoiceScriptImportReport,
+): { statement?: Statement; skipBlock: boolean } {
+  const command = line.text.match(/^\*([a-z_]+)/i)?.[1]?.toLowerCase() ?? '';
+  const argument = line.text.replace(/^\*[a-z_]+\s*/i, '').trim();
+  if (command === 'create' || command === 'temp') {
+    return { statement: parseDeclaration(line, command, argument, report), skipBlock: false };
+  }
+  if (command === 'set') {
+    return { statement: parseAssignment(line, argument, report), skipBlock: false };
+  }
+  return parseOtherCommand(line, command, argument, report);
+}
+
+function parseOtherCommand(
+  line: SourceLine,
+  command: string,
+  argument: string,
+  report: ChoiceScriptImportReport,
+): { statement?: Statement; skipBlock: boolean } {
+  if (['title', 'author', 'product', 'copyright', 'comment'].includes(command)) {
+    report.ignoredCommandCount += 1;
+    return { skipBlock: false };
+  }
+  if (['scene_list', 'achievement', 'stat_chart'].includes(command)) {
+    report.ignoredCommandCount += 1;
+    return { skipBlock: true };
+  }
+  const statement = simpleCommandStatement(line, command, argument);
+  if (statement) {
+    report.convertedCommandCount += 1;
+    return { statement, skipBlock: false };
+  }
+  addIssue(
+    report,
+    line,
+    `unsupported_${command || 'command'}`,
+    `The *${command || 'unknown'} command is not represented by Paralleax and was ignored.`,
+  );
+  report.approximatedCommandCount += 1;
+  return { skipBlock: false };
+}
+
+function simpleCommandStatement(
+  line: SourceLine,
+  command: string,
+  argument: string,
+): Statement | undefined {
+  if (command === 'label') {
+    return { kind: 'label', name: normalizeIdentifier(argument), source: line };
+  }
+  if (command === 'goto') {
+    return { kind: 'goto', label: normalizeIdentifier(argument), source: line };
+  }
+  if (command === 'goto_scene') {
+    const [scene, label] = argument.split(/\s+/);
     return {
-      title: conditional[2].trim(),
-      conditional: true,
-      conditionExpression: conditional[1].trim(),
+      kind: 'gotoScene',
+      scene: normalizeIdentifier(scene),
+      ...(label ? { label: normalizeIdentifier(label) } : {}),
+      source: line,
     };
   }
-  return undefined;
+  if (command === 'finish') {
+    return { kind: 'finish', source: line };
+  }
+  return command === 'ending' ? { kind: 'ending', source: line } : undefined;
+}
+
+function parseDeclaration(
+  line: SourceLine,
+  command: string,
+  argument: string,
+  report: ChoiceScriptImportReport,
+): Statement | undefined {
+  const declaration = readVariableDeclaration(argument);
+  if (!declaration) {
+    addIssue(
+      report,
+      line,
+      'unsupported_variable_declaration',
+      `The *${command} declaration could not be converted to a typed variable.`,
+    );
+    report.approximatedCommandCount += 1;
+    return undefined;
+  }
+  report.convertedCommandCount += 1;
+  return {
+    kind: 'declare',
+    name: declaration.name,
+    value: declaration.value,
+    temporary: command === 'temp',
+    source: line,
+  };
+}
+
+function parseAssignment(
+  line: SourceLine,
+  argument: string,
+  report: ChoiceScriptImportReport,
+): Statement | undefined {
+  const assignment = readVariableAssignment(argument);
+  if (!assignment) {
+    addIssue(
+      report,
+      line,
+      'unsupported_variable_assignment',
+      'The *set expression could not be converted to a set/add stat effect.',
+    );
+    report.approximatedCommandCount += 1;
+    return undefined;
+  }
+  report.convertedCommandCount += 1;
+  return { kind: 'set', ...assignment, source: line };
 }
 
 function skipIndentedBlock(lines: SourceLine[], index: number, end: number): number {

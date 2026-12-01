@@ -7,7 +7,7 @@ const requestLogger = new Logger('HttpRequest');
 
 export type RequestWithId = Request & { requestId?: string };
 
-export function getRequestId(request: RequestWithId): string {
+export function getRequestId(request: Pick<RequestWithId, 'requestId'>): string {
   return request.requestId ?? 'unknown';
 }
 

@@ -7,7 +7,7 @@ import {
   useLocation,
   useNavigate,
 } from 'react-router-dom';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, expect, it } from 'vitest';
 import { leavesPendingSaveSurface, usePendingSaveGuard } from './usePendingSaveGuard';
 
 function GuardFixture({
@@ -42,94 +42,92 @@ function mount(active = true, surface: 'editor' | 'player' = 'editor') {
   return router;
 }
 
-describe('usePendingSaveGuard', () => {
-  afterEach(cleanup);
+afterEach(cleanup);
 
-  it('protects browser unload while a save is unresolved', () => {
-    mount();
-    const unload = new Event('beforeunload', { cancelable: true });
-    window.dispatchEvent(unload);
-    expect(unload.defaultPrevented).toBe(true);
+it('protects browser unload while a save is unresolved', () => {
+  mount();
+  const unload = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(unload);
+  expect(unload.defaultPrevented).toBe(true);
+});
+
+it('blocks back and forward, supports staying and leaving', async () => {
+  const router = mount();
+  await router.navigate(-1);
+  expect(await screen.findByRole('dialog', { name: 'Unsaved changes' })).toBeInTheDocument();
+  await waitFor(() => {
+    expect(screen.getByRole('button', { name: 'Stay on this page' })).toHaveFocus();
   });
-
-  it('blocks back and forward, supports staying and leaving', async () => {
-    const router = mount();
-    await router.navigate(-1);
-    expect(await screen.findByRole('dialog', { name: 'Unsaved changes' })).toBeInTheDocument();
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Stay on this page' })).toHaveFocus();
-    });
+  expect(screen.getByTestId('location')).toHaveTextContent('/stories/story-1/edit');
+  await userEvent.click(screen.getByRole('button', { name: 'Stay on this page' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  await router.navigate(-1);
+  await userEvent.click(await screen.findByRole('button', { name: 'Leave page' }));
+  await waitFor(() => {
+    expect(screen.getByTestId('location')).toHaveTextContent('/other');
+  });
+  await router.navigate(1);
+  await waitFor(() => {
     expect(screen.getByTestId('location')).toHaveTextContent('/stories/story-1/edit');
-    await userEvent.click(screen.getByRole('button', { name: 'Stay on this page' }));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    await router.navigate(-1);
-    await userEvent.click(await screen.findByRole('button', { name: 'Leave page' }));
-    await waitFor(() => {
-      expect(screen.getByTestId('location')).toHaveTextContent('/other');
-    });
-    await router.navigate(1);
-    await waitFor(() => {
-      expect(screen.getByTestId('location')).toHaveTextContent('/stories/story-1/edit');
-    });
   });
+});
 
-  it('blocks links and code navigation', async () => {
-    mount();
-    await userEvent.click(screen.getByRole('link', { name: 'Leave by link' }));
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Stay on this page' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Leave by code' }));
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
-  });
+it('blocks links and code navigation', async () => {
+  mount();
+  await userEvent.click(screen.getByRole('link', { name: 'Leave by link' }));
+  expect(screen.getByRole('dialog')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Stay on this page' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Leave by code' }));
+  expect(screen.getByRole('dialog')).toBeInTheDocument();
+});
 
-  it('allows navigation after saving succeeds', async () => {
-    mount(false);
-    fireEvent.click(screen.getByRole('link', { name: 'Leave by link' }));
-    await waitFor(() => {
-      expect(screen.getByTestId('location')).toHaveTextContent('/other');
-    });
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    const unload = new Event('beforeunload', { cancelable: true });
-    window.dispatchEvent(unload);
-    expect(unload.defaultPrevented).toBe(false);
+it('allows navigation after saving succeeds', async () => {
+  mount(false);
+  fireEvent.click(screen.getByRole('link', { name: 'Leave by link' }));
+  await waitFor(() => {
+    expect(screen.getByTestId('location')).toHaveTextContent('/other');
   });
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  const unload = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(unload);
+  expect(unload.defaultPrevented).toBe(false);
+});
 
-  it('distinguishes editor queries and reader sessions', () => {
-    const location = (pathname: string, search = '') => ({ pathname, search });
-    expect(
-      leavesPendingSaveSurface(
-        location('/stories/one/edit'),
-        location('/stories/one/edit', '?settings=access'),
-        'editor',
-      ),
-    ).toBe(false);
-    expect(
-      leavesPendingSaveSurface(
-        location('/stories/one/play'),
-        location('/stories/one/play', '?mode=simulation'),
-        'player',
-      ),
-    ).toBe(true);
-    expect(
-      leavesPendingSaveSurface(
-        location('/stories/one/play', '?mode=simulation&startInteractionId=a'),
-        location('/stories/one/play', '?mode=simulation&startInteractionId=b'),
-        'player',
-      ),
-    ).toBe(true);
-    expect(
-      leavesPendingSaveSurface(
-        location('/stories/one/play', '?foo=1'),
-        location('/stories/one/play', '?foo=2'),
-        'player',
-      ),
-    ).toBe(false);
-    expect(
-      leavesPendingSaveSurface(
-        location('/stories/one/play'),
-        location('/stories/two/play'),
-        'player',
-      ),
-    ).toBe(true);
-  });
+it('distinguishes editor queries and reader sessions', () => {
+  const location = (pathname: string, search = '') => ({ pathname, search });
+  expect(
+    leavesPendingSaveSurface(
+      location('/stories/one/edit'),
+      location('/stories/one/edit', '?settings=access'),
+      'editor',
+    ),
+  ).toBe(false);
+  expect(
+    leavesPendingSaveSurface(
+      location('/stories/one/play'),
+      location('/stories/one/play', '?mode=simulation'),
+      'player',
+    ),
+  ).toBe(true);
+  expect(
+    leavesPendingSaveSurface(
+      location('/stories/one/play', '?mode=simulation&startInteractionId=a'),
+      location('/stories/one/play', '?mode=simulation&startInteractionId=b'),
+      'player',
+    ),
+  ).toBe(true);
+  expect(
+    leavesPendingSaveSurface(
+      location('/stories/one/play', '?foo=1'),
+      location('/stories/one/play', '?foo=2'),
+      'player',
+    ),
+  ).toBe(false);
+  expect(
+    leavesPendingSaveSurface(
+      location('/stories/one/play'),
+      location('/stories/two/play'),
+      'player',
+    ),
+  ).toBe(true);
 });

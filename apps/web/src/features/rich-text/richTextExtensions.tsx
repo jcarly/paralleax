@@ -199,7 +199,7 @@ const InteractionLink = Node.create<RichTextExtensionOptions>({
       },
       text: {
         default: '',
-        parseHTML: (element: HTMLElement) => element.textContent ?? '',
+        parseHTML: (element: HTMLElement) => element.textContent,
         renderHTML: () => ({}),
       },
       contextRevision: {
@@ -254,7 +254,7 @@ const StatValue = Node.create<RichTextExtensionOptions>({
       },
       sourceText: {
         default: '',
-        parseHTML: (element: HTMLElement) => element.textContent ?? '',
+        parseHTML: (element: HTMLElement) => element.textContent,
         renderHTML: () => ({}),
       },
       contextRevision: {

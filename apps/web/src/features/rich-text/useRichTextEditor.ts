@@ -1,4 +1,5 @@
 import {
+  isNonEmptyString,
   getStatTargets,
   hasStatTargets,
   MAX_INTERACTION_BODY_LENGTH,
@@ -6,9 +7,8 @@ import {
 } from '@paralleax/shared';
 import { useEditor } from '@tiptap/react';
 import type { Editor } from '@tiptap/core';
-import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { MouseEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+
 import { useTranslation } from 'react-i18next';
 import { statTargetPathLabel } from '../../storyStats';
 import { createRichTextExtensions } from './richTextExtensions';
@@ -19,9 +19,19 @@ import {
   publishVisualUpdate,
   removeConditionalCondition,
 } from './richTextEditorCommands';
-import type { RichTextEditorProps, RichTextExtensionContextStore } from './richTextEditorTypes';
-import type { RichTextExtensionContext } from './richTextEditorTypes';
+import type {
+  RichTextEditorProps,
+  RichTextExtensionContextStore,
+  RichTextExtensionContext,
+} from './richTextEditorTypes';
+
 import { validateRichTextSource } from './richTextSource';
+import {
+  firstDiagnostic,
+  publishBlur,
+  publishBlurIfChanged,
+  stringAttribute,
+} from './richTextEditorEventHelpers';
 import { useRichTextEditorDrafts } from './useRichTextEditorDrafts';
 
 const EMPTY_BLOCKS: ConditionalTextBlock[] = [];
@@ -258,14 +268,14 @@ function useRichTextEngine({
       },
     },
     onCreate: ({ editor: activeEditor }) => {
-      activeEditor.setEditable(!compatibilityError, false);
+      activeEditor.setEditable(!isNonEmptyString(compatibilityError), false);
     },
     onUpdate: ({ editor: activeEditor, transaction }) => {
       if (
-        !compatibilityError &&
-        !transaction.getMeta('richTextExternalBlocks') &&
+        !isNonEmptyString(compatibilityError) &&
+        transaction.getMeta('richTextExternalBlocks') !== true &&
         transaction.getMeta('addToHistory') !== false &&
-        !transaction.getMeta('preventUpdate')
+        transaction.getMeta('preventUpdate') !== true
       ) {
         publishVisualUpdate(activeEditor, transaction.before, latestPropsRef);
       }
@@ -296,7 +306,7 @@ function useSyncCanonicalContent(
     if (!editor) {
       return;
     }
-    editor.setEditable(!compatibilityError, false);
+    editor.setEditable(!isNonEmptyString(compatibilityError), false);
     if (!validation.ok || editor.view.dom.contains(document.activeElement)) {
       return;
     }
@@ -376,28 +386,6 @@ function useLegacyConditionalClick(
   };
 }
 
-function publishBlurIfChanged(
-  html: string,
-  latestPropsRef: { current: RichTextEditorProps },
-  lastBlurHtmlRef: { current: string | undefined },
-) {
-  if (lastBlurHtmlRef.current === html) {
-    return;
-  }
-  lastBlurHtmlRef.current = html;
-  latestPropsRef.current.onBlur(html);
-}
-
-function publishBlur(
-  editor: Editor,
-  latestPropsRef: { current: RichTextEditorProps },
-  lastBlurHtmlRef: { current: string | undefined },
-) {
-  const html = editor.getHTML();
-  lastBlurHtmlRef.current = html;
-  latestPropsRef.current.onBlur(html);
-}
-
 function useEditorMetrics({
   editor,
   value,
@@ -429,13 +417,4 @@ function useEditorMetrics({
               maximum: formatter.format(maxLength),
             }),
   };
-}
-
-function firstDiagnostic(diagnostics: { message: string }[], fallback: string) {
-  return diagnostics[0]?.message ?? fallback;
-}
-
-function stringAttribute(node: ProseMirrorNode, name: string) {
-  const value: unknown = node.attrs[name];
-  return typeof value === 'string' ? value : undefined;
 }

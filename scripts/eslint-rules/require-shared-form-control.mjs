@@ -28,175 +28,197 @@ function getVariableInitializer(identifier, scope) {
   return undefined;
 }
 
-function collectStaticClasses(node, scope, seen = new Set()) {
-  if (!node) {
-    return { possible: new Set(), definite: new Set(), dynamicDensity: false };
-  }
-
-  if (node.type === 'Literal' && typeof node.value === 'string') {
-    const classes = new Set(node.value.split(/\s+/).filter(Boolean));
-    return { possible: classes, definite: classes, dynamicDensity: false };
-  }
-
-  if (node.type === 'TemplateLiteral') {
-    const staticText = node.quasis.map(({ value }) => value.cooked ?? value.raw).join(' ');
-    const classes = new Set(staticText.split(/\s+/).filter(Boolean));
-    const dynamicDensity = node.quasis.some(({ value }) =>
-      /(?:^|\s)form-control--\s*$/.test(value.cooked ?? value.raw),
-    );
-
-    for (const expression of node.expressions) {
-      const nested = collectStaticClasses(expression, scope, seen);
-      for (const className of nested.possible) {
-        classes.add(className);
-      }
-    }
-
-    return { possible: classes, definite: classes, dynamicDensity };
-  }
-
-  if (node.type === 'Identifier') {
-    if (seen.has(node.name)) {
-      return { possible: new Set(), definite: new Set(), dynamicDensity: false };
-    }
-    const initializer = getVariableInitializer(node, scope);
-    if (!initializer) {
-      return { possible: new Set(), definite: new Set(), dynamicDensity: false };
-    }
-    const nextSeen = new Set(seen);
-    nextSeen.add(node.name);
-    return collectStaticClasses(initializer, scope, nextSeen);
-  }
-
-  if (
-    node.type === 'TSAsExpression' ||
-    node.type === 'TSTypeAssertion' ||
-    node.type === 'TSNonNullExpression' ||
-    node.type === 'ParenthesizedExpression' ||
-    node.type === 'ChainExpression'
-  ) {
-    return collectStaticClasses(node.expression, scope, seen);
-  }
-
-  if (node.type === 'ConditionalExpression') {
-    const consequent = collectStaticClasses(node.consequent, scope, seen);
-    const alternate = collectStaticClasses(node.alternate, scope, seen);
-    return {
-      possible: union(consequent.possible, alternate.possible),
-      definite: intersection(consequent.definite, alternate.definite),
-      dynamicDensity: consequent.dynamicDensity || alternate.dynamicDensity,
-    };
-  }
-
-  if (node.type === 'LogicalExpression') {
-    const left = collectStaticClasses(node.left, scope, seen);
-    const right = collectStaticClasses(node.right, scope, seen);
-    return {
-      possible: union(left.possible, right.possible),
-      definite: left.definite,
-      dynamicDensity: left.dynamicDensity || right.dynamicDensity,
-    };
-  }
-
-  if (node.type === 'BinaryExpression' && node.operator === '+') {
-    const left = collectStaticClasses(node.left, scope, seen);
-    const right = collectStaticClasses(node.right, scope, seen);
-    return {
-      possible: union(left.possible, right.possible),
-      definite: union(left.definite, right.definite),
-      dynamicDensity: left.dynamicDensity || right.dynamicDensity,
-    };
-  }
-
-  if (node.type === 'ObjectExpression') {
-    const possible = new Set();
-    const definite = new Set();
-    let dynamicDensity = false;
-
-    for (const property of node.properties) {
-      if (property.type !== 'Property') {
-        continue;
-      }
-      const key = property.key;
-      const className =
-        key.type === 'Identifier' && !property.computed
-          ? key.name
-          : key.type === 'Literal' && typeof key.value === 'string'
-            ? key.value
-            : undefined;
-      if (className) {
-        possible.add(className);
-        if (property.value.type === 'Literal' && property.value.value === true) {
-          definite.add(className);
-        }
-      }
-
-      const nested = collectStaticClasses(property.value, scope, seen);
-      for (const nestedClass of nested.possible) {
-        possible.add(nestedClass);
-      }
-      for (const nestedClass of nested.definite) {
-        definite.add(nestedClass);
-      }
-      dynamicDensity ||= nested.dynamicDensity;
-    }
-
-    return { possible, definite, dynamicDensity };
-  }
-
-  if (node.type === 'CallExpression' || node.type === 'ArrayExpression') {
-    const argumentsList =
-      node.type === 'CallExpression'
-        ? [
-            ...(node.callee.type === 'MemberExpression' ? [node.callee.object] : []),
-            ...node.arguments,
-          ]
-        : node.elements;
-    let possible = new Set();
-    let definite = new Set();
-    let dynamicDensity = false;
-
-    for (const argument of argumentsList) {
-      if (!argument || argument.type === 'SpreadElement') {
-        continue;
-      }
-      const nested = collectStaticClasses(argument, scope, seen);
-      possible = union(possible, nested.possible);
-      definite = union(definite, nested.definite);
-      dynamicDensity ||= nested.dynamicDensity;
-    }
-
-    return { possible, definite, dynamicDensity };
-  }
-
-  if (node.type === 'MemberExpression' && node.object.type === 'Identifier') {
-    const initializer = getVariableInitializer(node.object, scope);
-    const propertyName = node.computed
-      ? node.property.type === 'Literal' && typeof node.property.value === 'string'
-        ? node.property.value
-        : undefined
-      : node.property.type === 'Identifier'
-        ? node.property.name
-        : undefined;
-    if (initializer?.type === 'ObjectExpression' && propertyName) {
-      const property = initializer.properties.find(
-        (candidate) =>
-          candidate.type === 'Property' &&
-          ((candidate.key.type === 'Identifier' && candidate.key.name === propertyName) ||
-            (candidate.key.type === 'Literal' && candidate.key.value === propertyName)),
-      );
-      if (property) {
-        return collectStaticClasses(property.value, scope, seen);
-      }
-    }
-  }
-
-  if (node.type === 'JSXExpressionContainer') {
-    return collectStaticClasses(node.expression, scope, seen);
-  }
-
+function emptyClassResult() {
   return { possible: new Set(), definite: new Set(), dynamicDensity: false };
 }
+
+function collectStaticClasses(node, scope, seen = new Set()) {
+  if (!node) {
+    return emptyClassResult();
+  }
+  const collect = STATIC_CLASS_COLLECTORS[node.type];
+  return collect ? collect(node, scope, seen) : emptyClassResult();
+}
+
+function collectLiteralClasses(node) {
+  if (typeof node.value !== 'string') {
+    return emptyClassResult();
+  }
+  const classes = new Set(node.value.split(/\s+/).filter(Boolean));
+  return { possible: classes, definite: classes, dynamicDensity: false };
+}
+
+function collectTemplateClasses(node, scope, seen) {
+  const staticText = node.quasis.map(({ value }) => value.cooked ?? value.raw).join(' ');
+  const classes = new Set(staticText.split(/\s+/).filter(Boolean));
+  const dynamicDensity = node.quasis.some(({ value }) =>
+    /(?:^|\s)form-control--\s*$/.test(value.cooked ?? value.raw),
+  );
+  for (const expression of node.expressions) {
+    for (const className of collectStaticClasses(expression, scope, seen).possible) {
+      classes.add(className);
+    }
+  }
+  return { possible: classes, definite: classes, dynamicDensity };
+}
+
+function collectIdentifierClasses(node, scope, seen) {
+  if (seen.has(node.name)) {
+    return emptyClassResult();
+  }
+  const initializer = getVariableInitializer(node, scope);
+  if (!initializer) {
+    return emptyClassResult();
+  }
+  const nextSeen = new Set(seen);
+  nextSeen.add(node.name);
+  return collectStaticClasses(initializer, scope, nextSeen);
+}
+
+function collectWrappedExpressionClasses(node, scope, seen) {
+  return collectStaticClasses(node.expression, scope, seen);
+}
+
+function collectConditionalClasses(node, scope, seen) {
+  const consequent = collectStaticClasses(node.consequent, scope, seen);
+  const alternate = collectStaticClasses(node.alternate, scope, seen);
+  return {
+    possible: union(consequent.possible, alternate.possible),
+    definite: intersection(consequent.definite, alternate.definite),
+    dynamicDensity: consequent.dynamicDensity || alternate.dynamicDensity,
+  };
+}
+
+function collectLogicalClasses(node, scope, seen) {
+  const left = collectStaticClasses(node.left, scope, seen);
+  const right = collectStaticClasses(node.right, scope, seen);
+  return {
+    possible: union(left.possible, right.possible),
+    definite: left.definite,
+    dynamicDensity: left.dynamicDensity || right.dynamicDensity,
+  };
+}
+
+function collectConcatenatedClasses(node, scope, seen) {
+  const left = collectStaticClasses(node.left, scope, seen);
+  const right = collectStaticClasses(node.right, scope, seen);
+  return {
+    possible: union(left.possible, right.possible),
+    definite: union(left.definite, right.definite),
+    dynamicDensity: left.dynamicDensity || right.dynamicDensity,
+  };
+}
+
+function getObjectPropertyName(property) {
+  const key = property.key;
+  if (key.type === 'Identifier' && !property.computed) {
+    return key.name;
+  }
+  return key.type === 'Literal' && typeof key.value === 'string' ? key.value : undefined;
+}
+
+function collectObjectClasses(node, scope, seen) {
+  const result = emptyClassResult();
+  for (const property of node.properties) {
+    if (property.type !== 'Property') {
+      continue;
+    }
+    addObjectPropertyClasses(result, property);
+    const nested = collectStaticClasses(property.value, scope, seen);
+    for (const name of nested.possible) {
+      result.possible.add(name);
+    }
+    for (const name of nested.definite) {
+      result.definite.add(name);
+    }
+    result.dynamicDensity ||= nested.dynamicDensity;
+  }
+  return result;
+}
+
+function addObjectPropertyClasses(result, property) {
+  const className = getObjectPropertyName(property);
+  if (!className) {
+    return;
+  }
+  result.possible.add(className);
+  if (property.value.type === 'Literal' && property.value.value === true) {
+    result.definite.add(className);
+  }
+}
+
+function getCallArguments(node) {
+  if (node.type === 'ArrayExpression') {
+    return node.elements;
+  }
+  return [
+    ...(node.callee.type === 'MemberExpression' ? [node.callee.object] : []),
+    ...node.arguments,
+  ];
+}
+
+function collectArgumentClasses(node, scope, seen) {
+  let result = emptyClassResult();
+  for (const argument of getCallArguments(node)) {
+    if (!argument || argument.type === 'SpreadElement') {
+      continue;
+    }
+    const nested = collectStaticClasses(argument, scope, seen);
+    result = {
+      possible: union(result.possible, nested.possible),
+      definite: union(result.definite, nested.definite),
+      dynamicDensity: result.dynamicDensity || nested.dynamicDensity,
+    };
+  }
+  return result;
+}
+
+function getMemberPropertyName(node) {
+  if (node.computed) {
+    return node.property.type === 'Literal' && typeof node.property.value === 'string'
+      ? node.property.value
+      : undefined;
+  }
+  return node.property.type === 'Identifier' ? node.property.name : undefined;
+}
+
+function collectMemberClasses(node, scope, seen) {
+  if (node.object.type !== 'Identifier') {
+    return emptyClassResult();
+  }
+  const initializer = getVariableInitializer(node.object, scope);
+  const propertyName = getMemberPropertyName(node);
+  if (initializer?.type !== 'ObjectExpression' || !propertyName) {
+    return emptyClassResult();
+  }
+  const property = initializer.properties.find(
+    (candidate) =>
+      candidate.type === 'Property' &&
+      ((candidate.key.type === 'Identifier' && candidate.key.name === propertyName) ||
+        (candidate.key.type === 'Literal' && candidate.key.value === propertyName)),
+  );
+  return property ? collectStaticClasses(property.value, scope, seen) : emptyClassResult();
+}
+
+const STATIC_CLASS_COLLECTORS = {
+  Literal: collectLiteralClasses,
+  TemplateLiteral: collectTemplateClasses,
+  Identifier: collectIdentifierClasses,
+  TSAsExpression: collectWrappedExpressionClasses,
+  TSTypeAssertion: collectWrappedExpressionClasses,
+  TSNonNullExpression: collectWrappedExpressionClasses,
+  ParenthesizedExpression: collectWrappedExpressionClasses,
+  ChainExpression: collectWrappedExpressionClasses,
+  JSXExpressionContainer: collectWrappedExpressionClasses,
+  ConditionalExpression: collectConditionalClasses,
+  LogicalExpression: collectLogicalClasses,
+  BinaryExpression: (node, scope, seen) =>
+    node.operator === '+' ? collectConcatenatedClasses(node, scope, seen) : emptyClassResult(),
+  ObjectExpression: collectObjectClasses,
+  CallExpression: collectArgumentClasses,
+  ArrayExpression: collectArgumentClasses,
+  MemberExpression: collectMemberClasses,
+};
 
 function union(first, second) {
   return new Set([...first, ...second]);

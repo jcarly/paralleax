@@ -13,11 +13,9 @@ describe('apiErrorMessage localization', () => {
 
     expect(
       apiErrorMessage(
-        new ApiError(
-          'The collaborator must be an existing non-owner account',
-          400,
-          'COLLABORATOR_ACCOUNT_INVALID',
-        ),
+        new ApiError('The collaborator must be an existing non-owner account', 400, {
+          code: 'COLLABORATOR_ACCOUNT_INVALID',
+        }),
         i18n.t,
         'Impossible d’ajouter cet utilisateur',
       ),
@@ -29,7 +27,7 @@ describe('apiErrorMessage localization', () => {
 
     expect(
       apiErrorMessage(
-        new ApiError('Internal implementation detail', 403, 'FORBIDDEN'),
+        new ApiError('Internal implementation detail', 403, { code: 'FORBIDDEN' }),
         i18n.t,
         'Échec de l’opération',
       ),
@@ -41,7 +39,9 @@ describe('apiErrorMessage localization', () => {
 
     expect(
       apiErrorMessage(
-        new ApiError('Deleting this comment is not permitted', 403, 'COMMENT_DELETE_FORBIDDEN'),
+        new ApiError('Deleting this comment is not permitted', 403, {
+          code: 'COMMENT_DELETE_FORBIDDEN',
+        }),
         i18n.t,
         'Impossible de supprimer la discussion',
       ),
@@ -52,7 +52,7 @@ describe('apiErrorMessage localization', () => {
     await changeInterfaceLanguage('fr');
     expect(
       apiErrorMessage(
-        new ApiError('The Story exceeds its limit', 422, 'STORY_QUOTA_EXCEEDED'),
+        new ApiError('The Story exceeds its limit', 422, { code: 'STORY_QUOTA_EXCEEDED' }),
         i18n.t,
         'Échec',
       ),
@@ -66,7 +66,7 @@ describe('apiErrorMessage fallbacks', () => {
   it('keeps a future explicit application message as a compatibility fallback', () => {
     expect(
       apiErrorMessage(
-        new ApiError('A precise future error', 422, 'FUTURE_APPLICATION_ERROR'),
+        new ApiError('A precise future error', 422, { code: 'FUTURE_APPLICATION_ERROR' }),
         i18n.t,
         'Operation failed',
       ),
@@ -77,8 +77,8 @@ describe('apiErrorMessage fallbacks', () => {
     expect(apiErrorMessage(new Error('local detail'), i18n.t, 'Operation failed')).toBe(
       'local detail',
     );
-    expect(apiErrorMessage(new ApiError('server detail', 500, 'HTTP_500'), i18n.t, 'Failed')).toBe(
-      'Failed',
-    );
+    expect(
+      apiErrorMessage(new ApiError('server detail', 500, { code: 'HTTP_500' }), i18n.t, 'Failed'),
+    ).toBe('Failed');
   });
 });

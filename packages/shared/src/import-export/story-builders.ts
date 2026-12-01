@@ -18,11 +18,17 @@ export interface ImportedTriggerRouteGroup<TCondition> {
 export function groupImportedTriggerRoutes<TCondition>(
   routes: readonly ImportedTriggerRoute<TCondition>[],
 ): ImportedTriggerRouteGroup<TCondition>[] {
+  return groupRoutesByConditionSet(collectSourceConditionGroups(routes));
+}
+
+function collectSourceConditionGroups<TCondition>(
+  routes: readonly ImportedTriggerRoute<TCondition>[],
+) {
   const groupsBySource = new Map<string, Map<string, TCondition[]>>();
   for (const route of routes) {
     const sourceGroups =
       groupsBySource.get(route.inputInteractionId) ?? new Map<string, TCondition[]>();
-    for (const conditions of route.conditionGroups.length > 0 ? route.conditionGroups : [[]]) {
+    for (const conditions of getRouteConditionGroups(route)) {
       const signature = JSON.stringify(conditions);
       if (!sourceGroups.has(signature)) {
         sourceGroups.set(signature, conditions);
@@ -30,7 +36,16 @@ export function groupImportedTriggerRoutes<TCondition>(
     }
     groupsBySource.set(route.inputInteractionId, sourceGroups);
   }
+  return groupsBySource;
+}
 
+function getRouteConditionGroups<TCondition>(route: ImportedTriggerRoute<TCondition>) {
+  return route.conditionGroups.length > 0 ? route.conditionGroups : [[]];
+}
+
+function groupRoutesByConditionSet<TCondition>(
+  groupsBySource: ReadonlyMap<string, ReadonlyMap<string, TCondition[]>>,
+) {
   const byConditionSet = new Map<string, ImportedTriggerRouteGroup<TCondition>>();
   for (const [inputInteractionId, sourceGroups] of groupsBySource) {
     const conditionGroups = [...sourceGroups.values()];

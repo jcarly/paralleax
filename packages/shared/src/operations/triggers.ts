@@ -22,46 +22,52 @@ export function updateTriggerInStory(
         ? {
             ...item,
             triggers: item.triggers.map((trigger) =>
-              trigger.id === triggerId
-                ? (() => {
-                    const canonicalTrigger = toCanonicalTrigger(trigger);
-                    return {
-                      ...canonicalTrigger,
-                      conditionGroups: getTriggerConditionGroups(trigger),
-                      appearanceProbability: getTriggerAppearanceProbability(trigger),
-                      ...(patch.inputInteractionIds === undefined
-                        ? {}
-                        : {
-                            inputInteractionIds: normalizeTriggerInputIds(
-                              patch.inputInteractionIds,
-                            ),
-                          }),
-                      ...(patch.conditionGroups === undefined
-                        ? patch.conditions === undefined
-                          ? {}
-                          : {
-                              conditionGroups: [
-                                {
-                                  id: trigger.conditionGroups?.[0]?.id ?? trigger.id,
-                                  conditions: patch.conditions,
-                                },
-                              ],
-                            }
-                        : { conditionGroups: patch.conditionGroups }),
-                      ...(patch.appearanceProbability === undefined
-                        ? {}
-                        : { appearanceProbability: patch.appearanceProbability }),
-                      ...(patch.timerSeconds === undefined
-                        ? {}
-                        : { timerSeconds: patch.timerSeconds }),
-                      ...(patch.position === undefined ? {} : { position: patch.position }),
-                    };
-                  })()
-                : trigger,
+              trigger.id === triggerId ? patchTrigger(trigger, patch) : trigger,
             ),
           }
         : item,
     ),
+  };
+}
+
+function patchTrigger(
+  trigger: Parameters<typeof toCanonicalTrigger>[0],
+  patch: TriggerPatch,
+): ReturnType<typeof toCanonicalTrigger> {
+  const canonicalTrigger = toCanonicalTrigger(trigger);
+  return {
+    ...canonicalTrigger,
+    conditionGroups: getTriggerConditionGroups(trigger),
+    appearanceProbability: getTriggerAppearanceProbability(trigger),
+    ...(patch.inputInteractionIds === undefined
+      ? {}
+      : { inputInteractionIds: normalizeTriggerInputIds(patch.inputInteractionIds) }),
+    ...getPatchedConditionGroups(trigger, patch),
+    ...(patch.appearanceProbability === undefined
+      ? {}
+      : { appearanceProbability: patch.appearanceProbability }),
+    ...(patch.timerSeconds === undefined ? {} : { timerSeconds: patch.timerSeconds }),
+    ...(patch.position === undefined ? {} : { position: patch.position }),
+  };
+}
+
+function getPatchedConditionGroups(
+  trigger: Parameters<typeof toCanonicalTrigger>[0],
+  patch: TriggerPatch,
+) {
+  if (patch.conditionGroups !== undefined) {
+    return { conditionGroups: patch.conditionGroups };
+  }
+  if (patch.conditions === undefined) {
+    return {};
+  }
+  return {
+    conditionGroups: [
+      {
+        id: trigger.conditionGroups?.[0]?.id ?? trigger.id,
+        conditions: patch.conditions,
+      },
+    ],
   };
 }
 

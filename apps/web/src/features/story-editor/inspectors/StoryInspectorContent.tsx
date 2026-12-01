@@ -5,7 +5,6 @@ import { LocationInspector } from '../../../components/LocationInspector';
 import { StatDefinitionInspector } from '../../../components/StatDefinitionInspector';
 import { StoryGraphSelectionInspector } from '../../../components/StoryGraphSelectionInspector';
 import { GraphDecorationInspector } from '../../graph-decorations/GraphDecorationInspector';
-import { ReviewTargetInspector } from './ReviewTargetInspector';
 import type {
   StoryEditorInspectorActions,
   StoryEditorInspectorModel,
@@ -19,6 +18,11 @@ const TriggerInspector = lazy(() =>
 const InteractionInspector = lazy(() =>
   import('../../../components/InteractionInspector').then((module) => ({
     default: module.InteractionInspector,
+  })),
+);
+const ReviewTargetInspector = lazy(() =>
+  import('./ReviewTargetInspector').then((module) => ({
+    default: module.ReviewTargetInspector,
   })),
 );
 
@@ -134,16 +138,24 @@ async function createStoryStatDefinition(
 function StoryReviewContent({ model }: { model: StoryEditorInspectorModel }) {
   const { selection, commentSummary, actions } = model;
   return (
-    <ReviewTargetInspector
-      interaction={selection.selected}
-      trigger={selection.selectedTriggerTarget?.trigger}
-      location={selection.selectedLocation}
-      character={selection.selectedCharacter}
-      statDefinition={selection.selectedStatDefinition}
-      itemDefinition={selection.selectedItemDefinition}
-      textCommentCounts={commentSummary.selectedTextCommentCounts}
-      onOpenTextComments={actions.openTextComments}
-    />
+    <Suspense
+      fallback={
+        <p className="hint" role="status">
+          {model.t('shell.loading')}
+        </p>
+      }
+    >
+      <ReviewTargetInspector
+        interaction={selection.selected}
+        trigger={selection.selectedTriggerTarget?.trigger}
+        location={selection.selectedLocation}
+        character={selection.selectedCharacter}
+        statDefinition={selection.selectedStatDefinition}
+        itemDefinition={selection.selectedItemDefinition}
+        textCommentCounts={commentSummary.selectedTextCommentCounts}
+        onOpenTextComments={actions.openTextComments}
+      />
+    </Suspense>
   );
 }
 

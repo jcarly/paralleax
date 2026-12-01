@@ -55,10 +55,10 @@ export function applyStoryGraphPositionPatch(story: Story, patch: StoryGraphPosi
     interactions: story.interactions.map((interaction) => {
       const position = interactionPositions.get(interaction.id);
       const interactionTriggerPositions = triggerPositions.get(interaction.id);
-      const hasTriggerUpdate = interaction.triggers.some((trigger) =>
-        interactionTriggerPositions?.has(trigger.id),
+      const hasTriggerUpdate = interaction.triggers.some(
+        (trigger) => interactionTriggerPositions?.has(trigger.id) === true,
       );
-      if (!position && !hasTriggerUpdate) {
+      if (position === undefined && !hasTriggerUpdate) {
         return interaction;
       }
       return {
@@ -67,7 +67,7 @@ export function applyStoryGraphPositionPatch(story: Story, patch: StoryGraphPosi
         ...(hasTriggerUpdate
           ? {
               triggers: interaction.triggers.map((trigger) => {
-                if (!interactionTriggerPositions?.has(trigger.id)) {
+                if (interactionTriggerPositions?.has(trigger.id) !== true) {
                   return trigger;
                 }
                 const triggerPosition = interactionTriggerPositions.get(trigger.id);

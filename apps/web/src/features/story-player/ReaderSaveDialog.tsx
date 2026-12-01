@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  MAX_MANUAL_READER_SAVES,
-  MAX_READER_SAVE_NAME_LENGTH,
   type ReaderProgressState,
   type ReaderSave,
   type ReaderSaveSummary,
@@ -10,33 +8,95 @@ import {
 } from '@paralleax/shared';
 import { api } from '../../api';
 import { apiErrorMessage } from '../../apiErrorMessages';
-import { handleModalDialogKeyDown } from '../../components/modalDialogKeyboard';
-import { ModalPortal } from '../../components/ModalPortal';
 import { interactionTitleForDisplay } from '../story/interactionTitlePresentation';
+import { ReaderSaveDialogView, type ReaderSaveDialogViewProps } from './ReaderSaveDialogView';
 
-export function ReaderSaveDialog({
-  story,
-  session,
-  onClose,
-  onLoad,
-}: {
+type ReaderSaveDialogProps = {
   story: Story;
   session: ReaderProgressState;
   onClose: () => void;
   onLoad: (save: ReaderSave) => void | Promise<void>;
-}) {
+};
+
+type ReaderSaveActionsContext = {
+  storyId: string;
+  snapshot: ReturnType<typeof readerProgressSnapshot>;
+  name: string;
+  onClose: () => void;
+  onLoad: ReaderSaveDialogProps['onLoad'];
+  setSaves: (
+    saves: ReaderSaveSummary[] | ((current: ReaderSaveSummary[]) => ReaderSaveSummary[]),
+  ) => void;
+  setName: (name: string) => void;
+  setPending: (pending: string | undefined) => void;
+  setError: (error: string) => void;
+  t: ReturnType<typeof useTranslation>['t'];
+};
+
+export function ReaderSaveDialog(props: ReaderSaveDialogProps) {
   const { t } = useTranslation();
   const [saves, setSaves] = useState<ReaderSaveSummary[]>([]);
   const [name, setName] = useState('');
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState<string>();
   const [error, setError] = useState('');
-  const manualCount = saves.filter(({ kind }) => kind === 'manual').length;
+  useReaderSaveList(props.story.id, { setSaves, setLoading, setError, t });
+  const interactionTitles = useMemo(
+    () =>
+      new Map(
+        props.story.interactions.map((interaction) => [
+          interaction.id,
+          interactionTitleForDisplay(interaction, t),
+        ]),
+      ),
+    [props.story.interactions, t],
+  );
+  const actions = createReaderSaveActions({
+    storyId: props.story.id,
+    snapshot: readerProgressSnapshot(props.session),
+    name,
+    onClose: props.onClose,
+    onLoad: props.onLoad,
+    setSaves,
+    setName,
+    setPending,
+    setError,
+    t,
+  });
+  return (
+    <ReaderSaveDialogView
+      saves={saves}
+      name={name}
+      loading={loading}
+      pending={pending}
+      error={error}
+      manualCount={saves.filter(({ kind }) => kind === 'manual').length}
+      interactionTitles={interactionTitles}
+      onClose={props.onClose}
+      onCreate={actions.onCreate}
+      onNameChange={setName}
+      onLoad={actions.onLoad}
+      onOverwrite={actions.onOverwrite}
+      onRemove={actions.onRemove}
+    />
+  );
+}
 
+function useReaderSaveList(
+  storyId: string,
+  {
+    setSaves,
+    setLoading,
+    setError,
+    t,
+  }: Pick<ReaderSaveActionsContext, 'setSaves' | 'setError' | 't'> & {
+    setLoading: (loading: boolean) => void;
+  },
+) {
   useEffect(() => {
     let cancelled = false;
     void api
-      .listReaderSaves(story.id)
+      .listReaderSaves(storyId)
       .then((nextSaves) => {
         if (!cancelled) {
           setSaves(nextSaves);
@@ -55,230 +115,114 @@ export function ReaderSaveDialog({
     return () => {
       cancelled = true;
     };
-  }, [story.id, t]);
-
-  const interactionTitles = useMemo(
-    () =>
-      new Map(
-        story.interactions.map((interaction) => [
-          interaction.id,
-          interactionTitleForDisplay(interaction, t),
-        ]),
-      ),
-    [story.interactions, t],
-  );
-
-  const snapshot = {
-    journeyInteractionIds: session.journeyInteractionIds,
-    ownedItemIds: session.ownedItemIds,
-    ...(session.randomSeed ? { randomSeed: session.randomSeed } : {}),
-    ...(session.stepStartedAt ? { stepStartedAt: session.stepStartedAt } : {}),
-  };
-
-  async function create(event: FormEvent) {
-    event.preventDefault();
-    const trimmedName = name.trim();
-    if (!trimmedName) {
-      return;
-    }
-    setPending('create');
-    setError('');
-    try {
-      const save = await api.createReaderSave(story.id, { ...snapshot, name: trimmedName });
-      setSaves((current) => [summary(save), ...current]);
-      setName('');
-    } catch (caught) {
-      setError(apiErrorMessage(caught, t, t('player.saves.createFailed')));
-    } finally {
-      setPending(undefined);
-    }
-  }
-
-  async function load(saveId: string) {
-    setPending(`load:${saveId}`);
-    setError('');
-    try {
-      await onLoad(await api.getReaderSave(story.id, saveId));
-      onClose();
-    } catch (caught) {
-      setError(apiErrorMessage(caught, t, t('player.saves.loadFailed')));
-    } finally {
-      setPending(undefined);
-    }
-  }
-
-  async function overwrite(save: ReaderSaveSummary) {
-    if (save.kind !== 'manual' || !save.name) {
-      return;
-    }
-    setPending(`overwrite:${save.id}`);
-    setError('');
-    try {
-      const updated = await api.updateReaderSave(story.id, save.id, {
-        ...snapshot,
-        name: save.name,
-      });
-      setSaves((current) => current.map((item) => (item.id === save.id ? summary(updated) : item)));
-    } catch (caught) {
-      setError(apiErrorMessage(caught, t, t('player.saves.overwriteFailed')));
-    } finally {
-      setPending(undefined);
-    }
-  }
-
-  async function remove(save: ReaderSaveSummary) {
-    if (save.kind !== 'manual' || !window.confirm(t('player.saves.deleteConfirm'))) {
-      return;
-    }
-    setPending(`delete:${save.id}`);
-    setError('');
-    try {
-      await api.deleteReaderSave(story.id, save.id);
-      setSaves((current) => current.filter(({ id }) => id !== save.id));
-    } catch (caught) {
-      setError(apiErrorMessage(caught, t, t('player.saves.deleteFailed')));
-    } finally {
-      setPending(undefined);
-    }
-  }
-
-  return (
-    <ModalPortal>
-      <div className="modal-dialog-backdrop" role="presentation" onMouseDown={onClose}>
-        <section
-          className="modal-dialog reader-save-dialog"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="reader-save-dialog-title"
-          onKeyDown={(event) => {
-            handleModalDialogKeyDown(event, onClose);
-          }}
-          onMouseDown={(event) => {
-            event.stopPropagation();
-          }}
-        >
-          <div className="reader-save-dialog-header">
-            <div>
-              <span className="product-eyebrow">{t('player.saves.eyebrow')}</span>
-              <h2 id="reader-save-dialog-title">{t('player.saves.title')}</h2>
-            </div>
-            <button type="button" onClick={onClose} aria-label={t('player.saves.close')}>
-              ×
-            </button>
-          </div>
-
-          <form className="reader-save-create" onSubmit={(event) => void create(event)}>
-            <label className="form-field form-field--standard">
-              <span className="form-field-label">{t('player.saves.name')}</span>
-              <input
-                className="form-control form-control--standard"
-                autoFocus
-                data-modal-autofocus
-                value={name}
-                maxLength={MAX_READER_SAVE_NAME_LENGTH}
-                placeholder={t('player.saves.namePlaceholder')}
-                onChange={(event) => {
-                  setName(event.target.value);
-                }}
-              />
-            </label>
-            <button
-              type="submit"
-              disabled={
-                !name.trim() || pending !== undefined || manualCount >= MAX_MANUAL_READER_SAVES
-              }
-            >
-              {pending === 'create' ? t('player.saves.saving') : t('player.saves.create')}
-            </button>
-          </form>
-          <small className="reader-save-limit">
-            {t('player.saves.limit', { count: manualCount, max: MAX_MANUAL_READER_SAVES })}
-          </small>
-
-          {error ? (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          ) : null}
-          {loading ? <p>{t('player.saves.loading')}</p> : null}
-          {!loading && saves.length === 0 ? <p>{t('player.saves.empty')}</p> : null}
-          {!loading && saves.length > 0 ? (
-            <div className="reader-save-list">
-              {saves.map((save) => {
-                const storedTitle = save.currentInteractionTitle?.trim();
-                const currentTitle = save.currentInteractionId
-                  ? storedTitle || interactionTitles.get(save.currentInteractionId)
-                  : undefined;
-                return (
-                  <article key={save.id}>
-                    <div>
-                      <strong>{saveLabel(save, t)}</strong>
-                      <small>
-                        {currentTitle ?? t('player.saves.beforeStart')} ·{' '}
-                        {t('player.saves.steps', { count: save.journeyLength })}
-                      </small>
-                      <time dateTime={save.updatedAt}>
-                        {new Date(save.updatedAt).toLocaleString()}
-                      </time>
-                    </div>
-                    <div className="reader-save-actions">
-                      <button
-                        type="button"
-                        disabled={pending !== undefined}
-                        onClick={() => void load(save.id)}
-                      >
-                        {pending === `load:${save.id}`
-                          ? t('player.saves.loadingSave')
-                          : t('player.saves.load')}
-                      </button>
-                      {save.kind === 'manual' ? (
-                        <>
-                          <button
-                            type="button"
-                            disabled={pending !== undefined}
-                            onClick={() => void overwrite(save)}
-                          >
-                            {t('player.saves.overwrite')}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={pending !== undefined}
-                            onClick={() => void remove(save)}
-                          >
-                            {t('player.saves.delete')}
-                          </button>
-                        </>
-                      ) : null}
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          ) : null}
-        </section>
-      </div>
-    </ModalPortal>
-  );
+  }, [setError, setLoading, setSaves, storyId, t]);
 }
 
-function saveLabel(
-  save: ReaderSaveSummary,
-  t: (key: string, options?: Record<string, unknown>) => string,
-): string {
-  if (save.kind === 'reader-autosave') {
-    return t('player.saves.readerAutosave');
+function createReaderSaveActions(context: ReaderSaveActionsContext) {
+  return {
+    onCreate: (event: FormEvent<HTMLFormElement>) => {
+      void createManualReaderSave(event, context);
+    },
+    onLoad: (saveId: string) => {
+      void loadReaderSave(saveId, context);
+    },
+    onOverwrite: (save: ReaderSaveSummary) => {
+      void overwriteReaderSave(save, context);
+    },
+    onRemove: (save: ReaderSaveSummary) => {
+      void removeReaderSave(save, context);
+    },
+  } satisfies Pick<ReaderSaveDialogViewProps, 'onCreate' | 'onLoad' | 'onOverwrite' | 'onRemove'>;
+}
+
+async function createManualReaderSave(
+  event: FormEvent<HTMLFormElement>,
+  context: ReaderSaveActionsContext,
+) {
+  event.preventDefault();
+  const name = context.name.trim();
+  if (!name) {
+    return;
   }
-  if (save.kind === 'simulation-autosave') {
-    return t('player.saves.simulationAutosave');
+  context.setPending('create');
+  context.setError('');
+  try {
+    const save = await api.createReaderSave(context.storyId, { ...context.snapshot, name });
+    context.setSaves((current) => [summary(save), ...current]);
+    context.setName('');
+  } catch (caught) {
+    context.setError(apiErrorMessage(caught, context.t, context.t('player.saves.createFailed')));
+  } finally {
+    context.setPending(undefined);
   }
-  return save.name ?? t('player.saves.manual');
+}
+
+async function loadReaderSave(saveId: string, context: ReaderSaveActionsContext) {
+  context.setPending(`load:${saveId}`);
+  context.setError('');
+  try {
+    await context.onLoad(await api.getReaderSave(context.storyId, saveId));
+    context.onClose();
+  } catch (caught) {
+    context.setError(apiErrorMessage(caught, context.t, context.t('player.saves.loadFailed')));
+  } finally {
+    context.setPending(undefined);
+  }
+}
+
+async function overwriteReaderSave(save: ReaderSaveSummary, context: ReaderSaveActionsContext) {
+  if (save.kind !== 'manual' || save.name === undefined || save.name === '') {
+    return;
+  }
+  context.setPending(`overwrite:${save.id}`);
+  context.setError('');
+  try {
+    const updated = await api.updateReaderSave(context.storyId, save.id, {
+      ...context.snapshot,
+      name: save.name,
+    });
+    context.setSaves((current) =>
+      current.map((item) => (item.id === save.id ? summary(updated) : item)),
+    );
+  } catch (caught) {
+    context.setError(apiErrorMessage(caught, context.t, context.t('player.saves.overwriteFailed')));
+  } finally {
+    context.setPending(undefined);
+  }
+}
+
+async function removeReaderSave(save: ReaderSaveSummary, context: ReaderSaveActionsContext) {
+  if (save.kind !== 'manual' || !window.confirm(context.t('player.saves.deleteConfirm'))) {
+    return;
+  }
+  context.setPending(`delete:${save.id}`);
+  context.setError('');
+  try {
+    await api.deleteReaderSave(context.storyId, save.id);
+    context.setSaves((current) => current.filter(({ id }) => id !== save.id));
+  } catch (caught) {
+    context.setError(apiErrorMessage(caught, context.t, context.t('player.saves.deleteFailed')));
+  } finally {
+    context.setPending(undefined);
+  }
+}
+
+function readerProgressSnapshot(session: ReaderProgressState) {
+  return {
+    journeyInteractionIds: session.journeyInteractionIds,
+    ownedItemIds: session.ownedItemIds,
+    ...(session.randomSeed !== undefined && session.randomSeed !== ''
+      ? { randomSeed: session.randomSeed }
+      : {}),
+    ...(session.stepStartedAt !== undefined ? { stepStartedAt: session.stepStartedAt } : {}),
+  };
 }
 
 function summary(save: ReaderSave): ReaderSaveSummary {
   return {
     id: save.id,
     kind: save.kind,
-    ...(save.name ? { name: save.name } : {}),
+    ...(save.name !== undefined && save.name !== '' ? { name: save.name } : {}),
     currentInteractionId: save.state.currentInteractionId,
     journeyLength: save.state.journeyInteractionIds.length,
     createdAt: save.createdAt,

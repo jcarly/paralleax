@@ -3,17 +3,8 @@ import { BrevoClient, BrevoError, BrevoTimeoutError } from '@getbrevo/brevo';
 import { apiErrorResponse } from '../operations/api-error-response';
 import { AppConfigService, type EmailAddress } from '../config/app-config.service';
 import { TestEmailOutbox } from './test-email-outbox';
-
-export interface EmailMessage {
-  to: string;
-  subject: string;
-  text: string;
-  html?: string;
-}
-
-export interface DeliveredEmail {
-  messageId: string;
-}
+import type { DeliveredEmail, EmailMessage } from './email.types';
+import { isNonEmptyString } from '@paralleax/shared';
 
 /**
  * Delivers transactional email through the Brevo HTTPS API.
@@ -33,7 +24,14 @@ export class EmailService {
   ) {}
 
   get isConfigured() {
-    return this.config.testEmailOutbox || Boolean(this.config.brevoApiKey && this.config.emailFrom);
+    return (
+      this.config.testEmailOutbox ||
+      Boolean(
+        this.config.brevoApiKey !== undefined &&
+        this.config.brevoApiKey !== '' &&
+        this.config.emailFrom,
+      )
+    );
   }
 
   async send(message: EmailMessage): Promise<DeliveredEmail> {
@@ -50,7 +48,7 @@ export class EmailService {
         { maxRetries: 0 },
       );
       const messageId = result.messageId ?? result.messageIds?.[0];
-      if (!messageId) {
+      if (!isNonEmptyString(messageId)) {
         this.logger.error({
           event: 'email_delivery_rejected',
           provider: 'brevo',
@@ -70,7 +68,11 @@ export class EmailService {
   }
 
   private brevoClient() {
-    if (!this.config.brevoApiKey || !this.config.emailFrom) {
+    if (
+      this.config.brevoApiKey === undefined ||
+      this.config.brevoApiKey === '' ||
+      !this.config.emailFrom
+    ) {
       throw unavailableEmailDelivery();
     }
     this.client ??= new BrevoClient({
@@ -90,7 +92,7 @@ function normalizeMessage(message: EmailMessage): EmailMessage {
     throw new Error('Transactional emails require a text body');
   }
   const html = message.html?.trim();
-  return { to, subject, text, ...(html ? { html } : {}) };
+  return { to, subject, text, ...(html !== undefined && html !== '' ? { html } : {}) };
 }
 
 function toBrevoMessage(
@@ -103,7 +105,7 @@ function toBrevoMessage(
     to: [{ email: message.to }],
     subject: message.subject,
     textContent: message.text,
-    ...(message.html ? { htmlContent: message.html } : {}),
+    ...(message.html !== undefined && message.html !== '' ? { htmlContent: message.html } : {}),
     ...(replyTo ? { replyTo } : {}),
   };
 }
@@ -131,9 +133,9 @@ function brevoFailureLog(error: unknown) {
     event: 'email_delivery_failed',
     provider: 'brevo',
     errorType: error instanceof BrevoTimeoutError ? 'timeout' : brevoError ? 'api' : 'unexpected',
-    ...(statusCode ? { statusCode } : {}),
-    ...(providerCode ? { providerCode } : {}),
-    ...(providerRequestId ? { providerRequestId } : {}),
+    ...(statusCode !== undefined ? { statusCode } : {}),
+    ...(providerCode !== undefined ? { providerCode } : {}),
+    ...(providerRequestId !== undefined ? { providerRequestId } : {}),
   };
 }
 
@@ -144,7 +146,7 @@ function safeHttpStatus(value: unknown) {
 }
 
 function safeProviderCode(body: unknown) {
-  if (!body || typeof body !== 'object' || !('code' in body)) {
+  if (body === null || typeof body !== 'object' || !('code' in body)) {
     return undefined;
   }
   return safeLogToken(body.code);

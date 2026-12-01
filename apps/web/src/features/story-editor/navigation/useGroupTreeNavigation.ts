@@ -320,11 +320,14 @@ function scrollToEditingGroup(panel: RefObject<HTMLElement | null>, editingGroup
     return;
   }
   const rows = panel.current?.querySelectorAll<HTMLElement>('[data-group-id]') ?? [];
-  [...rows]
-    .find((row) => row.dataset.groupId === editingGroupId)
-    ?.scrollIntoView?.({
-      block: 'nearest',
-    });
+  const row = [...rows].find((candidate) => candidate.dataset.groupId === editingGroupId);
+  if (row === undefined) {
+    return;
+  }
+  const scrollIntoView: unknown = Reflect.get(row, 'scrollIntoView');
+  if (typeof scrollIntoView === 'function') {
+    Reflect.apply(scrollIntoView, row, [{ block: 'nearest' }]);
+  }
 }
 
 function createGroupKeyDownHandler({

@@ -1,0 +1,2 @@
+export const STORY_MUTATION_RATE_LIMIT = 60;
+export const STORY_READ_RATE_LIMIT = 100;

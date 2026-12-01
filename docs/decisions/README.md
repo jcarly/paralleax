@@ -54,6 +54,7 @@ This folder records accepted architecture and product-shaping decisions.
 - [ADR-048 - PostHog Surveys for Voluntary In-App Feedback](ADR-048-posthog-survey-feedback.md)
 - [ADR-049 - Portable Trigger Probability Identity](ADR-049-portable-trigger-probability.md)
 - [ADR-050 - Editorial Change Batches: Preview, Diff and Commit](ADR-050-editorial-change-batches.md)
+- [ADR-052 - HTTP Response Schema Boundaries and Mutation Preflight](ADR-052-http-response-schema-boundaries.md)
 
 ## Proposals
 

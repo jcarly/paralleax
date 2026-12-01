@@ -8,21 +8,21 @@ export function RichTextVariablePicker({
   selectedTarget,
   onSelect,
   onSelectionClear,
-  autoFocus = false,
+  focusWhenOpened = false,
   filter,
 }: {
   story: Story;
   selectedTarget?: StatTarget;
   onSelect: (selection: RichTextVariableSelection) => void;
   onSelectionClear?: () => void;
-  autoFocus?: boolean;
+  focusWhenOpened?: boolean;
   filter?: (target: StatTarget) => boolean;
 }) {
   return (
     <VariablePicker
       story={story}
       selectedTarget={selectedTarget}
-      autoFocus={autoFocus}
+      focusWhenOpened={focusWhenOpened}
       density="standard"
       filter={filter}
       onSelect={onSelect}

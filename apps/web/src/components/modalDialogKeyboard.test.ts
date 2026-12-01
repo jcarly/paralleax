@@ -1,5 +1,4 @@
 import { requireValue } from '../test/assertions';
-import type { KeyboardEvent } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { handleModalDialogKeyDown } from './modalDialogKeyboard';
 
@@ -31,7 +30,9 @@ describe('modal dialog keyboard handling', () => {
     expect(tab.preventDefault).toHaveBeenCalledOnce();
     expect(dialog).toHaveFocus();
   });
+});
 
+describe('modal dialog focus wrapping', () => {
   it('ignores hidden ancestors and disabled fieldsets when wrapping focus', () => {
     const { dialog, first, last } = focusableDialog();
     dialog.insertAdjacentHTML(
@@ -115,6 +116,6 @@ function keyboardEvent(currentTarget: HTMLElement, key: string, shiftKey = false
       shiftKey,
       currentTarget,
       preventDefault,
-    } as unknown as KeyboardEvent<HTMLElement>,
+    },
   };
 }

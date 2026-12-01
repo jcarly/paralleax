@@ -1,3 +1,4 @@
+import { isNonEmptyString } from '@paralleax/shared';
 export interface SentryConfig {
   dsn?: string;
   release?: string;
@@ -17,7 +18,7 @@ export function loadSentryConfig(environment: NodeJS.ProcessEnv): SentryConfig {
 
 function optionalSentryDsn(value: string | undefined): string | undefined {
   const normalized = value?.trim();
-  if (!normalized) {
+  if (!isNonEmptyString(normalized)) {
     return undefined;
   }
 
@@ -55,7 +56,7 @@ function hasProjectPath(pathname: string) {
 
 function optionalRelease(value: string | undefined): string | undefined {
   const normalized = value?.trim();
-  if (!normalized) {
+  if (!isNonEmptyString(normalized)) {
     return undefined;
   }
   if (/[\r\n]/.test(normalized) || normalized.length > 200) {
@@ -66,7 +67,7 @@ function optionalRelease(value: string | undefined): string | undefined {
 
 function optionalSampleRate(name: string, value: string | undefined): number | undefined {
   const normalized = value?.trim();
-  if (!normalized) {
+  if (!isNonEmptyString(normalized)) {
     return undefined;
   }
   const parsed = Number(normalized);

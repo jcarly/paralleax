@@ -1,4 +1,10 @@
-import type { GraphDecoration, Story, UpdateGraphDecorationInput } from '../model/index.js';
+import type {
+  GraphDecoration,
+  GraphFrameDecoration,
+  GraphTextDecoration,
+  Story,
+  UpdateGraphDecorationInput,
+} from '../model/index.js';
 
 export function updateGraphDecorationInStory(
   story: Story,
@@ -24,21 +30,41 @@ function patchGraphDecoration(
   decoration: GraphDecoration,
   patch: UpdateGraphDecorationInput,
 ): GraphDecoration {
-  const common = {
+  if (decoration.kind === 'frame') {
+    return patchFrameDecoration(decoration, patch, patchCommonDecoration(decoration, patch));
+  }
+  return patchTextDecoration(decoration, patch, patchCommonDecoration(decoration, patch));
+}
+
+function patchCommonDecoration<T extends GraphDecoration>(
+  decoration: T,
+  patch: UpdateGraphDecorationInput,
+): T {
+  return {
     ...decoration,
     ...(patch.position === undefined ? {} : { position: patch.position }),
     ...(patch.color === undefined ? {} : { color: patch.color }),
   };
+}
 
-  if (decoration.kind === 'frame') {
-    return {
-      ...common,
-      kind: 'frame',
-      width: patch.width ?? decoration.width,
-      height: patch.height ?? decoration.height,
-    };
-  }
+function patchFrameDecoration(
+  decoration: GraphFrameDecoration,
+  patch: UpdateGraphDecorationInput,
+  common: GraphFrameDecoration,
+): GraphFrameDecoration {
+  return {
+    ...common,
+    kind: 'frame',
+    width: patch.width ?? decoration.width,
+    height: patch.height ?? decoration.height,
+  };
+}
 
+function patchTextDecoration(
+  decoration: GraphTextDecoration,
+  patch: UpdateGraphDecorationInput,
+  common: GraphTextDecoration,
+): GraphTextDecoration {
   return {
     ...common,
     kind: 'text',

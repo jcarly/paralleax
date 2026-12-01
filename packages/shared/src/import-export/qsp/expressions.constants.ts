@@ -1,0 +1,4 @@
+export const MAX_CONDITION_GROUPS = 100;
+export const MAX_TRIGGER_CONDITIONS = 500;
+export const MAX_EXPRESSION_DEPTH = 100;
+export const MAX_EXPRESSION_TOKENS = 1_000;

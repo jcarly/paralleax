@@ -7,6 +7,7 @@ import type { Location } from './locations.js';
 import type { StatAssignment, StatDefinition, StatEffect } from './stats.js';
 import type { Story } from './stories.js';
 import type { Trigger, TriggerConditionGroup } from './triggers.js';
+import { isNonEmptyString } from '../strings.js';
 
 export const STORY_LIST_PAGE_SIZE = 24;
 export const STORY_EDITOR_PAGE_SIZE = 100;
@@ -272,9 +273,9 @@ function projectItemInstance(item: StoryEditorItemInstance): ItemInstance {
   return {
     id: item.id,
     itemDefinitionId: item.itemDefinitionId,
-    ...(item.parentItemId ? { parentItemId: item.parentItemId } : {}),
+    ...(isNonEmptyString(item.parentItemId) ? { parentItemId: item.parentItemId } : {}),
     ...(item.relationshipType ? { relationshipType: item.relationshipType } : {}),
-    ...(item.slotKey ? { slotKey: item.slotKey } : {}),
+    ...(isNonEmptyString(item.slotKey) ? { slotKey: item.slotKey } : {}),
   };
 }
 
@@ -286,10 +287,12 @@ function resolveItemOwner(
   let current: StoryEditorItemInstance | undefined = item;
   while (current && !visited.has(current.id)) {
     visited.add(current.id);
-    if (current.ownerType && current.ownerId) {
+    if (current.ownerType && isNonEmptyString(current.ownerId)) {
       return { ownerType: current.ownerType, ownerId: current.ownerId };
     }
-    current = current.parentItemId ? itemsById.get(current.parentItemId) : undefined;
+    current = isNonEmptyString(current.parentItemId)
+      ? itemsById.get(current.parentItemId)
+      : undefined;
   }
   return undefined;
 }
