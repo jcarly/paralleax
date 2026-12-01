@@ -17,21 +17,31 @@ export async function checkDeployment(baseUrl, options = {}) {
       redirect: 'error',
       signal: options.signal ?? AbortSignal.timeout(10_000),
     });
-    if (!response.ok) {
-      throw new Error(`${check.path} returned HTTP ${response.status}`);
-    }
-    if (check.kind === 'json') {
-      const body = await response.json();
-      if (body?.status !== 'ok') {
-        throw new Error(`${check.path} did not report status ok`);
-      }
-    } else if ((await response.text()).trim() !== 'ok') {
-      throw new Error(`${check.path} did not return the web health marker`);
-    }
+    assertSuccessfulStatus(check, response);
+    await assertSuccessfulBody(check, response);
     results.push({ path: check.path, status: response.status });
   }
 
   return results;
+}
+
+function assertSuccessfulStatus(check, response) {
+  if (!response.ok) {
+    throw new Error(`${check.path} returned HTTP ${response.status}`);
+  }
+}
+
+async function assertSuccessfulBody(check, response) {
+  if (check.kind === 'json') {
+    const body = await response.json();
+    if (body?.status !== 'ok') {
+      throw new Error(`${check.path} did not report status ok`);
+    }
+    return;
+  }
+  if ((await response.text()).trim() !== 'ok') {
+    throw new Error(`${check.path} did not return the web health marker`);
+  }
 }
 
 function deploymentOrigin(value, allowHttp) {

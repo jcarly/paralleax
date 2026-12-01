@@ -153,8 +153,8 @@ function getCornerPosition(
       first.overlapArea - second.overlapArea ||
       second.distanceFromTarget - first.distanceFromTarget,
   );
-  const bestCandidate = candidates[0];
-  return bestCandidate
+  const bestCandidate = candidates.at(0);
+  return bestCandidate !== undefined
     ? asPosition(bestCandidate)
     : { left: edgeGap, top: safeTop, placement: 'corner' };
 }
@@ -210,8 +210,8 @@ export function getGuideCardPosition(
   const fitting = getAdjacentCandidates(cardWidth, cardHeight, target).filter((candidate) =>
     fitsViewport(candidate, cardWidth, cardHeight, viewport),
   );
-  const bestAdjacent = fitting[0];
-  return bestAdjacent
+  const bestAdjacent = fitting.at(0);
+  return bestAdjacent !== undefined
     ? asPosition(bestAdjacent)
     : getCornerPosition(cardWidth, cardHeight, target, viewport);
 }

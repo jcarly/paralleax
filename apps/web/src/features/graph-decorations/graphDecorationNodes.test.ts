@@ -45,7 +45,6 @@ describe('graph decoration projection', () => {
         selectable: false,
         zIndex: -1000,
         style: { width: 420, height: 240 },
-        data: expect.objectContaining({ selected: true, editable: true, onResize }),
       }),
       expect.objectContaining({
         id: 'text-1',
@@ -54,9 +53,10 @@ describe('graph decoration projection', () => {
         draggable: true,
         selectable: false,
         zIndex: -1000,
-        data: expect.objectContaining({ selected: false, editable: true }),
       }),
     ]);
+    expect(nodes[0]?.data).toMatchObject({ selected: true, editable: true, onResize });
+    expect(nodes[1]?.data).toMatchObject({ selected: false, editable: true });
     expect(nodes[1]).not.toHaveProperty('style');
   });
 });

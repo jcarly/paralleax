@@ -2,16 +2,16 @@
   min-height: 34px;
   gap: 0.4rem;
   padding: 0.45rem 0.65rem;
-  border: 1px solid #d4d7d0;
-  background: #fff;
-  color: #4f5751;
+  border: 1px solid var(--color-control-border);
+  background: var(--color-surface);
+  color: var(--color-feedback-ink);
   box-shadow: none;
   font-size: 0.7rem;
 }
 
 .product-feedback-button:hover:not(:disabled) {
-  border-color: #b9c5bd;
-  background: #f1f1ed;
+  border-color: var(--color-feedback-border);
+  background: var(--color-canvas);
   box-shadow: none;
 }
 

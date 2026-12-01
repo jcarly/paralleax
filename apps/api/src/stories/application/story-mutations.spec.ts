@@ -1,27 +1,46 @@
 import type { Story } from '@paralleax/shared';
-import type { StoriesRepository } from '../stories.repository';
-import type { StoryEventsService } from '../story.events';
+import { Test, type TestingModule } from '@nestjs/testing';
+import { StoriesRepository } from '../stories.repository';
+import { StoryEventsService } from '../story.events';
 import { StoryMutationService } from './story-mutations';
 
-const repository = { mutate: jest.fn(), find: jest.fn() };
-const events = { publishChange: jest.fn() };
-const service = new StoryMutationService(
-  repository as unknown as StoriesRepository,
-  events as unknown as StoryEventsService,
-);
+const repository = {
+  mutate: jest.fn<
+    ReturnType<StoriesRepository['mutate']>,
+    Parameters<StoriesRepository['mutate']>
+  >(),
+  find: jest.fn<ReturnType<StoriesRepository['find']>, Parameters<StoriesRepository['find']>>(),
+};
+const events = {
+  publishChange: jest.fn<
+    ReturnType<StoryEventsService['publishChange']>,
+    Parameters<StoryEventsService['publishChange']>
+  >(),
+};
+let moduleRef: TestingModule;
+let service: StoryMutationService;
 
-beforeEach(() => {
+beforeEach(async () => {
   jest.clearAllMocks();
   repository.find.mockResolvedValue(undefined);
+  moduleRef = await Test.createTestingModule({
+    providers: [
+      StoryMutationService,
+      { provide: StoriesRepository, useValue: repository },
+      { provide: StoryEventsService, useValue: events },
+    ],
+  }).compile();
+  service = moduleRef.get(StoryMutationService);
 });
-afterEach(() => jest.useRealTimers());
+afterEach(async () => {
+  await moduleRef.close();
+  jest.useRealTimers();
+});
 
 describe('StoryMutationService', () => {
   it('normalizes and versions one authorized mutation before publishing it', async () => {
     jest.useFakeTimers().setSystemTime(new Date('2026-08-25T15:00:00.000Z'));
-    repository.mutate.mockImplementation(
-      async (_storyId: string, mutation: (story: Story) => Story) => mutation(storyFixture()),
-    );
+    repository.mutate.mockImplementation(async (_storyId, mutation) => mutation(storyFixture()));
 
     const updated = await service.update(
       'story-1',
@@ -59,7 +78,7 @@ describe('StoryMutationService', () => {
 describe('StoryMutationService access errors', () => {
   it('returns forbidden for a readable Story that the actor cannot edit', async () => {
     repository.mutate.mockResolvedValue(undefined);
-    repository.find.mockResolvedValue({ id: 'story-1' });
+    repository.find.mockResolvedValue(storyFixture());
 
     await expect(service.update('story-1', (story) => story, 'reader-1')).rejects.toThrow(
       'Story edit access required',

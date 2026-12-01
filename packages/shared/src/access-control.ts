@@ -51,30 +51,45 @@ export function resolveStoryAccess(
   subject: StoryAccessSubject,
 ): StoryAccessCapabilities {
   const privileged = subject.role === 'admin' || subject.isOwner === true;
+  const canEdit = canEditStory(settings, subject, privileged);
+  const canRead = canReadStory(settings, subject, privileged);
+  const canComment =
+    subject.authenticated && canRead && (settings.commentPolicy === 'readers' || canEdit);
+
+  return { canRead, canEdit, canManage: privileged, canComment };
+}
+
+function canEditStory(
+  settings: StoryAccessSettings,
+  subject: StoryAccessSubject,
+  privileged: boolean,
+): boolean {
   // An editor grant edits only when the edit policy is open to editors and the
   // story is not private: "Owner only" editing means the owner only.
   const canEditAsCollaborator =
     settings.visibility !== 'private' &&
     settings.editPolicy !== 'owner' &&
     subject.collaboratorRole === 'editor';
-  const canEdit =
+  return (
     privileged ||
-    (subject.authenticated && (settings.editPolicy === 'authenticated' || canEditAsCollaborator));
-  const canRead =
+    (subject.authenticated && (settings.editPolicy === 'authenticated' || canEditAsCollaborator))
+  );
+}
+
+function canReadStory(
+  settings: StoryAccessSettings,
+  subject: StoryAccessSubject,
+  privileged: boolean,
+): boolean {
+  return (
     privileged ||
     settings.visibility === 'public' ||
     settings.visibility === 'unlisted' ||
     (subject.authenticated &&
       (settings.visibility === 'authenticated' ||
         settings.editPolicy === 'authenticated' ||
-        (settings.visibility === 'invitation' && subject.collaboratorRole !== undefined)));
-  const canManage = privileged;
-  const canComment =
-    subject.authenticated &&
-    canRead &&
-    (settings.commentPolicy === 'readers' || (settings.commentPolicy === 'editors' && canEdit));
-
-  return { canRead, canEdit, canManage, canComment };
+        (settings.visibility === 'invitation' && subject.collaboratorRole !== undefined)))
+  );
 }
 
 export function canDiscoverStory(

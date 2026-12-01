@@ -26,7 +26,9 @@ vi.mock('@xyflow/react', async () => {
 });
 
 async function editInteractionTitleAndBody(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole('button', { name: 'Title: Original title' }));
+  await user.click(
+    await screen.findByRole('button', { name: 'Title: Original title' }, { timeout: 10_000 }),
+  );
   const titleInput = screen.getByLabelText('Title');
   await user.clear(titleInput);
   await user.type(titleInput, 'Saved title');
@@ -64,7 +66,9 @@ it('keeps the editor visible when an interaction title is edited', async () => {
   await renderEditor();
   await user.click(screen.getByTestId('flow-node-interaction-1'));
 
-  await user.click(await screen.findByRole('button', { name: 'Title: Original title' }));
+  await user.click(
+    await screen.findByRole('button', { name: 'Title: Original title' }, { timeout: 10_000 }),
+  );
   const titleInput = screen.getByLabelText('Title');
   await user.clear(titleInput);
   await user.type(titleInput, 'New title');

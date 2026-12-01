@@ -17,117 +17,115 @@ const invitation: StoryAccessSettings = {
   commentPolicy: 'readers',
 };
 
-describe('story access control', () => {
-  it('denies private stories by default and lets their editors comment', () => {
-    expect(resolveStoryAccess(defaultStoryAccess, { authenticated: false })).toEqual({
-      canRead: false,
-      canEdit: false,
-      canManage: false,
-      canComment: false,
-    });
-    expect(
-      resolveStoryAccess(defaultStoryAccess, { authenticated: true, isOwner: true, role: 'user' }),
-    ).toEqual({ canRead: true, canEdit: true, canManage: true, canComment: true });
-    expect(resolveStoryAccess(defaultStoryAccess, { authenticated: true, role: 'admin' })).toEqual({
-      canRead: true,
-      canEdit: true,
-      canManage: true,
-      canComment: true,
-    });
+it('denies private stories by default and lets their editors comment', () => {
+  expect(resolveStoryAccess(defaultStoryAccess, { authenticated: false })).toEqual({
+    canRead: false,
+    canEdit: false,
+    canManage: false,
+    canComment: false,
   });
+  expect(
+    resolveStoryAccess(defaultStoryAccess, { authenticated: true, isOwner: true, role: 'user' }),
+  ).toEqual({ canRead: true, canEdit: true, canManage: true, canComment: true });
+  expect(resolveStoryAccess(defaultStoryAccess, { authenticated: true, role: 'admin' })).toEqual({
+    canRead: true,
+    canEdit: true,
+    canManage: true,
+    canComment: true,
+  });
+});
 
-  it('never grants anonymous comment authorship even on a public story', () => {
+it('never grants anonymous comment authorship even on a public story', () => {
+  expect(
+    resolveStoryAccess(
+      { visibility: 'public', editPolicy: 'owner', commentPolicy: 'readers' },
+      { authenticated: false },
+    ),
+  ).toMatchObject({ canRead: true, canComment: false });
+});
+
+it('allows unlisted URL reading without granting library discovery', () => {
+  const settings: StoryAccessSettings = {
+    visibility: 'unlisted',
+    editPolicy: 'authenticated',
+    commentPolicy: 'readers',
+  };
+
+  expect(resolveStoryAccess(settings, { authenticated: false })).toMatchObject({
+    canRead: true,
+    canEdit: false,
+    canComment: false,
+  });
+  expect(canDiscoverStory(settings, { authenticated: true, role: 'user' })).toBe(false);
+  expect(
+    canDiscoverStory(settings, { authenticated: true, role: 'user', collaboratorRole: 'viewer' }),
+  ).toBe(true);
+  expect(canDiscoverStory(settings, { authenticated: true, role: 'user', isOwner: true })).toBe(
+    true,
+  );
+  expect(canDiscoverStory(settings, { authenticated: true, role: 'admin' })).toBe(true);
+});
+
+it('distinguishes invited viewers and editors', () => {
+  expect(
+    resolveStoryAccess(invitation, {
+      authenticated: true,
+      role: 'user',
+      collaboratorRole: 'viewer',
+    }),
+  ).toEqual({ canRead: true, canEdit: false, canManage: false, canComment: true });
+  expect(
+    resolveStoryAccess(invitation, {
+      authenticated: true,
+      role: 'user',
+      collaboratorRole: 'editor',
+    }),
+  ).toEqual({ canRead: true, canEdit: true, canManage: false, canComment: true });
+});
+
+it('keeps owner-only editing for the owner even with an editor grant', () => {
+  const editor = { authenticated: true, role: 'user', collaboratorRole: 'editor' } as const;
+  for (const visibility of ['invitation', 'authenticated', 'unlisted', 'public'] as const) {
+    expect(
+      resolveStoryAccess({ visibility, editPolicy: 'owner', commentPolicy: 'editors' }, editor),
+    ).toMatchObject({ canRead: true, canEdit: false, canComment: false });
     expect(
       resolveStoryAccess(
-        { visibility: 'public', editPolicy: 'owner', commentPolicy: 'readers' },
-        { authenticated: false },
-      ),
-    ).toMatchObject({ canRead: true, canComment: false });
-  });
-
-  it('allows unlisted URL reading without granting library discovery', () => {
-    const settings: StoryAccessSettings = {
-      visibility: 'unlisted',
-      editPolicy: 'authenticated',
-      commentPolicy: 'readers',
-    };
-
-    expect(resolveStoryAccess(settings, { authenticated: false })).toMatchObject({
-      canRead: true,
-      canEdit: false,
-      canComment: false,
-    });
-    expect(canDiscoverStory(settings, { authenticated: true, role: 'user' })).toBe(false);
-    expect(
-      canDiscoverStory(settings, { authenticated: true, role: 'user', collaboratorRole: 'viewer' }),
+        { visibility, editPolicy: 'collaborators', commentPolicy: 'editors' },
+        editor,
+      ).canEdit,
     ).toBe(true);
-    expect(canDiscoverStory(settings, { authenticated: true, role: 'user', isOwner: true })).toBe(
-      true,
-    );
-    expect(canDiscoverStory(settings, { authenticated: true, role: 'admin' })).toBe(true);
-  });
+  }
+});
 
-  it('distinguishes invited viewers and editors', () => {
-    expect(
-      resolveStoryAccess(invitation, {
-        authenticated: true,
-        role: 'user',
-        collaboratorRole: 'viewer',
-      }),
-    ).toEqual({ canRead: true, canEdit: false, canManage: false, canComment: true });
-    expect(
-      resolveStoryAccess(invitation, {
-        authenticated: true,
-        role: 'user',
-        collaboratorRole: 'editor',
-      }),
-    ).toEqual({ canRead: true, canEdit: true, canManage: false, canComment: true });
+it('supports public reading and authenticated editing without granting management', () => {
+  const settings: StoryAccessSettings = {
+    visibility: 'public',
+    editPolicy: 'authenticated',
+    commentPolicy: 'editors',
+  };
+  expect(resolveStoryAccess(settings, { authenticated: false })).toEqual({
+    canRead: true,
+    canEdit: false,
+    canManage: false,
+    canComment: false,
   });
+  expect(resolveStoryAccess(settings, { authenticated: true, role: 'user' })).toEqual({
+    canRead: true,
+    canEdit: true,
+    canManage: false,
+    canComment: true,
+  });
+});
 
-  it('keeps owner-only editing for the owner even with an editor grant', () => {
-    const editor = { authenticated: true, role: 'user', collaboratorRole: 'editor' } as const;
-    for (const visibility of ['invitation', 'authenticated', 'unlisted', 'public'] as const) {
-      expect(
-        resolveStoryAccess({ visibility, editPolicy: 'owner', commentPolicy: 'editors' }, editor),
-      ).toMatchObject({ canRead: true, canEdit: false, canComment: false });
-      expect(
-        resolveStoryAccess(
-          { visibility, editPolicy: 'collaborators', commentPolicy: 'editors' },
-          editor,
-        ).canEdit,
-      ).toBe(true);
-    }
-  });
-
-  it('supports public reading and authenticated editing without granting management', () => {
-    const settings: StoryAccessSettings = {
-      visibility: 'public',
-      editPolicy: 'authenticated',
-      commentPolicy: 'editors',
-    };
-    expect(resolveStoryAccess(settings, { authenticated: false })).toEqual({
-      canRead: true,
-      canEdit: false,
-      canManage: false,
-      canComment: false,
-    });
-    expect(resolveStoryAccess(settings, { authenticated: true, role: 'user' })).toEqual({
-      canRead: true,
-      canEdit: true,
-      canManage: false,
-      canComment: true,
-    });
-  });
-
-  it('does not let stale invitations bypass private visibility', () => {
-    expect(
-      resolveStoryAccess(defaultStoryAccess, {
-        authenticated: true,
-        role: 'user',
-        collaboratorRole: 'editor',
-      }),
-    ).toEqual({ canRead: false, canEdit: false, canManage: false, canComment: false });
-  });
+it('does not let stale invitations bypass private visibility', () => {
+  expect(
+    resolveStoryAccess(defaultStoryAccess, {
+      authenticated: true,
+      role: 'user',
+      collaboratorRole: 'editor',
+    }),
+  ).toEqual({ canRead: false, canEdit: false, canManage: false, canComment: false });
 });
 
 describe('story access coherence', () => {

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import type { DeliveredEmail, EmailMessage } from './email.service';
+import type { DeliveredEmail, EmailMessage } from './email.types';
 
 export interface TestEmailMessage extends EmailMessage, DeliveredEmail {
   createdAt: string;

@@ -50,47 +50,268 @@ function useCreationHandleRegistration(id: string, hasChild: boolean, hasParent:
 
 type NodeActionEvent = Pick<MouseEvent<HTMLDivElement>, 'preventDefault' | 'stopPropagation'>;
 
-export function InteractionNode({ id, data }: NodeProps<Node<InteractionNodeData>>) {
+function triggerKeyboardAction(
+  callback: (event: NodeActionEvent) => void,
+  event: KeyboardEvent<HTMLDivElement>,
+) {
+  if (event.key === 'Enter' || event.key === ' ') {
+    callback(event);
+  }
+}
+
+function RootTriggerMarker({
+  id,
+  triggerId,
+  selected,
+  onSelect,
+}: {
+  id: string;
+  triggerId: string | undefined;
+  selected: boolean;
+  onSelect: InteractionNodeData['onSelectRootTrigger'];
+}) {
   const { t } = useTranslation();
-  const d = data;
-  useCreationHandleRegistration(id, d.onCreateChild !== undefined, d.onCreateParent !== undefined);
-  const rootTriggerId = d.rootTriggerId;
+  if (triggerId === undefined || triggerId.length === 0) {
+    return null;
+  }
+  return (
+    <button
+      className={`root-trigger-marker nodrag nopan ${selected ? 'selected' : ''}`}
+      type="button"
+      data-trigger-drop-target="true"
+      data-interaction-id={id}
+      data-trigger-id={triggerId}
+      aria-label={t('graph.selectRootTrigger')}
+      title={t('graph.rootTrigger')}
+      onClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        onSelect?.(id, triggerId);
+      }}
+    />
+  );
+}
+
+function NodeCommentBadges({
+  id,
+  data,
+  entityTitle,
+}: {
+  id: string;
+  data: InteractionNodeData;
+  entityTitle: string;
+}) {
+  const { t } = useTranslation();
+  const rootTriggerId = data.rootTriggerId;
+  const rootCommentCount = data.rootTriggerCommentCount ?? 0;
+  const commentCount = data.commentCount ?? 0;
+  return (
+    <>
+      {rootTriggerId !== undefined && rootTriggerId.length > 0 && rootCommentCount > 0 ? (
+        <button
+          className="root-trigger-comment-badge nodrag nopan"
+          type="button"
+          aria-label={t('comments.openForTrigger', { count: rootCommentCount })}
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            data.onOpenComments?.('trigger', rootTriggerId);
+          }}
+        >
+          <span aria-hidden="true">◆</span>
+          {rootCommentCount}
+        </button>
+      ) : null}
+      {commentCount > 0 ? (
+        <button
+          className="node-comment-badge nodrag nopan"
+          type="button"
+          aria-label={t('comments.openForEntity', { count: commentCount, entity: entityTitle })}
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            data.onOpenComments?.('interaction', id);
+          }}
+        >
+          <span aria-hidden="true">◆</span>
+          {commentCount}
+        </button>
+      ) : null}
+    </>
+  );
+}
+
+function InteractionNodeTitle({
+  title,
+  authoredTitle,
+  needsChoiceLabel,
+  occurrenceCount,
+}: {
+  title: string;
+  authoredTitle: string;
+  needsChoiceLabel: boolean;
+  occurrenceCount: number;
+}) {
+  const { t } = useTranslation();
+  if (!title && !needsChoiceLabel) {
+    return null;
+  }
+  return (
+    <InteractionLabel
+      label={title}
+      className={`interaction-node-label${authoredTitle ? '' : ' interaction-label-fallback'}${
+        needsChoiceLabel ? ' choice-label-error' : ''
+      }`}
+      leadingIcon="→"
+      suffix={
+        <>
+          {needsChoiceLabel ? <ChoiceLabelErrorIcon /> : null}
+          {occurrenceCount > 0 ? (
+            <span
+              className="interaction-occurrence-count"
+              aria-label={t('graph.occurrences', { count: occurrenceCount })}
+            >
+              {occurrenceCount}
+            </span>
+          ) : null}
+        </>
+      }
+    />
+  );
+}
+
+function InteractionNodeEffects({ data }: { data: InteractionNodeData }) {
+  const { t } = useTranslation();
+  const statCount = data.statEffectCount ?? 0;
+  const itemCount = data.itemEffectCount ?? 0;
+  if (statCount === 0 && itemCount === 0) {
+    return null;
+  }
+  return (
+    <div
+      className="interaction-node-effects"
+      role="group"
+      aria-label={t('interactionInspector.effects')}
+    >
+      {statCount > 0 ? (
+        <div
+          className="interaction-node-effect"
+          role="img"
+          aria-label={`${t('interactionInspector.statEffects')}: ${statCount}`}
+          title={t('interactionInspector.statEffects')}
+        >
+          <i className="interaction-node-effect-icon" aria-hidden="true">
+            Δ
+          </i>
+          {statCount}
+        </div>
+      ) : null}
+      {itemCount > 0 ? (
+        <div
+          className="interaction-node-effect"
+          role="img"
+          aria-label={`${t('interactionInspector.itemEffects')}: ${itemCount}`}
+          title={t('interactionInspector.itemEffects')}
+        >
+          <i className="interaction-node-effect-icon" aria-hidden="true">
+            ◇
+          </i>
+          {itemCount}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function CreationHandle({
+  id,
+  data,
+  kind,
+}: {
+  id: string;
+  data: InteractionNodeData;
+  kind: 'parent' | 'child';
+}) {
+  const { t } = useTranslation();
+  const isParent = kind === 'parent';
+  const onCreate = isParent ? data.onCreateParent : data.onCreateChild;
+  if (onCreate === undefined) {
+    return null;
+  }
+  const label = isParent ? t('graph.createSourceOrTrigger') : t('graph.createChild');
+  const create = (event: NodeActionEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    onCreate(id);
+  };
+  return (
+    <Handle
+      type={isParent ? 'target' : 'source'}
+      id={isParent ? 'create-source-input' : 'interaction-output'}
+      position={isParent ? Position.Top : Position.Bottom}
+      className={`node-create node-create-${kind} nodrag nopan`}
+      data-onboarding-target={
+        isParent ? undefined : data.onboardingBranchAdd === true ? 'branch-add' : undefined
+      }
+      role="button"
+      tabIndex={0}
+      aria-label={label}
+      title={label}
+      onClick={create}
+      onKeyDown={(event) => {
+        triggerKeyboardAction(create, event);
+      }}
+    >
+      +
+    </Handle>
+  );
+}
+
+function RoutingHandles({ type }: { type: 'source' | 'target' }) {
+  return (
+    <>
+      {routingHandles.map((position) => (
+        <Handle
+          key={`${type}-${position}`}
+          type={type}
+          id={`routing-${type === 'target' ? 'input' : 'output'}-${position}`}
+          position={position}
+          className="routing-handle"
+          isConnectable={false}
+        />
+      ))}
+    </>
+  );
+}
+
+function useInteractionNodePresentation(data: InteractionNodeData) {
+  const { t } = useTranslation();
+  const rootTriggerId = data.rootTriggerId;
   const fallbackTitle = t(
     rootTriggerId !== undefined && rootTriggerId.length > 0
       ? 'interactionInspector.startTitlePlaceholder'
       : 'interactionInspector.newTitlePlaceholder',
   );
-  const authoredTitle = d.title.trim();
-  const needsChoiceLabel = d.needsChoiceLabel === true && !authoredTitle;
+  const authoredTitle = data.title.trim();
+  const needsChoiceLabel = data.needsChoiceLabel === true && !authoredTitle;
   const title =
     authoredTitle || (rootTriggerId !== undefined && rootTriggerId.length > 0 ? fallbackTitle : '');
-  const commentEntityTitle = authoredTitle || fallbackTitle;
-  const characters = d.characters ?? [];
-  const createParent = (event: NodeActionEvent) => {
-    event.preventDefault();
-    event.stopPropagation();
-    d.onCreateParent?.(id);
+  return {
+    rootTriggerId,
+    fallbackTitle,
+    authoredTitle,
+    needsChoiceLabel,
+    title,
+    commentEntityTitle: authoredTitle || fallbackTitle,
+    characters: data.characters ?? [],
   };
-  const createChild = (event: NodeActionEvent) => {
-    event.preventDefault();
-    event.stopPropagation();
-    d.onCreateChild?.(id);
-  };
-  const selectRootTrigger = (event: MouseEvent<HTMLButtonElement>) => {
-    if (rootTriggerId === undefined || rootTriggerId.length === 0) {
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-    d.onSelectRootTrigger?.(id, rootTriggerId);
-  };
-  const triggerKeyboardAction =
-    (callback: (event: NodeActionEvent) => void) => (event: KeyboardEvent<HTMLDivElement>) => {
-      if (event.key !== 'Enter' && event.key !== ' ') {
-        return;
-      }
-      callback(event);
-    };
+}
+
+export function InteractionNode({ id, data }: NodeProps<Node<InteractionNodeData>>) {
+  const d = data;
+  useCreationHandleRegistration(id, d.onCreateChild !== undefined, d.onCreateParent !== undefined);
+  const { rootTriggerId, authoredTitle, needsChoiceLabel, title, commentEntityTitle, characters } =
+    useInteractionNodePresentation(d);
 
   return (
     <div
@@ -98,101 +319,21 @@ export function InteractionNode({ id, data }: NodeProps<Node<InteractionNodeData
       data-onboarding-target="interaction"
       data-testid="interaction-node"
     >
-      {rootTriggerId !== undefined && rootTriggerId.length > 0 ? (
-        <button
-          className={`root-trigger-marker nodrag nopan ${d.rootTriggerSelected === true ? 'selected' : ''}`}
-          type="button"
-          data-trigger-drop-target="true"
-          data-interaction-id={id}
-          data-trigger-id={rootTriggerId}
-          aria-label={t('graph.selectRootTrigger')}
-          title={t('graph.rootTrigger')}
-          onClick={selectRootTrigger}
-        />
-      ) : null}
-      {rootTriggerId !== undefined &&
-      rootTriggerId.length > 0 &&
-      (d.rootTriggerCommentCount ?? 0) > 0 ? (
-        <button
-          className="root-trigger-comment-badge nodrag nopan"
-          type="button"
-          aria-label={t('comments.openForTrigger', { count: d.rootTriggerCommentCount })}
-          onClick={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            d.onOpenComments?.('trigger', rootTriggerId);
-          }}
-        >
-          <span aria-hidden="true">◆</span>
-          {d.rootTriggerCommentCount}
-        </button>
-      ) : null}
-      {(d.commentCount ?? 0) > 0 ? (
-        <button
-          className="node-comment-badge nodrag nopan"
-          type="button"
-          aria-label={t('comments.openForEntity', {
-            count: d.commentCount,
-            entity: commentEntityTitle,
-          })}
-          onClick={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            d.onOpenComments?.('interaction', id);
-          }}
-        >
-          <span aria-hidden="true">◆</span>
-          {d.commentCount}
-        </button>
-      ) : null}
-      {d.onCreateParent ? (
-        <Handle
-          type="target"
-          id="create-source-input"
-          position={Position.Top}
-          className="node-create node-create-parent nodrag nopan"
-          role="button"
-          tabIndex={0}
-          aria-label={t('graph.createSourceOrTrigger')}
-          title={t('graph.createSourceOrTrigger')}
-          onClick={createParent}
-          onKeyDown={triggerKeyboardAction(createParent)}
-        >
-          +
-        </Handle>
-      ) : null}
-      {routingHandles.map((position) => (
-        <Handle
-          key={`input-${position}`}
-          type="target"
-          id={`routing-input-${position}`}
-          position={position}
-          className="routing-handle"
-          isConnectable={false}
-        />
-      ))}
-      {title || needsChoiceLabel ? (
-        <InteractionLabel
-          label={title}
-          className={`interaction-node-label${authoredTitle ? '' : ' interaction-label-fallback'}${
-            needsChoiceLabel ? ' choice-label-error' : ''
-          }`}
-          leadingIcon="→"
-          suffix={
-            <>
-              {needsChoiceLabel ? <ChoiceLabelErrorIcon /> : null}
-              {(d.occurrenceCount ?? 0) > 0 ? (
-                <span
-                  className="interaction-occurrence-count"
-                  aria-label={t('graph.occurrences', { count: d.occurrenceCount })}
-                >
-                  {d.occurrenceCount}
-                </span>
-              ) : null}
-            </>
-          }
-        />
-      ) : null}
+      <RootTriggerMarker
+        id={id}
+        triggerId={rootTriggerId}
+        selected={d.rootTriggerSelected === true}
+        onSelect={d.onSelectRootTrigger}
+      />
+      <NodeCommentBadges id={id} data={d} entityTitle={commentEntityTitle} />
+      <CreationHandle id={id} data={d} kind="parent" />
+      <RoutingHandles type="target" />
+      <InteractionNodeTitle
+        title={title}
+        authoredTitle={authoredTitle}
+        needsChoiceLabel={needsChoiceLabel}
+        occurrenceCount={d.occurrenceCount ?? 0}
+      />
       {d.location || characters.length > 0 ? (
         <InteractionContext location={d.location} characters={characters} variant="graph" />
       ) : null}
@@ -202,67 +343,9 @@ export function InteractionNode({ id, data }: NodeProps<Node<InteractionNodeData
           .replace(/\s+/g, ' ')
           .trim()}
       </span>
-      {(d.statEffectCount ?? 0) > 0 || (d.itemEffectCount ?? 0) > 0 ? (
-        <div
-          className="interaction-node-effects"
-          role="group"
-          aria-label={t('interactionInspector.effects')}
-        >
-          {(d.statEffectCount ?? 0) > 0 ? (
-            <div
-              className="interaction-node-effect"
-              role="img"
-              aria-label={`${t('interactionInspector.statEffects')}: ${d.statEffectCount}`}
-              title={t('interactionInspector.statEffects')}
-            >
-              <i className="interaction-node-effect-icon" aria-hidden="true">
-                Δ
-              </i>
-              {d.statEffectCount}
-            </div>
-          ) : null}
-          {(d.itemEffectCount ?? 0) > 0 ? (
-            <div
-              className="interaction-node-effect"
-              role="img"
-              aria-label={`${t('interactionInspector.itemEffects')}: ${d.itemEffectCount}`}
-              title={t('interactionInspector.itemEffects')}
-            >
-              <i className="interaction-node-effect-icon" aria-hidden="true">
-                ◇
-              </i>
-              {d.itemEffectCount}
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-      {d.onCreateChild ? (
-        <Handle
-          type="source"
-          id="interaction-output"
-          position={Position.Bottom}
-          className="node-create node-create-child nodrag nopan"
-          data-onboarding-target={d.onboardingBranchAdd === true ? 'branch-add' : undefined}
-          role="button"
-          tabIndex={0}
-          aria-label={t('graph.createChild')}
-          title={t('graph.createChild')}
-          onClick={createChild}
-          onKeyDown={triggerKeyboardAction(createChild)}
-        >
-          +
-        </Handle>
-      ) : null}
-      {routingHandles.map((position) => (
-        <Handle
-          key={`output-${position}`}
-          type="source"
-          id={`routing-output-${position}`}
-          position={position}
-          className="routing-handle"
-          isConnectable={false}
-        />
-      ))}
+      <InteractionNodeEffects data={d} />
+      <CreationHandle id={id} data={d} kind="child" />
+      <RoutingHandles type="source" />
     </div>
   );
 }

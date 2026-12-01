@@ -1,9 +1,11 @@
 import type { ConditionalTextBlock, TriggerCondition } from '@paralleax/shared';
 import { useState } from 'react';
-import type { RichTextEditorDrafts } from './richTextEditorTypes';
-import type { ConditionalEdit, EditingLink, EditingVariable } from './richTextEditorTypes';
-
-const EMPTY_BLOCKS: ConditionalTextBlock[] = [];
+import type {
+  RichTextEditorDrafts,
+  ConditionalEdit,
+  EditingLink,
+  EditingVariable,
+} from './richTextEditorTypes';
 
 export function useRichTextEditorDrafts(conditionalTextBlocks: ConditionalTextBlock[]) {
   const [editingVariable, setEditingVariable] = useState<EditingVariable>();
@@ -19,7 +21,7 @@ export function useRichTextEditorDrafts(conditionalTextBlocks: ConditionalTextBl
     setLinkSelectionText,
     conditionalEdit,
     setConditionalEdit,
-    currentCondition: currentConditionFor(conditionalEdit, conditionalTextBlocks ?? EMPTY_BLOCKS),
+    currentCondition: currentConditionFor(conditionalEdit, conditionalTextBlocks),
   } satisfies RichTextEditorDrafts & { currentCondition?: TriggerCondition };
 }
 

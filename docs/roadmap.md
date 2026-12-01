@@ -1,6 +1,6 @@
 # Roadmap
 
-Status reviewed: 2026-11-20.
+Status reviewed: 2026-11-25.
 
 This page answers one question: **what comes next, and in which order?** It is
 deliberately short. What exists today is in [Current scope](current-scope.md).
@@ -13,6 +13,85 @@ Product positioning, the audience hypothesis, and the competitive context are in
 [Production readiness](production-readiness.md); implementation debt is in the
 [Code quality backlog](code-quality-backlog.md).
 
+## Priority decision, 2026-11-25
+
+Task 8 is split into two deliveries. The alpha first lot returns complete counts
+and up to 50 diagnostics, prioritizing errors, without retaining a server report.
+The interface identifies a truncated preview. Full report download with bounded
+memory remains a separate follow-up, to start after the first lot is validated.
+The preview does not satisfy the original complete-report acceptance criterion.
+
+## Priority decision, 2026-11-23
+
+**Full co-editing and character-centred views become the first two product
+priorities after the open-alpha prerequisites.** The project owner decided this
+while preparing the La Prépa pitch. They no longer wait on collected feedback.
+
+1. **Full co-editing**
+   ([PAR-27](https://linear.app/paralleax/issue/PAR-27)): field-scoped text
+   merging per [ADR-034](decisions/ADR-034-collaborative-offline-authoring.md),
+   collaborator presence, and Story events distributed across several API
+   instances. Today's live synchronisation reloads the Story only for clients of
+   the same API process ([Current scope](current-scope.md)).
+2. **Character-centred views and NPC routes**
+   ([PAR-28](https://linear.app/paralleax/issue/PAR-28)): the character
+   projection of the [Workbench](workbench.md), showing where a character
+   appears, which routes are open to them, which conditions block them, and
+   their state along a simulated journey. Autonomous NPC behaviour stays out of
+   scope.
+
+Consequences:
+
+- The open-alpha sequence in [Now](#now) (tasks 2, 5, 8, 11, then 9) keeps its
+  order and stays first.
+- Collaboration is not the main differentiator: Arcweave is ahead on real-time
+  collaboration ([Positioning](positioning.md#competitive-landscape)). Full
+  co-editing is a baseline that teams expect; character views carry the
+  differentiation, together with explainable availability.
+- Until PAR-27 ships, public material says "live synchronisation", not
+  "real-time co-editing". Until PAR-28 ships, character views are presented as
+  in development.
+- Engine-oriented export and the other items under
+  [Proposed, not yet decided](#proposed-not-yet-decided) stay behind these two.
+
+## Priority decision, 2026-11-21
+
+**The local MCP prototype passed its functional test; the safe-writes stage is
+engaged.** The project owner validated the prototype functionally. The
+commissioned next step is the editorial change batch foundation
+([ADR-050](decisions/ADR-050-editorial-change-batches.md),
+[Story change batches](story-changes.md)): preview, diff and atomic commit
+against a known revision, exposed in the local MCP server, which no longer
+writes directly.
+
+Consequences:
+
+- The batch contract is provider-neutral: the editor, imports and tests can use
+  it; it is not an assistant-specific path.
+- It does not displace the open-alpha sequence below, starting with the
+  valuable-project safety gate (P0). It reuses the existing transaction,
+  history and editor rules, and the MCP server stays local and development-only.
+- OAuth and remote MCP remain unplanned until a later decision. Deletion and
+  the remaining context-entity operations wait until preview and review are
+  proven in use.
+
+**Update, 2026-11-22.** The project owner commissioned characters and locations
+as operations of the same batch contract (`create_character`, `update_character`,
+`create_location`, `update_location`), with temporary references in interaction
+`locationId` and `characterIds` and in `characterId` and `locationId` conditions.
+This narrows the "context-entity operations wait" consequence above to groups,
+stats and items; deletion stays out of scope. No new MCP tool and no new
+preview/commit mechanism.
+
+**Update, 2026-11-23.** The project owner commissioned stat definitions,
+assignments and their use in effects and conditions as operations of the same
+batch contract ([ADR-050 amendment](decisions/ADR-050-editorial-change-batches.md)),
+as a targeted MCP task delivered in two pull requests: definitions,
+assignments, temporary references, literal effects and conditions first;
+references in expressions and item-related cases later. It does not displace
+the open-alpha prerequisites (tasks 2, 5, 8 and 11). Groups and items remain
+unsupported by batches; deletion stays out of scope.
+
 ## Priority decision, 2026-11-20
 
 **A private, local MCP prototype exists; external agent integration stays a
@@ -20,11 +99,11 @@ Post-V1 direction and is not delivered to users.** The task that commissioned
 the prototype required write tools, which deviates from the planned read-only
 first stage ([ADR-047](decisions/ADR-047-local-mcp-adapter-over-http-api.md)).
 
-| Stage                                                       | Status                                      |
-| ----------------------------------------------------------- | ------------------------------------------- |
-| Local MCP prototype, read and write ([guide](mcp.md))       | Implemented, being finalized                |
-| Safe writes: preview, diff, commit against a known revision | Required before any wider release           |
-| Remote MCP with delegated authentication (OAuth)            | To plan if the functional test justifies it |
+| Stage                                                       | Status                                                          |
+| ----------------------------------------------------------- | --------------------------------------------------------------- |
+| Local MCP prototype, read and write ([guide](mcp.md))       | Implemented, validated functionally on 2026-11-21               |
+| Safe writes: preview, diff, commit against a known revision | Implemented for Interactions and Triggers (2026-11-21, ADR-050) |
+| Remote MCP with delegated authentication (OAuth)            | Not planned yet                                                 |
 
 Consequences:
 
@@ -100,7 +179,7 @@ feedback.
 | ---------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | 2          | Complete confirmed Lot A quick fixes                       | 1 of 3 implemented (Story deletion confirmation, still untested); localized default Interaction text and the "add a choice" wording remain   |
 | 5          | Complete the valuable-project safety gate (P0)             | To do: legacy-data migration test, scheduled encrypted off-host `pg_dump` and restore drill, staging and HTTPS verification                  |
-| 8          | Deliver import reports without server-side retention       | To do: send the full report to the browser, keep no server copy, drop the 7-day retention promise                                            |
+| 8          | Deliver import diagnostics without server-side retention   | First lot: bounded preview; full bounded-memory download is a separate follow-up                                                             |
 | 11         | Make the Interaction inspector legible                     | To do: mockup validated by the author first, then implementation                                                                             |
 | 9          | Open the creator alpha                                     | After 2, 5, 8 and 11: close the open-alpha gates, rehearse manual account export/deletion, configure the feedback survey, publish the notice |
 | 10         | Triage feedback and ship the next improvement it points to | Continuous, from 9                                                                                                                           |
@@ -123,12 +202,30 @@ not depend on those adapters.
 - Representative round-trip, invalid-input and cross-database checks exercise the
   supported content and references. Compatibility is explicit and versioned.
 
-### 2. Durable Story-level collaboration groundwork
+### 2. Full co-editing
 
-Unchanged from the milestone detail (V0.3 / V0.8): field-scoped concurrency and
-text merging per [ADR-034](decisions/ADR-034-collaborative-offline-authoring.md),
-when collected feedback shows that the current invalidate-and-
-reload model blocks real teams.
+Promoted by the 2026-11-23 decision
+([PAR-27](https://linear.app/paralleax/issue/PAR-27)): field-scoped concurrency
+and text merging per
+[ADR-034](decisions/ADR-034-collaborative-offline-authoring.md), collaborator
+presence, and Story events distributed across API instances. It no longer waits
+on collected feedback. A durable offline authoring queue stays out of scope.
+
+- Acceptance: two authors edit the same Story, including the same text field,
+  through two different API instances, without lost changes or a blocking
+  reload.
+
+### 3. Character-centred views and NPC routes
+
+Promoted by the 2026-11-23 decision
+([PAR-28](https://linear.app/paralleax/issue/PAR-28)): the character projection
+of the [Workbench](workbench.md), built on the existing characters, stats,
+inventories and nested items.
+
+- Acceptance: on a Story of at least 300 Interactions, an author who did not
+  write it can follow one NPC's possible route and explain why a scene is
+  unavailable to that character (the
+  [product test](positioning.md#product-test) task).
 
 ## Proposed, not yet decided
 

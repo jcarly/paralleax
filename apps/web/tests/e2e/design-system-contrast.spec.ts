@@ -127,9 +127,8 @@ test('applies the focus and help contrast to the rendered Simulation Editor', as
       await route.fulfill({ json: { progress: null } });
       return;
     }
-    await route.fulfill({
-      json: { state: route.request().postDataJSON(), updatedAt: '2026-10-24T09:00:00.000Z' },
-    });
+    const state: unknown = route.request().postDataJSON();
+    await route.fulfill({ json: { state, updatedAt: '2026-10-24T09:00:00.000Z' } });
   });
   await page.route('**/api/stories/story-1/progress/saves', (route) => route.fulfill({ json: [] }));
   await page.addInitScript(() => {
@@ -140,6 +139,7 @@ test('applies the focus and help contrast to the rendered Simulation Editor', as
 
   await expect(page.locator('.simulation-body-preview .story-body')).toBeVisible();
   await page.locator('.simulation-body-preview').focus();
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('textbox', { name: 'Current interaction content' })).toBeVisible();
   await expectTextContrast(page.locator('.simulation-controls small'), 4.5);
   const richTextSurface = page.getByRole('textbox', { name: 'Current interaction content' });
@@ -153,9 +153,9 @@ test('applies the focus and help contrast to the rendered Simulation Editor', as
 async function expectTextContrast(locator: Locator, minimum: number) {
   await expect
     .poll(async () => {
-      const colors = await locator.evaluate((element) => {
+      const colors = await locator.evaluate<[string, string]>((element) => {
         const foreground = getComputedStyle(element).color;
-        let surface: HTMLElement | null = element as HTMLElement;
+        let surface: Element | null = element;
         let background = 'rgba(0, 0, 0, 0)';
         while (surface && background === 'rgba(0, 0, 0, 0)') {
           background = getComputedStyle(surface).backgroundColor;
@@ -169,7 +169,7 @@ async function expectTextContrast(locator: Locator, minimum: number) {
 }
 
 async function expectPlaceholderContrast(locator: Locator, minimum: number) {
-  const colors = await locator.evaluate((element: HTMLInputElement) => {
+  const colors = await locator.evaluate<[string, string]>((element) => {
     return [
       getComputedStyle(element, '::placeholder').color,
       getComputedStyle(element).backgroundColor,
@@ -180,7 +180,7 @@ async function expectPlaceholderContrast(locator: Locator, minimum: number) {
 }
 
 async function expectBorderContrast(locator: Locator, minimum: number) {
-  const colors = await locator.evaluate((element) => {
+  const colors = await locator.evaluate<[string, string]>((element) => {
     const style = getComputedStyle(element);
     return [style.borderTopColor, style.backgroundColor];
   });
@@ -194,7 +194,7 @@ async function expectKeyboardFocusRing(locator: Locator) {
     .toContain('rgb(47, 98, 80)');
   const ring = await locator.evaluate((element) => {
     const style = getComputedStyle(element);
-    let surfaceElement: HTMLElement | null = element as HTMLElement;
+    let surfaceElement: Element | null = element;
     let background = 'rgba(0, 0, 0, 0)';
     while (surfaceElement && background === 'rgba(0, 0, 0, 0)') {
       background = getComputedStyle(surfaceElement).backgroundColor;

@@ -1,9 +1,20 @@
 import { vi, type Mock } from 'vitest';
+import type { api } from '../api';
 
-type StoryApiKey = keyof typeof import('../api').api;
+type StoryApiKey = keyof typeof api;
 type StoryApiMock = Partial<Record<StoryApiKey, Mock>>;
 
 export function createStoryApiMock() {
+  return {
+    ...createStoryProjectionMocks(),
+    ...createStoryProgressMocks(),
+    ...createStoryMutationMocks(),
+    ...createStoryAccessMocks(),
+    ...createCommentMocks(),
+  } satisfies StoryApiMock;
+}
+
+function createStoryProjectionMocks(): StoryApiMock {
   return {
     getStory: vi.fn(),
     getStoryRuntimeBootstrap: vi.fn(),
@@ -15,6 +26,11 @@ export function createStoryApiMock() {
     getStoryEditorTriggerPage: vi.fn(),
     getStoryEditorInteractionContentPage: vi.fn(),
     getStoryEditorTriggerContentPage: vi.fn(),
+  };
+}
+
+function createStoryProgressMocks(): StoryApiMock {
+  return {
     getStoryHistory: vi.fn(),
     undoStoryChange: vi.fn(),
     redoStoryChange: vi.fn(),
@@ -26,6 +42,11 @@ export function createStoryApiMock() {
     createReaderSave: vi.fn(),
     updateReaderSave: vi.fn(),
     deleteReaderSave: vi.fn(),
+  };
+}
+
+function createStoryMutationMocks(): StoryApiMock {
+  return {
     createInteraction: vi.fn(),
     updateInteraction: vi.fn(),
     deleteInteraction: vi.fn(),
@@ -36,12 +57,6 @@ export function createStoryApiMock() {
     deleteGroup: vi.fn(),
     updateGraphDecoration: vi.fn(),
     deleteGraphDecoration: vi.fn(),
-    getStoryAccess: vi.fn(),
-    updateStoryAccess: vi.fn(),
-    setStoryCollaborator: vi.fn(),
-    removeStoryCollaborator: vi.fn(),
-    renameStory: vi.fn(),
-    updateStory: vi.fn(),
     addTrigger: vi.fn(),
     updateTrigger: vi.fn(),
     deleteTrigger: vi.fn(),
@@ -56,6 +71,22 @@ export function createStoryApiMock() {
     createCharacterStat: vi.fn(),
     updateCharacterStat: vi.fn(),
     createCharacterItem: vi.fn(),
+  };
+}
+
+function createStoryAccessMocks(): StoryApiMock {
+  return {
+    getStoryAccess: vi.fn(),
+    updateStoryAccess: vi.fn(),
+    setStoryCollaborator: vi.fn(),
+    removeStoryCollaborator: vi.fn(),
+    renameStory: vi.fn(),
+    updateStory: vi.fn(),
+  };
+}
+
+function createCommentMocks(): StoryApiMock {
+  return {
     listCommentThreads: vi.fn(),
     createCommentThread: vi.fn(),
     addCommentMessage: vi.fn(),
@@ -63,5 +94,5 @@ export function createStoryApiMock() {
     updateCommentThreadAnchor: vi.fn(),
     deleteCommentThread: vi.fn(),
     restoreCommentThread: vi.fn(),
-  } satisfies StoryApiMock;
+  };
 }

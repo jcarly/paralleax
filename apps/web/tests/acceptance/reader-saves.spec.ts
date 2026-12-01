@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import {
   editInteraction,
   expectSuccessful,
@@ -9,7 +9,12 @@ import {
 test('reader, simulation, and manual save slots resume independently', async ({ page }) => {
   test.setTimeout(420_000);
   const { storyId } = await registerAndCreateStory(page, 'Save slots');
+  await createReaderManualSave(page, storyId);
+  await restartReaderAutosave(page, storyId);
+  await restoreManualSaveInSimulation(page, storyId);
+});
 
+async function createReaderManualSave(page: Page, storyId: string) {
   await editInteraction(page, 'Start', 'Opening', 'The journey starts.');
   await editInteraction(page, 'New interaction', 'Arrival', 'The journey is complete.');
 
@@ -44,18 +49,26 @@ test('reader, simulation, and manual save slots resume independently', async ({ 
   await expectSuccessful(manualSave);
   await expect(saveDialog.getByText('At the arrival')).toBeVisible();
   await saveDialog.getByRole('button', { name: 'Close saves' }).click();
+}
 
+async function restartReaderAutosave(page: Page, storyId: string) {
   const readerRestart = waitForApiResponse(
     page,
     'DELETE',
     new RegExp(`/api/stories/${storyId}/progress$`),
   );
-  progressSave = waitForApiResponse(page, 'PATCH', new RegExp(`/api/stories/${storyId}/progress$`));
+  const progressSave = waitForApiResponse(
+    page,
+    'PATCH',
+    new RegExp(`/api/stories/${storyId}/progress$`),
+  );
   await page.getByRole('button', { name: 'Restart' }).click();
   await expectSuccessful(readerRestart);
   await expectSuccessful(progressSave);
   await expect(page.getByRole('heading', { name: 'Opening' })).toBeVisible();
+}
 
+async function restoreManualSaveInSimulation(page: Page, storyId: string) {
   await page.goto(`/stories/${storyId}/play?mode=simulation`);
   await expect(page.getByText('Simulation', { exact: true })).toBeVisible();
   await expect(page.getByLabel('Current interaction title')).toHaveCount(0);
@@ -103,4 +116,4 @@ test('reader, simulation, and manual save slots resume independently', async ({ 
       .locator('article')
       .filter({ hasText: 'At the arrival' }),
   ).toBeVisible();
-});
+}

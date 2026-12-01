@@ -6,6 +6,24 @@ import {
 import { useTranslation } from 'react-i18next';
 import { CommentDiscussionCard, CommentDraftCard } from './CommentDiscussionCard';
 
+type ContextualCommentsRailProps = {
+  threads: StoryCommentThread[];
+  selectedThreadId?: string;
+  draftAnchor?: Exclude<CommentAnchor, { kind: 'canvas' }>;
+  error: string;
+  canComment: boolean;
+  canManageThread: (thread: StoryCommentThread) => boolean;
+  canDeleteThread?: (thread: StoryCommentThread) => boolean;
+  onSelect: (threadId: string | undefined) => void;
+  onCreate: (body: string) => Promise<StoryCommentThread | undefined>;
+  onCancelDraft: () => void;
+  onReply: (threadId: string, body: string) => Promise<StoryCommentThread | undefined>;
+  onStatus: (threadId: string, status: StoryCommentThread['status']) => Promise<unknown>;
+  onDelete?: (threadId: string) => Promise<unknown> | void;
+  onReattach?: (threadId: string) => Promise<unknown>;
+  onClose: () => void;
+};
+
 export function ContextualCommentsRail({
   threads,
   selectedThreadId,
@@ -21,23 +39,7 @@ export function ContextualCommentsRail({
   onStatus,
   onDelete,
   onReattach,
-}: {
-  threads: StoryCommentThread[];
-  selectedThreadId?: string;
-  draftAnchor?: Exclude<CommentAnchor, { kind: 'canvas' }>;
-  error: string;
-  canComment: boolean;
-  canManageThread: (thread: StoryCommentThread) => boolean;
-  canDeleteThread?: (thread: StoryCommentThread) => boolean;
-  onSelect: (threadId: string | undefined) => void;
-  onCreate: (body: string) => Promise<unknown>;
-  onCancelDraft: () => void;
-  onReply: (threadId: string, body: string) => Promise<unknown>;
-  onStatus: (threadId: string, status: StoryCommentThread['status']) => Promise<unknown>;
-  onDelete?: (threadId: string) => Promise<unknown> | void;
-  onReattach?: (threadId: string) => Promise<unknown>;
-  onClose: () => void;
-}) {
+}: ContextualCommentsRailProps) {
   const { t } = useTranslation();
 
   return (
@@ -54,30 +56,71 @@ export function ContextualCommentsRail({
           onCancel={onCancelDraft}
         />
       ) : null}
-      {threads.map((thread) => (
-        <CommentDiscussionCard
-          key={thread.id}
-          thread={thread}
-          expanded={thread.id === selectedThreadId}
-          canComment={canComment}
-          canManageThread={canManageThread(thread)}
-          canDeleteThread={canDeleteThread(thread)}
-          onExpand={() => {
-            onSelect(thread.id);
-          }}
-          onCollapse={() => {
-            onSelect(undefined);
-          }}
-          onReply={(body) => onReply(thread.id, body)}
-          onStatus={(status) => onStatus(thread.id, status)}
-          onDelete={onDelete ? () => onDelete(thread.id) : undefined}
-          onReattach={
-            thread.detached === true && onReattach ? () => onReattach(thread.id) : undefined
-          }
-        />
-      ))}
+      <ContextualCommentThreads
+        props={{
+          threads,
+          selectedThreadId,
+          canComment,
+          canManageThread,
+          canDeleteThread,
+          onSelect,
+          onReply,
+          onStatus,
+          onDelete,
+          onReattach,
+        }}
+      />
     </aside>
   );
+}
+
+function ContextualCommentThreads({
+  props,
+}: {
+  props: Pick<
+    ContextualCommentsRailProps,
+    | 'threads'
+    | 'selectedThreadId'
+    | 'canComment'
+    | 'canManageThread'
+    | 'canDeleteThread'
+    | 'onSelect'
+    | 'onReply'
+    | 'onStatus'
+    | 'onDelete'
+    | 'onReattach'
+  >;
+}) {
+  return props.threads.map((thread) => (
+    <CommentDiscussionCard
+      key={thread.id}
+      thread={thread}
+      expanded={thread.id === props.selectedThreadId}
+      canComment={props.canComment}
+      canManageThread={props.canManageThread(thread)}
+      canDeleteThread={props.canDeleteThread?.(thread) ?? false}
+      onExpand={() => {
+        props.onSelect(thread.id);
+      }}
+      onCollapse={() => {
+        props.onSelect(undefined);
+      }}
+      onReply={(body) => props.onReply(thread.id, body)}
+      onStatus={(status) => props.onStatus(thread.id, status)}
+      onDelete={props.onDelete ? () => props.onDelete?.(thread.id) : undefined}
+      onReattach={getReattachHandler(thread, props.onReattach)}
+    />
+  ));
+}
+
+function getReattachHandler(
+  thread: StoryCommentThread,
+  onReattach: ContextualCommentsRailProps['onReattach'],
+) {
+  if (thread.detached !== true || !onReattach) {
+    return undefined;
+  }
+  return () => onReattach(thread.id);
 }
 
 function anchorDescription(

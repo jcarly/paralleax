@@ -1,5 +1,6 @@
 import * as sanitizeHtml from 'sanitize-html';
 import {
+  isNonEmptyString,
   resolveStatInterpolationTarget,
   type NativeStoryIdMaps,
   type Story,
@@ -154,7 +155,7 @@ function createSanitizerOptions(
     allowedIframeHostnames: ALLOWED_IFRAME_HOSTNAMES,
     exclusiveFilter: ({ tag, attribs }) =>
       (tag === 'div' || tag === 'span') &&
-      attribs['data-rich-text-conditional-controls'] !== undefined,
+      Object.hasOwn(attribs, 'data-rich-text-conditional-controls'),
     onOpenTag: (tagName, attributes) => {
       trackInertMarkerOpen(tagName, attributes, markerState);
       visit?.(tagName, attributes);
@@ -234,15 +235,15 @@ function trackInertMarkerClose(tagName: string, markerState: InertMarkerState) {
   if (tagName !== 'span') {
     return;
   }
-  if (markerState.spanStack.pop()) {
+  if (markerState.spanStack.pop() !== undefined) {
     markerState.depth -= 1;
   }
 }
 
 function hasInertMarkerAttribute(attributes: sanitizeHtml.Attributes) {
   return (
-    attributes['data-stat-value'] !== undefined ||
-    attributes['data-interaction-link-target'] !== undefined
+    Object.hasOwn(attributes, 'data-stat-value') ||
+    Object.hasOwn(attributes, 'data-interaction-link-target')
   );
 }
 
@@ -324,7 +325,9 @@ function transformSpanTag(
 }
 
 function isUnknownInteractionTarget(target: string | undefined, story: Story | undefined) {
-  return Boolean(target && story && !story.interactions.some(({ id }) => id === target));
+  return Boolean(
+    isNonEmptyString(target) && story && !story.interactions.some(({ id }) => id === target),
+  );
 }
 
 function compileStatInterpolationText(text: string, story: Story): string {
@@ -333,7 +336,7 @@ function compileStatInterpolationText(text: string, story: Story): string {
     if (!target) {
       return source;
     }
-    const itemAttribute = target.itemId
+    const itemAttribute = isNonEmptyString(target.itemId)
       ? ` data-stat-item="${escapeHtmlAttribute(target.itemId)}"`
       : '';
     return `<span contenteditable="false" data-stat-value="${escapeHtmlAttribute(target.assignment.id)}"${itemAttribute}>${source}</span>`;
@@ -356,9 +359,8 @@ function decodeHtmlEntity(entity: string): string {
     '&apos;': "'",
     '&nbsp;': '\u00a0',
   };
-  const named = namedEntities[normalized];
-  if (named !== undefined) {
-    return named;
+  if (Object.hasOwn(namedEntities, normalized)) {
+    return namedEntities[normalized];
   }
   const radix = normalized.startsWith('&#x') ? 16 : 10;
   const digits = normalized.slice(radix === 16 ? 3 : 2, -1);

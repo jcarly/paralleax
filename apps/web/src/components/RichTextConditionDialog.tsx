@@ -23,14 +23,6 @@ export function RichTextConditionDialog({
   const { t } = useTranslation();
   const [condition, setCondition] = useState(initialCondition);
   const isEditing = mode === 'edit';
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (condition) {
-      onConfirm(condition);
-    }
-  }
-
   return (
     <RichTextEditorDialog
       className="rich-text-condition-dialog"
@@ -41,34 +33,99 @@ export function RichTextConditionDialog({
       title={t(isEditing ? 'richText.editConditionTitle' : 'richText.addConditionTitle')}
       onCancel={onCancel}
     >
-      <form className="rich-text-condition-form" onSubmit={submit}>
-        {condition ? (
-          <div className="condition rich-text-condition-fields">
-            <TriggerConditionFields
-              condition={condition}
-              currentInteractionId={currentInteractionId}
-              story={story}
-              onChange={setCondition}
-            />
-          </div>
-        ) : (
-          <AddConditionControl
-            initiallyOpen
-            unavailableReasons={conditionUnavailableReasons(story, currentInteractionId, t)}
-            onAdd={(type) => {
-              setCondition(createTriggerCondition(story, currentInteractionId, type));
-            }}
-          />
-        )}
-        <div className="modal-dialog-actions rich-text-dialog-actions">
-          <button className="ghost" type="button" onClick={onCancel}>
-            {t('richText.cancelCondition')}
-          </button>
-          <button disabled={!condition} type="submit">
-            {t(isEditing ? 'richText.updateCondition' : 'richText.insertCondition')}
-          </button>
-        </div>
-      </form>
+      <RichTextConditionForm
+        story={story}
+        currentInteractionId={currentInteractionId}
+        condition={condition}
+        isEditing={isEditing}
+        onConditionChange={setCondition}
+        onCancel={onCancel}
+        onConfirm={onConfirm}
+      />
     </RichTextEditorDialog>
   );
+}
+
+function RichTextConditionForm({
+  story,
+  currentInteractionId,
+  condition,
+  isEditing,
+  onConditionChange,
+  onCancel,
+  onConfirm,
+}: {
+  story: Story;
+  currentInteractionId: string;
+  condition: TriggerCondition | undefined;
+  isEditing: boolean;
+  onConditionChange: (condition: TriggerCondition | undefined) => void;
+  onCancel: () => void;
+  onConfirm: (condition: TriggerCondition) => void;
+}) {
+  const { t } = useTranslation();
+  const submit = (event: FormEvent) => {
+    submitCondition(event, condition, onConfirm);
+  };
+  return (
+    <form className="rich-text-condition-form" onSubmit={submit}>
+      <RichTextConditionFields
+        story={story}
+        currentInteractionId={currentInteractionId}
+        condition={condition}
+        onChange={onConditionChange}
+      />
+      <div className="modal-dialog-actions rich-text-dialog-actions">
+        <button className="ghost" type="button" onClick={onCancel}>
+          {t('richText.cancelCondition')}
+        </button>
+        <button disabled={!condition} type="submit">
+          {t(isEditing ? 'richText.updateCondition' : 'richText.insertCondition')}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function RichTextConditionFields({
+  story,
+  currentInteractionId,
+  condition,
+  onChange,
+}: {
+  story: Story;
+  currentInteractionId: string;
+  condition: TriggerCondition | undefined;
+  onChange: (condition: TriggerCondition | undefined) => void;
+}) {
+  const { t } = useTranslation();
+  return condition ? (
+    <div className="condition rich-text-condition-fields">
+      <TriggerConditionFields
+        condition={condition}
+        currentInteractionId={currentInteractionId}
+        story={story}
+        onChange={onChange}
+      />
+    </div>
+  ) : (
+    <AddConditionControl
+      initiallyOpen
+      unavailableReasons={conditionUnavailableReasons(story, currentInteractionId, t)}
+      onAdd={(type) => {
+        onChange(createTriggerCondition(story, currentInteractionId, type));
+      }}
+    />
+  );
+}
+
+function submitCondition(
+  event: FormEvent,
+  condition: TriggerCondition | undefined,
+  onConfirm: (condition: TriggerCondition) => void,
+) {
+  event.preventDefault();
+  if (condition) {
+    onConfirm(condition);
+  }
 }

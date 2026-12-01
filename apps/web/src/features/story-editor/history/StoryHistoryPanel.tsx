@@ -46,6 +46,7 @@ const operationTranslationKeys = {
   [storyHistoryOperations.itemInstanceCreated]: 'itemInstanceCreated',
   [storyHistoryOperations.itemInstanceMoved]: 'itemInstanceMoved',
   [storyHistoryOperations.itemInstanceDeleted]: 'itemInstanceDeleted',
+  [storyHistoryOperations.storyChangesCommitted]: 'storyChangesCommitted',
 } as const;
 
 export function StoryHistoryPanel({
@@ -64,70 +65,104 @@ export function StoryHistoryPanel({
 
   return (
     <aside className="story-history-panel" aria-label={t('editor.history.title')}>
-      <header className="story-history-header">
-        <div>
-          <span className="product-eyebrow">{t('editor.history.eyebrow')}</span>
-          <h2>{t('editor.history.title')}</h2>
-        </div>
-        <button
-          type="button"
-          className="ghost story-history-close"
-          aria-label={t('editor.history.close')}
-          onClick={onClose}
-        >
-          ×
-        </button>
-      </header>
-
-      <div className="story-history-actions">
-        <button type="button" disabled={!history.canUndo || busy} onClick={onUndo}>
-          <CanvasActionIcon name="undo" />
-          {t('editor.history.undo')}
-        </button>
-        <button type="button" disabled={!history.canRedo || busy} onClick={onRedo}>
-          <CanvasActionIcon name="redo" />
-          {t('editor.history.redo')}
-        </button>
-      </div>
-
-      <div className="story-history-scroll" aria-live="polite">
-        {groups.length === 0 ? (
-          <p className="story-history-empty">{t('editor.history.empty')}</p>
-        ) : (
-          groups.map((group) => (
-            <section className="story-history-day" key={group.key}>
-              <h3>{group.label}</h3>
-              <ol>
-                {group.entries.map((entry) => (
-                  <li key={entry.id} className={entry.reverted ? 'is-reverted' : undefined}>
-                    <div className="story-history-entry-heading">
-                      <strong>{historyEntryLabel(entry, t)}</strong>
-                      {entry.reverted ? (
-                        <span className="story-history-reverted">
-                          {t('editor.history.reverted')}
-                        </span>
-                      ) : null}
-                    </div>
-                    <div className="story-history-entry-meta">
-                      <span>{entry.actor?.displayName ?? t('editor.history.unknownActor')}</span>
-                      <span aria-hidden="true">·</span>
-                      <time
-                        dateTime={entry.createdAt}
-                        title={formatFullDate(entry.createdAt, locale)}
-                      >
-                        {formatTime(entry.createdAt, locale)}
-                      </time>
-                      <span aria-hidden="true">·</span>
-                      <span>{t('editor.history.revision', { revision: entry.revision })}</span>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            </section>
-          ))
-        )}
-      </div>
+      <StoryHistoryHeader onClose={onClose} />
+      <StoryHistoryActions history={history} busy={busy} onUndo={onUndo} onRedo={onRedo} />
+      <StoryHistoryEntries groups={groups} locale={locale} />
     </aside>
+  );
+}
+
+function StoryHistoryHeader({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <header className="story-history-header">
+      <div>
+        <span className="product-eyebrow">{t('editor.history.eyebrow')}</span>
+        <h2>{t('editor.history.title')}</h2>
+      </div>
+      <button
+        type="button"
+        className="ghost story-history-close"
+        aria-label={t('editor.history.close')}
+        onClick={onClose}
+      >
+        ×
+      </button>
+    </header>
+  );
+}
+
+function StoryHistoryActions({
+  history,
+  busy,
+  onUndo,
+  onRedo,
+}: Pick<StoryHistoryPanelProps, 'history' | 'busy' | 'onUndo' | 'onRedo'>) {
+  const { t } = useTranslation();
+  return (
+    <div className="story-history-actions">
+      <button type="button" disabled={!history.canUndo || busy} onClick={onUndo}>
+        <CanvasActionIcon name="undo" />
+        {t('editor.history.undo')}
+      </button>
+      <button type="button" disabled={!history.canRedo || busy} onClick={onRedo}>
+        <CanvasActionIcon name="redo" />
+        {t('editor.history.redo')}
+      </button>
+    </div>
+  );
+}
+
+type StoryHistoryDay = ReturnType<typeof groupEntriesByDay>[number];
+
+function StoryHistoryEntries({ groups, locale }: { groups: StoryHistoryDay[]; locale: string }) {
+  const { t } = useTranslation();
+  return (
+    <div className="story-history-scroll" aria-live="polite">
+      {groups.length === 0 ? (
+        <p className="story-history-empty">{t('editor.history.empty')}</p>
+      ) : (
+        groups.map((group) => (
+          <StoryHistoryDayEntries key={group.key} group={group} locale={locale} />
+        ))
+      )}
+    </div>
+  );
+}
+
+function StoryHistoryDayEntries({ group, locale }: { group: StoryHistoryDay; locale: string }) {
+  return (
+    <section className="story-history-day">
+      <h3>{group.label}</h3>
+      <ol>
+        {group.entries.map((entry) => (
+          <StoryHistoryEntryRow key={entry.id} entry={entry} locale={locale} />
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function StoryHistoryEntryRow({ entry, locale }: { entry: StoryHistoryEntry; locale: string }) {
+  const { t } = useTranslation();
+  return (
+    <li className={entry.reverted ? 'is-reverted' : undefined}>
+      <div className="story-history-entry-heading">
+        <strong>{historyEntryLabel(entry, t)}</strong>
+        {entry.reverted ? (
+          <span className="story-history-reverted">{t('editor.history.reverted')}</span>
+        ) : null}
+      </div>
+      <div className="story-history-entry-meta">
+        <span>{entry.actor?.displayName ?? t('editor.history.unknownActor')}</span>
+        <span aria-hidden="true">·</span>
+        <time dateTime={entry.createdAt} title={formatFullDate(entry.createdAt, locale)}>
+          {formatTime(entry.createdAt, locale)}
+        </time>
+        <span aria-hidden="true">·</span>
+        <span>{t('editor.history.revision', { revision: entry.revision })}</span>
+      </div>
+    </li>
   );
 }
 
@@ -135,10 +170,11 @@ function historyEntryLabel(
   entry: StoryHistoryEntry,
   t: ReturnType<typeof useTranslation>['t'],
 ): string {
-  const key = operationTranslationKeys[entry.operation as keyof typeof operationTranslationKeys];
-  const operation = key
-    ? t(`editor.history.operations.${key}`)
-    : humanizeUnknownOperation(entry.operation);
+  const key: unknown = Reflect.get(operationTranslationKeys, entry.operation);
+  const operation =
+    typeof key === 'string'
+      ? t(`editor.history.operations.${key}`)
+      : humanizeUnknownOperation(entry.operation);
   if (entry.kind === 'undo') {
     return t('editor.history.undid', { operation });
   }

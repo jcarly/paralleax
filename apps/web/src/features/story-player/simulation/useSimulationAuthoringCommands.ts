@@ -1,12 +1,13 @@
-import { useCallback } from 'react';
-import type { Dispatch, SetStateAction } from 'react';
-import type {
-  Interaction,
-  InteractionMutationResult,
-  ReaderProgressState,
-  Story,
+import { useCallback, type Dispatch, type SetStateAction } from 'react';
+
+import {
+  type Interaction,
+  type InteractionMutationResult,
+  type ReaderProgressState,
+  type Story,
+  ensureStoryInteractionPositions,
 } from '@paralleax/shared';
-import { ensureStoryInteractionPositions } from '@paralleax/shared';
+
 import { api } from '../../../api';
 import { getStoryGraphClickCreationPosition } from '../../../storyGraphCreationLayout';
 import {
@@ -25,16 +26,7 @@ type InteractionContentPatch = Partial<
   Pick<Interaction, 'title' | 'body' | 'conditionalTextBlocks'>
 >;
 
-export function useSimulationAuthoringCommands({
-  storyId,
-  story,
-  current,
-  setStory,
-  setEditingChoiceId,
-  runMutation,
-  getCurrentSession,
-  applyReloadedStory,
-}: {
+type SimulationAuthoringOptions = {
   storyId: string;
   story: Story | undefined;
   current: Interaction | undefined;
@@ -43,8 +35,32 @@ export function useSimulationAuthoringCommands({
   runMutation: RunMutation;
   getCurrentSession: () => ReaderProgressState;
   applyReloadedStory: (story: Story) => void;
-}) {
-  const saveCurrentInteraction = useCallback(
+};
+
+export function useSimulationAuthoringCommands(options: SimulationAuthoringOptions) {
+  const saveCurrentInteraction = useSaveCurrentInteraction(options);
+  const { patchInteraction, patchCurrentInteraction } = useInteractionPatching(options);
+  const addOption = useAddOption(options);
+  const saveChoiceTitle = useSaveChoiceTitle(options);
+  const reloadAfterSimulationMutationFailure = useReloadSimulationStory(options);
+
+  return {
+    saveCurrentInteraction,
+    patchInteraction,
+    patchCurrentInteraction,
+    addOption,
+    saveChoiceTitle,
+    reloadAfterSimulationMutationFailure,
+  };
+}
+
+function useSaveCurrentInteraction({
+  current,
+  runMutation,
+  setStory,
+  storyId,
+}: Pick<SimulationAuthoringOptions, 'current' | 'runMutation' | 'setStory' | 'storyId'>) {
+  return useCallback(
     async (patch: InteractionContentPatch) => {
       if (!current) {
         return;
@@ -60,7 +76,13 @@ export function useSimulationAuthoringCommands({
     },
     [current, runMutation, setStory, storyId],
   );
+}
 
+function useInteractionPatching({
+  current,
+  setStory,
+  story,
+}: Pick<SimulationAuthoringOptions, 'current' | 'setStory' | 'story'>) {
   const patchInteraction = useCallback(
     (interactionId: string, patch: InteractionContentPatch) => {
       if (!story) {
@@ -78,15 +100,28 @@ export function useSimulationAuthoringCommands({
 
   const patchCurrentInteraction = useCallback(
     (patch: InteractionContentPatch) => {
-      if (!current) {
-        return;
+      if (current) {
+        patchInteraction(current.id, patch);
       }
-      patchInteraction(current.id, patch);
     },
     [current, patchInteraction],
   );
 
-  const addOption = useCallback(async () => {
+  return { patchInteraction, patchCurrentInteraction };
+}
+
+function useAddOption({
+  current,
+  runMutation,
+  setEditingChoiceId,
+  setStory,
+  story,
+  storyId,
+}: Pick<
+  SimulationAuthoringOptions,
+  'current' | 'runMutation' | 'setEditingChoiceId' | 'setStory' | 'story' | 'storyId'
+>) {
+  return useCallback(async () => {
     if (!story) {
       return;
     }
@@ -96,17 +131,7 @@ export function useSimulationAuthoringCommands({
     const position = await getStoryGraphClickCreationPosition(story, creation);
     await runMutation(
       () =>
-        api.createInteraction(
-          storyId,
-          current
-            ? {
-                parentId: current.id,
-                position,
-              }
-            : {
-                position,
-              },
-        ),
+        api.createInteraction(storyId, current ? { parentId: current.id, position } : { position }),
       (result) => {
         const created = findSavedInteraction(result, story);
         setStory((currentStory) =>
@@ -117,8 +142,18 @@ export function useSimulationAuthoringCommands({
       { retryable: false },
     );
   }, [current, runMutation, setEditingChoiceId, setStory, story, storyId]);
+}
 
-  const saveChoiceTitle = useCallback(
+function useSaveChoiceTitle({
+  runMutation,
+  setEditingChoiceId,
+  setStory,
+  storyId,
+}: Pick<
+  SimulationAuthoringOptions,
+  'runMutation' | 'setEditingChoiceId' | 'setStory' | 'storyId'
+>) {
+  return useCallback(
     async (interaction: Interaction, title: string) => {
       setEditingChoiceId(undefined);
       await runMutation(
@@ -132,8 +167,18 @@ export function useSimulationAuthoringCommands({
     },
     [runMutation, setEditingChoiceId, setStory, storyId],
   );
+}
 
-  const reloadAfterSimulationMutationFailure = useCallback(async () => {
+function useReloadSimulationStory({
+  applyReloadedStory,
+  getCurrentSession,
+  runMutation,
+  storyId,
+}: Pick<
+  SimulationAuthoringOptions,
+  'applyReloadedStory' | 'getCurrentSession' | 'runMutation' | 'storyId'
+>) {
+  return useCallback(async () => {
     const currentSession = getCurrentSession();
     await runMutation(
       async () => {
@@ -149,15 +194,6 @@ export function useSimulationAuthoringCommands({
       { retryable: false },
     );
   }, [applyReloadedStory, getCurrentSession, runMutation, storyId]);
-
-  return {
-    saveCurrentInteraction,
-    patchInteraction,
-    patchCurrentInteraction,
-    addOption,
-    saveChoiceTitle,
-    reloadAfterSimulationMutationFailure,
-  };
 }
 
 function applyInteractionResponse(story: Story, result: InteractionMutationResult | Story) {

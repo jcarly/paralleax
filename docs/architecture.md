@@ -127,19 +127,13 @@ runtime. Source state that shares Paralleax semantics must use generic typed sta
 items, effects, and Trigger conditions instead of parallel models. API
 orchestration supplies IDs and persists the complete mapped Story in one
 transaction; web code owns only local file selection and report presentation.
-The API creates an owner-scoped import id and writes every diagnostic as ordered
-JSONL through the shared `onIssue` capture with an empty in-memory preview. QSP
-and ChoiceScript each run in cancellable workers, receive the report path with
-their source input, and write diagnostics from the worker. API responses
-retain format statistics and complete warning/error counts without embedding the
-diagnostic sequence. `GET /api/imports/:importId/report` validates the UUID and
-owner before streaming `application/x-ndjson` as an attachment. Infrastructure
-failures are surfaced as explicit import errors rather than fabricated source
-diagnostics. Warning confirmation still repeats deterministic analysis and
-atomically persists the new result; server-side result retention is a later
-workflow change. The local storage implementation uses private file permissions,
-but production requires durable storage and job metadata that survive container
-replacement.
+QSP and ChoiceScript run in cancellable workers. Each worker counts every
+issue but retains at most 50, prioritizing blocking errors, and returns that
+preview with the result. The browser can download the preview as JSONL. A
+truncated report cannot currently be downloaded in full; no report is retained
+server-side. Warning confirmation repeats analysis before atomic persistence.
+Infrastructure failures are surfaced as execution errors rather than fabricated
+diagnostics. Full bounded-memory report transfer remains unfinished (task 8).
 The standard QSP route retains its small JSON/base64 request boundary. An
 administrator-only binary route streams larger source files past the global JSON
 parser and reuses the same QSP mapping and persistence service. The production
@@ -381,8 +375,20 @@ unknown application code (forward compatibility) or for a browser-side error;
 React still escapes that text. This keeps transport diagnostics available for
 support without coupling Nest services to an interface language.
 
+Successful response schemas stay in a dynamically loaded web chunk to preserve
+the initial bundle budget. GET/HEAD reads load the schema beside the request;
+read-only POST projections opt into the same parallel path. State-changing JSON
+requests and binary uploads wait for their response schema before sending. A
+schema-chunk failure uses `RESPONSE_SCHEMA_UNAVAILABLE` and asks the user to
+reload; the app does not automatically retry a mutation or reload the page.
+HTTP response schemas validate known fields and strip unknown fields throughout
+authored Story data. They are derived from the same shared field definitions as
+the strict native-import schema, which continues to reject unknown fields.
+Required fields, values, and identifier constraints remain validated on both
+boundaries. See [ADR-052](decisions/ADR-052-http-response-schema-boundaries.md).
+
 External-story conversion failures keep the same localized stable-code summary,
-but the import dialog additionally renders the complete structured report carried
+but the import dialog additionally renders the bounded diagnostic preview carried
 in explicit `STORY_IMPORT_FAILED` error details. Arbitrary generic server messages
 remain hidden.
 
@@ -701,14 +707,19 @@ word in the CSS cascade. Vite emits a production manifest, and every web build
 checks its complete static import graph using compressed asset sizes. Production
 JavaScript uses Terser minification to stay within the entry and route budgets. The
 initial JavaScript and stylesheet budgets are 150 KiB and 24 KiB; incremental
-Story Editor and Story Player assets are limited to 146 KiB and 95 KiB. The
-editor budget includes 1 KiB of release-build headroom for metadata-dependent
+Story Editor and Story Player assets are limited to 147.5 KiB and 95 KiB. The
+editor budget includes about 1 KiB of release-build headroom for metadata-dependent
 bundle changes; the cap remains enforced. Build variables change chunk hashes
 and so shift compressed sizes by tens of bytes across chunks, so the CI Quality
 build uses the same empty build variables as the production image and both
 measure the same bundle. On 2026-11-18 the editor measured 143.5 KiB in that
-configuration. A budget increase must state in this section what grew and why
-the growth cannot load on demand. The editor preloads its click-creation
+configuration. On 2026-11-23, the local Node 24 build measured 146.1 KiB after
+library-only link handling and icon paths were moved out of the shared editor
+bundle; the supplied Node 26 CI run before that extraction measured 146.4 KiB.
+The remaining synchronous `FieldHelpTooltip` code supports accessible editor
+field descriptions on first keyboard focus. Deferring it would delay the help
+text when an author focuses a field. A budget increase must state in this
+section what grew and why the growth cannot load on demand. The editor preloads its click-creation
 helper and ELK adapter during the existing idle preparation; create and organize
 actions also load them on demand. The Story settings dialog loads when it
 opens; the styles of its always-visible toolbar button load with the icon.
@@ -726,14 +737,11 @@ also uses ESLint to reject framework, browser, and HTTP dependencies. These
 rules preserve the workspace ownership described above; they do not ban the
 existing editor/player collaboration with shared web features.
 
-The 2026-10-26 dependency graph contains 560 modules and 2,030 edges. The audit
-found no workspace-boundary violations and no runtime-only cycles. Its only
-existing cycle is mixed: `email.service.ts` imports `test-email-outbox.ts` at
-runtime, while `test-email-outbox.ts` imports `EmailMessage` as a type from the
-service. The committed
-`.dependency-cruiser-known-violations.json` records that exact cycle; new cycles,
-including type-only cycles, fail. Review the baseline when changing either
-module, and use shrink-only baseline updates when a known violation is removed.
+The 2026-10-26 dependency graph contained 560 modules and 2,030 edges. Its only
+known cycle was the email service and test outbox importing the email message
+type from each other. That cycle was removed by moving the email contracts into
+`email.types.ts`; the dependency baseline is now empty. New cycles, including
+type-only cycles, fail the architecture check.
 
 ESLint blocks cyclomatic and cognitive complexity above 10, nesting above 3,
 more than 4 parameters, and functions longer than 50 nonblank/noncomment lines.
@@ -1266,7 +1274,7 @@ classes directly.
     accounts that the mocked `AuthService` authenticates.
     The former in-memory `StoriesRepository` fake was removed because e2e specs
     verified it rather than the SQL.
-- PostgreSQL integration: Jest against PostgreSQL 17, including persistence
+- PostgreSQL integration: Jest against PostgreSQL 17 (backup/restore also on 18), including persistence
   across repository instances and concurrent row mutation coverage. Specs that
   need PostgreSQL are skipped when `POSTGRES_TEST_DATABASE_URL` is unset, and
   destructive setup refuses a database whose name does not end with `_test`.

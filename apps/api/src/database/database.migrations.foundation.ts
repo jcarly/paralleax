@@ -1,0 +1,346 @@
+import type { DatabaseMigration } from './database.migration.types';
+
+export const foundationMigrations: DatabaseMigration[] = [
+  {
+    id: '202607170001_create_stories',
+    sql: `
+      CREATE TABLE stories (
+        id text PRIMARY KEY,
+        data jsonb NOT NULL,
+        created_at timestamptz NOT NULL,
+        updated_at timestamptz NOT NULL
+      )
+    `,
+  },
+  {
+    id: '202607180002_require_story_fields',
+    sql: `
+      UPDATE stories AS story
+      SET data = jsonb_set(
+        jsonb_set(
+          story.data,
+          '{title}',
+          CASE
+            WHEN jsonb_typeof(story.data->'title') = 'string' THEN story.data->'title'
+            ELSE to_jsonb('Untitled'::text)
+          END
+        ),
+        '{interactions}',
+        COALESCE(
+          (
+            SELECT jsonb_agg(
+              interaction || jsonb_build_object(
+                'title', CASE
+                  WHEN jsonb_typeof(interaction->'title') = 'string' THEN interaction->'title'
+                  ELSE to_jsonb('Untitled interaction'::text)
+                END,
+                'body', CASE
+                  WHEN jsonb_typeof(interaction->'body') = 'string' THEN interaction->'body'
+                  ELSE to_jsonb(''::text)
+                END,
+                'position', CASE
+                  WHEN jsonb_typeof(interaction->'position'->'x') = 'number'
+                    AND jsonb_typeof(interaction->'position'->'y') = 'number'
+                  THEN interaction->'position'
+                  ELSE jsonb_build_object('x', 80, 'y', 120 + (ordinality - 1) * 132)
+                END
+              )
+              ORDER BY ordinality
+            )
+            FROM jsonb_array_elements(
+              CASE
+                WHEN jsonb_typeof(story.data->'interactions') = 'array'
+                THEN story.data->'interactions'
+                ELSE '[]'::jsonb
+              END
+            ) WITH ORDINALITY AS entries(interaction, ordinality)
+          ),
+          '[]'::jsonb
+        )
+      );
+
+      ALTER TABLE stories
+      ADD CONSTRAINT stories_required_fields
+      CHECK (
+        jsonb_typeof(data->'title') = 'string'
+        AND jsonb_typeof(data->'interactions') = 'array'
+        AND jsonb_array_length(
+          jsonb_path_query_array(
+            data,
+            '$.interactions[*] ? (@.title.type() == "string" && @.body.type() == "string" && @.position.x.type() == "number" && @.position.y.type() == "number")'
+          )
+        ) = jsonb_array_length(data->'interactions')
+      )
+    `,
+  },
+  {
+    id: '202607180003_users_and_story_ownership',
+    sql: `
+      CREATE TABLE users (
+        id text PRIMARY KEY,
+        email text NOT NULL UNIQUE,
+        password_hash text NOT NULL,
+        created_at timestamptz NOT NULL
+      );
+
+      CREATE TABLE sessions (
+        id text PRIMARY KEY,
+        user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        token_hash text NOT NULL UNIQUE,
+        created_at timestamptz NOT NULL,
+        expires_at timestamptz NOT NULL
+      );
+
+      INSERT INTO users (id, email, password_hash, created_at)
+      VALUES ('migration-user', 'migration@paralleax.invalid', 'disabled', now());
+
+      ALTER TABLE stories
+      ADD COLUMN creator_user_id text REFERENCES users(id);
+
+      UPDATE stories SET creator_user_id = 'migration-user';
+
+      ALTER TABLE stories
+      ALTER COLUMN creator_user_id SET NOT NULL;
+
+      CREATE INDEX sessions_token_hash_idx ON sessions(token_hash);
+      CREATE INDEX stories_creator_user_id_idx ON stories(creator_user_id);
+    `,
+  },
+  {
+    id: '202607180004_session_expiry_index',
+    sql: `
+      CREATE INDEX sessions_expires_at_idx ON sessions(expires_at);
+    `,
+  },
+  {
+    id: '202607180005_normalize_story_model',
+    sql: `
+      ALTER TABLE stories
+      ADD COLUMN title text;
+
+      UPDATE stories
+      SET title = COALESCE(NULLIF(data->>'title', ''), 'Untitled');
+
+      ALTER TABLE stories
+      ALTER COLUMN title SET NOT NULL;
+
+      CREATE TABLE interactions (
+        id text PRIMARY KEY,
+        story_id text NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
+        title text NOT NULL,
+        body text NOT NULL,
+        position_x double precision NOT NULL,
+        position_y double precision NOT NULL,
+        sort_order integer NOT NULL
+      );
+
+      CREATE TABLE triggers (
+        id text PRIMARY KEY,
+        output_interaction_id text NOT NULL REFERENCES interactions(id) ON DELETE CASCADE,
+        sort_order integer NOT NULL
+      );
+
+      CREATE TABLE trigger_inputs (
+        trigger_id text NOT NULL REFERENCES triggers(id) ON DELETE CASCADE,
+        input_interaction_id text NOT NULL REFERENCES interactions(id) ON DELETE CASCADE,
+        sort_order integer NOT NULL,
+        PRIMARY KEY (trigger_id, input_interaction_id)
+      );
+
+      CREATE TABLE trigger_conditions (
+        trigger_id text NOT NULL REFERENCES triggers(id) ON DELETE CASCADE,
+        sort_order integer NOT NULL,
+        interaction_id text NOT NULL REFERENCES interactions(id) ON DELETE CASCADE,
+        has_been_visited boolean NOT NULL,
+        PRIMARY KEY (trigger_id, sort_order)
+      );
+
+      INSERT INTO interactions
+        (id, story_id, title, body, position_x, position_y, sort_order)
+      SELECT
+        interaction->>'id',
+        story.id,
+        interaction->>'title',
+        interaction->>'body',
+        (interaction->'position'->>'x')::double precision,
+        (interaction->'position'->>'y')::double precision,
+        interaction_entry.ordinality - 1
+      FROM stories AS story
+      CROSS JOIN LATERAL jsonb_array_elements(story.data->'interactions')
+        WITH ORDINALITY AS interaction_entry(interaction, ordinality);
+
+      INSERT INTO triggers (id, output_interaction_id, sort_order)
+      SELECT
+        trigger->>'id',
+        interaction->>'id',
+        trigger_entry.ordinality - 1
+      FROM stories AS story
+      CROSS JOIN LATERAL jsonb_array_elements(story.data->'interactions')
+        AS interaction_entry(interaction)
+      CROSS JOIN LATERAL jsonb_array_elements(
+        CASE
+          WHEN jsonb_typeof(interaction->'triggers') = 'array'
+          THEN interaction->'triggers'
+          ELSE '[]'::jsonb
+        END
+      ) WITH ORDINALITY AS trigger_entry(trigger, ordinality)
+      WHERE jsonb_typeof(trigger->'id') = 'string';
+
+      INSERT INTO trigger_inputs
+        (trigger_id, input_interaction_id, sort_order)
+      SELECT
+        trigger->>'id',
+        input_entry.input_interaction_id,
+        input_entry.ordinality - 1
+      FROM stories AS story
+      CROSS JOIN LATERAL jsonb_array_elements(story.data->'interactions')
+        AS interaction_entry(interaction)
+      CROSS JOIN LATERAL jsonb_array_elements(
+        CASE
+          WHEN jsonb_typeof(interaction->'triggers') = 'array'
+          THEN interaction->'triggers'
+          ELSE '[]'::jsonb
+        END
+      ) AS trigger_entry(trigger)
+      CROSS JOIN LATERAL jsonb_array_elements_text(
+        CASE
+          WHEN jsonb_typeof(trigger->'inputInteractionIds') = 'array'
+          THEN trigger->'inputInteractionIds'
+          ELSE '[]'::jsonb
+        END
+      ) WITH ORDINALITY AS input_entry(input_interaction_id, ordinality)
+      ON CONFLICT (trigger_id, input_interaction_id) DO NOTHING;
+
+      INSERT INTO trigger_conditions
+        (trigger_id, sort_order, interaction_id, has_been_visited)
+      SELECT
+        trigger->>'id',
+        condition_entry.ordinality - 1,
+        condition->>'interactionId',
+        (condition->>'hasBeenVisited')::boolean
+      FROM stories AS story
+      CROSS JOIN LATERAL jsonb_array_elements(story.data->'interactions')
+        AS interaction_entry(interaction)
+      CROSS JOIN LATERAL jsonb_array_elements(
+        CASE
+          WHEN jsonb_typeof(interaction->'triggers') = 'array'
+          THEN interaction->'triggers'
+          ELSE '[]'::jsonb
+        END
+      ) AS trigger_entry(trigger)
+      CROSS JOIN LATERAL jsonb_array_elements(
+        CASE
+          WHEN jsonb_typeof(trigger->'conditions') = 'array'
+          THEN trigger->'conditions'
+          ELSE '[]'::jsonb
+        END
+      ) WITH ORDINALITY AS condition_entry(condition, ordinality)
+      WHERE jsonb_typeof(condition->'interactionId') = 'string'
+        AND jsonb_typeof(condition->'hasBeenVisited') = 'boolean';
+
+      ALTER TABLE stories DROP COLUMN data;
+
+      CREATE INDEX interactions_story_id_idx ON interactions(story_id);
+      CREATE INDEX triggers_output_interaction_id_idx ON triggers(output_interaction_id);
+      CREATE INDEX trigger_inputs_input_interaction_id_idx
+        ON trigger_inputs(input_interaction_id);
+      CREATE INDEX trigger_conditions_interaction_id_idx
+        ON trigger_conditions(interaction_id);
+    `,
+  },
+  {
+    id: '202607180006_harden_story_graph',
+    sql: `
+      ALTER TABLE stories ADD COLUMN revision integer NOT NULL DEFAULT 1;
+
+      ALTER TABLE interactions
+      ADD CONSTRAINT interactions_story_id_id_unique UNIQUE (story_id, id);
+
+      ALTER TABLE triggers
+      DROP CONSTRAINT triggers_output_interaction_id_fkey,
+      ADD COLUMN story_id text,
+      ADD COLUMN conditions jsonb NOT NULL DEFAULT '[]'::jsonb,
+      ADD CONSTRAINT triggers_conditions_array CHECK (jsonb_typeof(conditions) = 'array');
+
+      UPDATE triggers AS trigger
+      SET story_id = interaction.story_id
+      FROM interactions AS interaction
+      WHERE interaction.id = trigger.output_interaction_id;
+
+      UPDATE triggers AS trigger
+      SET conditions = COALESCE(
+        (
+          SELECT jsonb_agg(
+            jsonb_build_object(
+              'interactionId', condition.interaction_id,
+              'hasBeenVisited', condition.has_been_visited
+            )
+            ORDER BY condition.sort_order
+          )
+          FROM trigger_conditions AS condition
+          WHERE condition.trigger_id = trigger.id
+        ),
+        '[]'::jsonb
+      );
+
+      DROP TABLE trigger_conditions;
+
+      ALTER TABLE triggers
+      ALTER COLUMN story_id SET NOT NULL,
+      ADD CONSTRAINT triggers_story_id_id_unique UNIQUE (story_id, id),
+      ADD CONSTRAINT triggers_output_interaction_fkey
+        FOREIGN KEY (story_id, output_interaction_id)
+        REFERENCES interactions(story_id, id) ON DELETE CASCADE;
+
+      ALTER TABLE trigger_inputs
+      DROP CONSTRAINT trigger_inputs_trigger_id_fkey,
+      DROP CONSTRAINT trigger_inputs_input_interaction_id_fkey,
+      ADD COLUMN story_id text;
+
+      UPDATE trigger_inputs AS input
+      SET story_id = trigger.story_id
+      FROM triggers AS trigger
+      WHERE trigger.id = input.trigger_id;
+
+      ALTER TABLE trigger_inputs
+      ALTER COLUMN story_id SET NOT NULL,
+      ADD CONSTRAINT trigger_inputs_trigger_fkey
+        FOREIGN KEY (story_id, trigger_id)
+        REFERENCES triggers(story_id, id) ON DELETE CASCADE,
+      ADD CONSTRAINT trigger_inputs_interaction_fkey
+        FOREIGN KEY (story_id, input_interaction_id)
+        REFERENCES interactions(story_id, id) ON DELETE CASCADE;
+
+      CREATE INDEX triggers_story_id_idx ON triggers(story_id);
+      CREATE INDEX trigger_inputs_story_id_idx ON trigger_inputs(story_id);
+
+      DELETE FROM users AS legacy_owner
+      WHERE legacy_owner.id = 'migration-user'
+        AND NOT EXISTS (
+          SELECT 1 FROM stories WHERE creator_user_id = legacy_owner.id
+        );
+    `,
+  },
+  {
+    id: '202607240007_locations',
+    sql: `
+      CREATE TABLE locations (
+        id text PRIMARY KEY,
+        story_id text NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
+        name text NOT NULL,
+        description text NOT NULL DEFAULT '',
+        sort_order integer NOT NULL,
+        CONSTRAINT locations_story_id_id_unique UNIQUE (story_id, id)
+      );
+
+      ALTER TABLE interactions
+      ADD COLUMN location_id text,
+      ADD CONSTRAINT interactions_location_fkey
+        FOREIGN KEY (story_id, location_id)
+        REFERENCES locations(story_id, id) ON DELETE SET NULL (location_id);
+
+      CREATE INDEX locations_story_id_idx ON locations(story_id);
+      CREATE INDEX interactions_location_id_idx ON interactions(location_id);
+    `,
+  },
+];

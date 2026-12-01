@@ -1,11 +1,13 @@
 import type { StatTarget, Story } from '@paralleax/shared';
 import {
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
   type ChangeEvent,
   type Dispatch,
+  type RefObject,
   type SetStateAction,
 } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -30,7 +32,7 @@ interface VariablePickerProps {
   selectedTarget?: StatTarget;
   onSelect: (selection: VariablePickerSelection) => void;
   onSelectionClear?: () => void;
-  autoFocus?: boolean;
+  focusWhenOpened?: boolean;
   filter?: (target: StatTarget) => boolean;
   density?: 'standard' | 'compact';
 }
@@ -95,7 +97,7 @@ export function VariablePicker({
   selectedTarget,
   onSelect,
   onSelectionClear,
-  autoFocus = false,
+  focusWhenOpened = false,
   filter,
   density = 'compact',
 }: VariablePickerProps) {
@@ -119,7 +121,7 @@ export function VariablePicker({
           selectedPath={selectedPath}
           sourceKey={sourceKey}
           density={density}
-          focusWhenOpened={autoFocus}
+          focusWhenOpened={focusWhenOpened}
           onSelect={onSelect}
           onSelectionClear={onSelectionClear}
           setNavigation={setNavigation}
@@ -128,6 +130,18 @@ export function VariablePicker({
     </div>
   );
 }
+
+type VariablePickerLevelSelectProps = {
+  level: VariablePickerLevel;
+  depth: number;
+  selectedPath: string[];
+  sourceKey: string;
+  density: 'standard' | 'compact';
+  focusWhenOpened: boolean;
+  onSelect: (selection: VariablePickerSelection) => void;
+  onSelectionClear?: () => void;
+  setNavigation: Dispatch<SetStateAction<VariablePickerNavigation>>;
+};
 
 function VariablePickerLevelSelect({
   level,
@@ -139,18 +153,9 @@ function VariablePickerLevelSelect({
   onSelect,
   onSelectionClear,
   setNavigation,
-}: {
-  level: VariablePickerLevel;
-  depth: number;
-  selectedPath: string[];
-  sourceKey: string;
-  density: 'standard' | 'compact';
-  focusWhenOpened: boolean;
-  onSelect: (selection: VariablePickerSelection) => void;
-  onSelectionClear?: () => void;
-  setNavigation: Dispatch<SetStateAction<VariablePickerNavigation>>;
-}) {
+}: VariablePickerLevelSelectProps) {
   const { t } = useTranslation();
+  const selectId = useId();
   const selectRef = useRef<HTMLSelectElement>(null);
   const selectedId = selectedPath[depth] ?? '';
   const label = level.parent
@@ -163,37 +168,87 @@ function VariablePickerLevelSelect({
   }, [focusWhenOpened, depth]);
   return (
     <label
+      htmlFor={selectId}
       className={`form-field form-field--${density} rich-text-variable-field`}
       key={level.parent?.id ?? 'owner'}
     >
-      <select
-        ref={selectRef}
-        className={`form-control form-control--${density}`}
-        aria-label={label}
-        data-modal-autofocus={focusWhenOpened && depth === 0 ? '' : undefined}
-        value={selectedId}
-        onChange={(event) => {
-          handleVariablePickerChange(event, {
-            nodes: level.nodes,
-            depth,
-            selectedPath,
-            sourceKey,
-            setNavigation,
-            onSelect,
-            onSelectionClear,
-          });
-        }}
-      >
-        <option value="" disabled>
-          {level.parent ? t('richText.chooseVariableOrItem') : t('richText.chooseVariableOwner')}
-        </option>
-        {level.nodes.map((node) => (
-          <option key={node.id} value={node.id}>
-            {node.label}
-          </option>
-        ))}
-      </select>
+      <VariablePickerSelect
+        level={level}
+        selectId={selectId}
+        depth={depth}
+        selectedId={selectedId}
+        label={label}
+        selectRef={selectRef}
+        focusWhenOpened={focusWhenOpened}
+        sourceKey={sourceKey}
+        selectedPath={selectedPath}
+        onSelect={onSelect}
+        onSelectionClear={onSelectionClear}
+        setNavigation={setNavigation}
+        density={density}
+      />
     </label>
+  );
+}
+
+function VariablePickerSelect({
+  level,
+  selectId,
+  depth,
+  selectedId,
+  label,
+  selectRef,
+  focusWhenOpened,
+  sourceKey,
+  selectedPath,
+  onSelect,
+  onSelectionClear,
+  setNavigation,
+  density,
+}: VariablePickerLevelSelectProps & {
+  selectId: string;
+  selectedId: string;
+  label: string;
+  selectRef: RefObject<HTMLSelectElement | null>;
+}) {
+  return (
+    <select
+      id={selectId}
+      ref={selectRef}
+      className={`form-control form-control--${density}`}
+      aria-label={label}
+      data-modal-autofocus={focusWhenOpened && depth === 0 ? '' : undefined}
+      value={selectedId}
+      onChange={(event) => {
+        handleVariablePickerChange(event, {
+          nodes: level.nodes,
+          depth,
+          selectedPath,
+          sourceKey,
+          setNavigation,
+          onSelect,
+          onSelectionClear,
+        });
+      }}
+    >
+      <VariablePickerOptions level={level} />
+    </select>
+  );
+}
+
+function VariablePickerOptions({ level }: { level: VariablePickerLevel }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <option value="" disabled>
+        {level.parent ? t('richText.chooseVariableOrItem') : t('richText.chooseVariableOwner')}
+      </option>
+      {level.nodes.map((node) => (
+        <option key={node.id} value={node.id}>
+          {node.label}
+        </option>
+      ))}
+    </>
   );
 }
 

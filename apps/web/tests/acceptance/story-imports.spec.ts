@@ -1,10 +1,26 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { z } from 'zod';
 import {
   expectSuccessful,
   interactionNode,
   registerUser,
   waitForApiResponse,
 } from './realStackTestHarness';
+
+const importedStoryResponseSchema = z.object({ story: z.object({ id: z.string().min(1) }) });
+const qspConfirmationResponseSchema = z.object({
+  status: z.literal('confirmation_required'),
+  importId: z.string().min(1),
+  report: z.object({
+    warningCount: z.number(),
+    errorCount: z.number(),
+    issues: z.array(z.object({ code: z.string(), severity: z.string() })),
+  }),
+});
+const qspImportedResponseSchema = z.object({
+  status: z.literal('imported'),
+  story: z.object({ id: z.string().min(1) }),
+});
 
 const choiceScriptStartup = `*title Acceptance ChoiceScript
 *scene_list
@@ -63,7 +79,8 @@ test('imports and plays a repository ChoiceScript fixture through the real stack
   );
   await page.getByRole('button', { name: 'Import story' }).click();
   const choiceScriptResponse = await expectSuccessful(choiceScriptImport);
-  const choiceScriptResult = (await choiceScriptResponse.json()) as { story: { id: string } };
+  const choiceScriptBody: unknown = await choiceScriptResponse.json();
+  const choiceScriptResult = importedStoryResponseSchema.parse(choiceScriptBody);
 
   const choiceScriptDialog = page.getByRole('dialog', {
     name: 'ChoiceScript story imported',
@@ -93,7 +110,13 @@ test('imports and plays repository QSP location fixtures through the real stack'
 }) => {
   test.setTimeout(420_000);
   await registerUser(page, 'QSP import acceptance');
+  const reviewDialog = await importQspLocationsForReview(page);
+  const importedStoryId = await confirmQspLocations(page, reviewDialog);
+  await playQspLocations(page);
+  expect(importedStoryId).toBeTruthy();
+});
 
+async function importQspLocationsForReview(page: Page) {
   await page.getByRole('button', { name: 'Import a story' }).click();
   await page.getByLabel('Source format').selectOption('qsp');
   await page.getByLabel('QSP game or location files').setInputFiles([
@@ -106,26 +129,13 @@ test('imports and plays repository QSP location fixtures through the real stack'
   await page.getByRole('button', { name: 'Import story' }).click();
 
   const firstResponse = await expectSuccessful(qspImport);
-  const firstResult = (await firstResponse.json()) as {
-    status: string;
-    importId: string;
-    report: {
-      warningCount: number;
-      errorCount: number;
-    };
-  };
+  const firstBody: unknown = await firstResponse.json();
+  const firstResult = qspConfirmationResponseSchema.parse(firstBody);
 
   expect(firstResult.status).toBe('confirmation_required');
   expect(firstResult.report).toMatchObject({ warningCount: 2, errorCount: 0 });
 
-  const reportResponse = await page.request.get(`/api/imports/${firstResult.importId}/report`);
-  expect(reportResponse.ok()).toBe(true);
-  expect(reportResponse.headers()['content-type']).toContain('application/x-ndjson');
-  const reportIssues = (await reportResponse.text())
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => JSON.parse(line) as { code: string; severity: string });
-  expect(reportIssues).toEqual(
+  expect(firstResult.report.issues).toEqual(
     expect.arrayContaining([
       expect.objectContaining({
         code: 'automatic_navigation_requires_choice',
@@ -141,9 +151,11 @@ test('imports and plays repository QSP location fixtures through the real stack'
   const reviewDialog = page.getByRole('dialog', {
     name: 'Review the import report',
   });
-
   await expect(reviewDialog.getByText('QSP compatibility coverage')).toBeVisible();
+  return reviewDialog;
+}
 
+async function confirmQspLocations(page: Page, reviewDialog: Locator) {
   // Confirm the compatibility warnings.
   const confirmedImport = waitForApiResponse(
     page,
@@ -155,13 +167,14 @@ test('imports and plays repository QSP location fixtures through the real stack'
 
   const confirmedResponse = await expectSuccessful(confirmedImport);
 
-  const qspResult = (await confirmedResponse.json()) as {
-    status: string;
-    story: { id: string };
-  };
+  const confirmedBody: unknown = await confirmedResponse.json();
+  const qspResult = qspImportedResponseSchema.parse(confirmedBody);
 
   expect(qspResult.status).toBe('imported');
+  return qspResult.story.id;
+}
 
+async function playQspLocations(page: Page) {
   const qspDialog = page.getByRole('dialog', {
     name: 'QSP story imported',
   });
@@ -182,6 +195,4 @@ test('imports and plays repository QSP location fixtures through the real stack'
   await expect(page.getByLabel('Current interaction title')).toHaveValue('Enter the room');
   await page.getByRole('button', { name: 'room · inside' }).click();
   await expect(page.getByLabel('Current interaction title')).toHaveValue('room · inside');
-
-  expect(qspResult.story.id).toBeTruthy();
-});
+}

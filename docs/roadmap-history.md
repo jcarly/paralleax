@@ -184,7 +184,21 @@ and 11 are new. Where an acceptance criterion says "observed evidence" or
    model boundary is agreed. **Acceptance:** round-trip evidence covers representative
    Stories and invalid input is rejected before persistence. This task does not
    depend on advanced collaboration, offline authoring, or text-merge support.
-8. **Deliver import reports without server-side retention.** _Redefined
+8. **Deliver import reports without server-side retention.** _Split 2026-11-25._
+   The alpha first lot returns complete counts and a maximum of 50 diagnostics,
+   prioritizing errors, with no server-side report. Warning confirmation repeats
+   analysis; cancellation retains no report. The interface identifies truncated
+   previews. Full-report delivery is a separate, not yet implemented follow-up.
+
+   The recommended follow-up protocol is a streaming POST response in NDJSON,
+   containing ordered diagnostic records followed by one terminal result record.
+   A bounded worker-to-HTTP channel must propagate backpressure to the synchronous
+   importer, abort workers on disconnect or cancellation, and surface transfer
+   failures without treating an incomplete stream as success. The browser needs
+   a bounded sink for the complete report; support and fallback behavior must be
+   tested per browser. No server retention or additional storage is required.
+
+   **Previous acceptance criteria (2026-11-19; superseded for the first lot).** _Redefined
    2026-11-19._ QSP and ChoiceScript imports are already available to every
    signed-in user, and their reports currently live in an ephemeral API
    directory and an in-memory job map that a restart or a second instance
@@ -1695,6 +1709,14 @@ described in [Current Scope](current-scope.md).
 > exists ahead of stages 1 to 4 ([ADR-047](decisions/ADR-047-local-mcp-adapter-over-http-api.md),
 > [roadmap decision](roadmap.md#priority-decision-2026-11-20)). The stages below
 > remain the plan for any wider release.
+>
+> Status 2026-11-21: the prototype was validated functionally. The atomic
+> grouped mutations of stage 1 and the preview/commit part of stage 4 exist for
+> Interaction and Trigger creation and updates
+> ([ADR-050](decisions/ADR-050-editorial-change-batches.md),
+> [roadmap decision](roadmap.md#priority-decision-2026-11-21)); one batch maps to
+> one history event. Deletion, context entities, read-only or delegated
+> credentials and stages 2, 3 and 5 remain open.
 
 #### 1. Provider-neutral authoring API and operation boundary
 

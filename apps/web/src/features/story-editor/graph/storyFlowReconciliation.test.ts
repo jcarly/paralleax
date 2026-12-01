@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   interactionNodeHeight,
   interactionNodeWidth,
-  type StoryFlowNode,
+  type InteractionFlowNode,
   type TriggerFlowEdge,
 } from '../../../storyGraph';
 import { reconcileStoryFlowEdges, reconcileStoryFlowNodes } from './storyFlowReconciliation';
@@ -62,16 +62,33 @@ describe('story Flow reconciliation', () => {
   });
 });
 
-function interactionNode(
-  overrides: Partial<StoryFlowNode> = {},
-): Extract<StoryFlowNode, { type: 'interaction' }> {
+describe('story Flow primitive reconciliation', () => {
+  it('compares changed empty strings, zero coordinates, and false selections', () => {
+    const current = interactionNode({
+      position: { x: 0, y: 0 },
+      data: { title: '', body: '', selected: false },
+    });
+    const projected = interactionNode({
+      position: { x: 0, y: 1 },
+      data: { title: 'Start', body: '', selected: true },
+    });
+
+    const [reconciled] = reconcileStoryFlowNodes([current], [projected]);
+
+    expect(reconciled).not.toBe(current);
+    expect(reconciled.data).toEqual(projected.data);
+    expect(reconciled.position).toEqual(projected.position);
+  });
+});
+
+function interactionNode(overrides: Partial<InteractionFlowNode> = {}): InteractionFlowNode {
   return {
     id: 'interaction-1',
     type: 'interaction',
     position: { x: 80, y: 120 },
     data: { title: 'Start', body: '', selected: false },
     ...overrides,
-  } as Extract<StoryFlowNode, { type: 'interaction' }>;
+  };
 }
 
 function triggerEdge(): TriggerFlowEdge {

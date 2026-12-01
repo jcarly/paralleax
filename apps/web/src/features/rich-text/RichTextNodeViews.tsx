@@ -1,11 +1,12 @@
 import { getStatTargets, type TriggerCondition } from '@paralleax/shared';
-import { NodeViewContent, NodeViewWrapper } from '@tiptap/react';
-import type { NodeViewProps } from '@tiptap/react';
+import { NodeViewContent, NodeViewWrapper, type NodeViewProps } from '@tiptap/react';
+
 import type { MouseEvent } from 'react';
 import { statTargetPathLabel } from '../../storyStats';
 import { describeTriggerCondition } from '../../triggerConditionPresentation';
 import { readTriggerConditions } from './richTextEditorCommands';
 import type { RichTextExtensionContext } from './richTextEditorTypes';
+import { withStableOccurrenceKeys } from '../../stableListEntries';
 
 export function StatValueNodeView({ node, editor, extension, getPos }: NodeViewProps) {
   const context = extensionContext(extension);
@@ -119,15 +120,17 @@ function ConditionControls({
       contentEditable={false}
       data-comment-exclude="true"
     >
-      {conditions.map((condition, index) => (
-        <ConditionControl
-          key={`${blockId}-${index}`}
-          blockId={blockId}
-          condition={condition}
-          index={index}
-          context={context}
-        />
-      ))}
+      {withStableOccurrenceKeys(conditions, (condition) => JSON.stringify(condition)).map(
+        ({ item: condition, key }, index) => (
+          <ConditionControl
+            key={`${blockId}-${key}`}
+            blockId={blockId}
+            condition={condition}
+            index={index}
+            context={context}
+          />
+        ),
+      )}
       <button
         aria-label={context.t('richText.addAnotherCondition')}
         className="rich-text-condition-add"

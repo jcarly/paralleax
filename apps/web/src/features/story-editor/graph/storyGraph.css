@@ -56,7 +56,7 @@
   opacity: 0.24;
 }
 .interaction-node:hover {
-  border-color: #cfc7bc;
+  border-color: var(--color-node-hover-border);
   box-shadow: var(--shadow-node-hover);
 }
 .interaction-node.selected {
@@ -93,37 +93,6 @@
   background: var(--color-surface);
 }
 /* A placeholder title reads as a placeholder, not as authored text. */
-.interaction-node > .interaction-label-bubble.interaction-label-fallback {
-  color: var(--color-muted);
-  font-weight: 500;
-}
-.interaction-node .interaction-occurrence-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.35rem;
-  height: 1.35rem;
-  margin: 0 0 0 0.45rem;
-  padding: 0 0.32rem;
-  border-radius: 999px;
-  background: var(--color-primary-halo);
-  color: var(--color-primary);
-  font-size: 0.72rem;
-  line-height: 1;
-  vertical-align: middle;
-}
-.interaction-node > .interaction-excerpt {
-  display: -webkit-box;
-  font-size: 0.8rem;
-  color: var(--color-node-muted);
-  line-height: 1.35;
-  margin-top: 0;
-  overflow: hidden;
-  white-space: normal;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  text-overflow: ellipsis;
-}
 .interaction-node-effects {
   display: flex;
   align-items: center;
@@ -155,60 +124,6 @@
   min-height: 20px;
   margin-bottom: 0.2rem;
 }
-.interaction-context--graph .interaction-context-location {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  gap: 0.25rem;
-  overflow: hidden;
-  color: var(--color-node-muted);
-  font-size: 0.67rem;
-  line-height: 1.2;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.interaction-context--graph .interaction-context-location-icon {
-  flex: none;
-  width: 0.82rem;
-  height: 0.82rem;
-  color: var(--color-primary);
-}
-.interaction-context--graph .interaction-context-character-group {
-  display: flex;
-  align-items: center;
-  margin-left: auto;
-  padding-left: 0.3rem;
-}
-.interaction-context--graph .interaction-context-characters-icon {
-  width: 0.82rem;
-  height: 0.82rem;
-  color: var(--color-node-muted);
-}
-.interaction-context--graph .interaction-context-characters {
-  display: flex;
-  align-items: center;
-}
-.interaction-context--graph .interaction-context-avatar {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  margin-left: -0.3rem;
-  overflow: hidden;
-  border: 2px solid var(--color-surface);
-  border-radius: 999px;
-  background: #6f8793;
-  color: white;
-  font-size: 0.52rem;
-  font-weight: 750;
-}
-.interaction-context--graph .interaction-context-avatar:first-child {
-  margin-left: 0;
-}
-.interaction-context--graph .interaction-context-avatar-overflow {
-  background: var(--color-surface-secondary);
-  color: var(--color-muted);
-}
 .node-create {
   position: absolute;
   width: 26px;
@@ -226,14 +141,6 @@
     transform 120ms ease,
     box-shadow 120ms ease;
 }
-.node-create.react-flow__handle {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.95rem;
-  font-weight: 800;
-  line-height: 1;
-}
 .node-create-parent {
   top: -15px;
   left: 50%;
@@ -243,20 +150,6 @@
   bottom: -15px;
   left: 50%;
   transform: translateX(-50%) scale(1);
-}
-.routing-handle.react-flow__handle {
-  width: 2px;
-  min-width: 2px;
-  height: 2px;
-  min-height: 2px;
-  border: 0;
-  background: transparent;
-  opacity: 0;
-  pointer-events: none;
-}
-.node-create:hover {
-  box-shadow: 0 0 0 5px var(--color-primary-halo-strong);
-  outline: none;
 }
 .root-trigger-marker {
   position: absolute;
@@ -270,25 +163,6 @@
   background: var(--color-trigger);
   box-shadow: 0 0 0 3px var(--color-trigger-halo);
   transform: rotate(45deg);
-}
-.react-flow__edge.trigger-edge.selected .react-flow__edge-path {
-  stroke: var(--color-trigger-strong);
-  stroke-width: 3;
-}
-.react-flow__edge.trigger-edge .react-flow__edge-path {
-  stroke: var(--color-link-soft);
-  stroke-width: 1.45;
-  transition:
-    stroke 150ms ease,
-    stroke-width 150ms ease;
-}
-.react-flow__edge.trigger-edge:hover .react-flow__edge-path {
-  stroke: var(--color-link-hover);
-  stroke-width: 2;
-}
-.react-flow__edge.trigger-edge .react-flow__edge-path,
-.trigger-edge-hitbox {
-  cursor: default;
 }
 .trigger-marker {
   width: 20px;
@@ -338,67 +212,16 @@
   width: 34px;
   height: 22px;
   place-items: center;
-  border: 1px solid #caa244;
+  border: 1px solid var(--color-comment-post-it-border);
   border-radius: 999px;
-  background: #f8d878;
-  color: #765922;
-  box-shadow: 0 3px 8px #6a511d2e;
+  background: var(--color-comment-post-it-surface);
+  color: var(--color-comment-post-it-ink);
+  box-shadow: 0 3px 8px var(--color-comment-post-it-shadow);
   cursor: grab;
   transform: translateX(-50%);
 }
-.react-flow__node-commentPin.dragging .comment-post-it-drag-handle {
-  cursor: grabbing;
-}
-.comment-post-it .comment-discussion-card {
-  margin: 0;
-  border-color: #d9ad49;
-  border-radius: 3px 10px 10px 10px;
-  background: #f8d878;
-  color: #513a12;
-  box-shadow: 0 8px 20px #6a511d3d;
-}
-.comment-post-it .comment-discussion-card.expanded {
-  width: 320px;
-}
-.comment-post-it .comment-discussion-summary:hover,
-.comment-post-it .comment-discussion-summary:focus-visible {
-  background: #fbe293;
-}
-.comment-post-it .comment-discussion-detail {
-  border-top-color: #d9ad4966;
-}
-.comment-post-it .comment-discussion-messages > div + div {
-  border-top-color: #d9ad4966;
-}
-.comment-post-it .comment-discussion-heading small,
-.comment-post-it .comment-discussion-anchor,
-.comment-post-it .comment-inline-reply label > span,
-.comment-post-it .comment-discussion-messages time,
-.comment-post-it .comment-draft-card > header small {
-  color: #765922;
-}
-.comment-post-it textarea {
-  border-color: #caa244;
-  background: #fff8dc;
-}
-.comment-post-it .comment-draft-card {
-  width: 320px;
-}
-.trigger-node .trigger-marker {
-  position: absolute;
-  inset: 0;
-}
-.react-flow__node-trigger.draggable .trigger-node .trigger-marker {
-  cursor: grab;
-}
-.react-flow__node-trigger.dragging .trigger-node .trigger-marker {
-  cursor: grabbing;
-}
 .react-flow__node-graphDecoration {
-  z-index: -1000 !important;
-}
-.react-flow__node.graph-frame-flow-node {
-  pointer-events: none !important;
+  z-index: -1000;
 }
 .graph-frame-decoration {
   position: absolute;
@@ -406,10 +229,7 @@
   box-sizing: border-box;
   border: 2px dashed;
   border-radius: 12px;
-  pointer-events: none !important;
-}
-.graph-frame-decoration:hover {
-  border-width: 5px;
+  pointer-events: none;
 }
 .graph-frame-hit {
   position: absolute;
@@ -441,13 +261,174 @@
 .graph-frame-hit-right {
   right: -6px;
 }
-.graph-frame-decoration.selected {
-  border-style: solid;
-  box-shadow: 0 0 0 3px var(--color-primary-halo);
-}
 .graph-frame-resize-line,
 .graph-frame-resize-handle {
   pointer-events: auto;
+}
+.graph-text-decoration {
+  max-width: 520px;
+  padding: 0.2rem 0.35rem;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  line-height: 1.15;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.trigger-node-handle {
+  width: 8px;
+  height: 8px;
+  border: 0;
+  background: transparent;
+}
+.trigger-link-delete {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 2px solid var(--color-surface);
+  border-radius: 999px;
+  background: var(--color-danger);
+  box-shadow: 0 0 0 3px var(--color-danger-halo);
+  font-size: 0.76rem;
+  line-height: 1;
+  opacity: 0;
+  pointer-events: all;
+  cursor: pointer;
+  transition:
+    opacity 120ms ease,
+    box-shadow 120ms ease;
+}
+.comment-post-it textarea {
+  border-color: var(--color-comment-post-it-border);
+  background: var(--color-comment-post-it-paper);
+}
+.interaction-node .interaction-occurrence-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.35rem;
+  height: 1.35rem;
+  margin: 0 0 0 0.45rem;
+  padding: 0 0.32rem;
+  border-radius: 999px;
+  background: var(--color-primary-halo);
+  color: var(--color-primary);
+  font-size: 0.72rem;
+  line-height: 1;
+  vertical-align: middle;
+}
+.interaction-node > .interaction-excerpt {
+  display: -webkit-box;
+  font-size: 0.8rem;
+  color: var(--color-node-muted);
+  line-height: 1.35;
+  margin-top: 0;
+  overflow: hidden;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  text-overflow: ellipsis;
+}
+.interaction-context--graph .interaction-context-location {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 0.25rem;
+  overflow: hidden;
+  color: var(--color-node-muted);
+  font-size: 0.67rem;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.interaction-context--graph .interaction-context-location-icon {
+  flex: none;
+  width: 0.82rem;
+  height: 0.82rem;
+  color: var(--color-primary);
+}
+.interaction-context--graph .interaction-context-character-group {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  padding-left: 0.3rem;
+}
+.interaction-context--graph .interaction-context-characters-icon {
+  width: 0.82rem;
+  height: 0.82rem;
+  color: var(--color-node-muted);
+}
+.interaction-context--graph .interaction-context-characters {
+  display: flex;
+  align-items: center;
+}
+.interaction-context--graph .interaction-context-avatar {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-left: -0.3rem;
+  overflow: hidden;
+  border: 2px solid var(--color-surface);
+  border-radius: 999px;
+  background: var(--color-avatar-placeholder);
+  color: var(--color-surface);
+  font-size: 0.52rem;
+  font-weight: 750;
+}
+.interaction-context--graph .interaction-context-avatar-overflow {
+  background: var(--color-surface-secondary);
+  color: var(--color-muted);
+}
+.node-create.react-flow__handle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.95rem;
+  font-weight: 800;
+  line-height: 1;
+}
+.routing-handle.react-flow__handle {
+  width: 2px;
+  min-width: 2px;
+  height: 2px;
+  min-height: 2px;
+  border: 0;
+  background: transparent;
+  opacity: 0;
+  pointer-events: none;
+}
+.node-create:hover {
+  box-shadow: 0 0 0 5px var(--color-primary-halo-strong);
+  outline: none;
+}
+.comment-post-it .comment-discussion-card {
+  margin: 0;
+  border-color: var(--color-comment-post-it-edge);
+  border-radius: 3px 10px 10px 10px;
+  background: var(--color-comment-post-it-surface);
+  color: var(--color-comment-post-it-deep-ink);
+  box-shadow: 0 8px 20px var(--color-comment-post-it-shadow-active);
+}
+.comment-post-it .comment-discussion-detail {
+  border-top-color: var(--color-comment-post-it-divider);
+}
+.comment-post-it .comment-draft-card {
+  width: 320px;
+}
+.trigger-node .trigger-marker {
+  position: absolute;
+  inset: 0;
+}
+.react-flow__node.graph-frame-flow-node {
+  pointer-events: none;
+}
+.graph-frame-decoration:hover {
+  border-width: 5px;
+}
+.graph-frame-decoration.selected {
+  border-style: solid;
+  box-shadow: 0 0 0 3px var(--color-primary-halo);
 }
 .graph-frame-resize-line.left,
 .graph-frame-resize-line.top,
@@ -460,15 +441,6 @@
   border-color: currentColor;
   box-shadow: 0 0 0 3px var(--color-primary-halo);
 }
-.graph-text-decoration {
-  max-width: 520px;
-  padding: 0.2rem 0.35rem;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  line-height: 1.15;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
 .graph-text-decoration.selected {
   border-color: currentColor;
   box-shadow: 0 0 0 3px var(--color-primary-halo);
@@ -479,12 +451,6 @@
 .react-flow__node-graphDecoration.dragging {
   cursor: grabbing;
 }
-.trigger-node-handle {
-  width: 8px;
-  height: 8px;
-  border: 0;
-  background: transparent;
-}
 .root-trigger-marker:hover,
 .root-trigger-marker.selected,
 .trigger-marker:hover,
@@ -494,7 +460,7 @@
   border-color: var(--color-primary);
   box-shadow:
     0 0 0 4px var(--color-primary-halo),
-    0 3px 10px #2d2d2d22;
+    0 3px 10px var(--color-comment-post-it-shadow-soft);
 }
 .node-create:focus-visible,
 .root-trigger-marker:focus-visible,
@@ -503,26 +469,60 @@
   outline-offset: 2px;
   box-shadow: 0 0 0 5px var(--color-primary);
 }
-.trigger-link-delete {
-  position: absolute;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: 2px solid var(--color-surface);
-  border-radius: 999px;
-  background: var(--color-danger);
-  box-shadow: 0 0 0 3px #c53d4f22;
-  font-size: 0.76rem;
-  line-height: 1;
-  opacity: 0;
-  pointer-events: all;
-  cursor: pointer;
-  transition:
-    opacity 120ms ease,
-    box-shadow 120ms ease;
-}
 .trigger-link-delete:hover,
 .trigger-link-delete.visible,
 .trigger-link-delete:focus-visible {
   opacity: 1;
+}
+.comment-post-it .comment-discussion-messages > div + div {
+  border-top-color: var(--color-comment-post-it-divider);
+}
+.comment-post-it .comment-discussion-heading small,
+.comment-post-it .comment-discussion-anchor,
+.comment-post-it .comment-inline-reply label > span,
+.comment-post-it .comment-discussion-messages time,
+.comment-post-it .comment-draft-card > header small {
+  color: var(--color-comment-post-it-ink);
+}
+.interaction-node > .interaction-label-bubble.interaction-label-fallback {
+  color: var(--color-muted);
+  font-weight: 500;
+}
+.interaction-context--graph .interaction-context-avatar:first-child {
+  margin-left: 0;
+}
+.react-flow__edge.trigger-edge .react-flow__edge-path {
+  stroke: var(--color-link-soft);
+  stroke-width: 1.45;
+  transition:
+    stroke 150ms ease,
+    stroke-width 150ms ease;
+}
+.react-flow__edge.trigger-edge .react-flow__edge-path,
+.trigger-edge-hitbox {
+  cursor: default;
+}
+.react-flow__node-commentPin.dragging .comment-post-it-drag-handle {
+  cursor: grabbing;
+}
+.comment-post-it .comment-discussion-card.expanded {
+  width: 320px;
+}
+.comment-post-it .comment-discussion-summary:hover,
+.comment-post-it .comment-discussion-summary:focus-visible {
+  background: var(--color-comment-post-it-hover);
+}
+.react-flow__edge.trigger-edge.selected .react-flow__edge-path {
+  stroke: var(--color-trigger-strong);
+  stroke-width: 3;
+}
+.react-flow__edge.trigger-edge:hover .react-flow__edge-path {
+  stroke: var(--color-link-hover);
+  stroke-width: 2;
+}
+.react-flow__node-trigger.draggable .trigger-node .trigger-marker {
+  cursor: grab;
+}
+.react-flow__node-trigger.dragging .trigger-node .trigger-marker {
+  cursor: grabbing;
 }
