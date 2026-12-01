@@ -68,7 +68,7 @@ it('logs in through the regular endpoint, then revokes and deletes the session',
     const user = JSON.stringify({ id: 'u1', displayName: 'Author' });
     return Promise.resolve(new Response(user, { headers }));
   };
-  const user = await login(localApi, credentials, file, fetchImpl);
+  const user = await login(localApi, credentials, file, { fetch: fetchImpl });
   expect(user.displayName).toBe('Author');
   expect(await readFile(file, 'utf8')).toContain('fresh-token');
   expect(await logout(file, { fetch: fetchImpl })).toBe(true);
@@ -79,11 +79,42 @@ it('logs in through the regular endpoint, then revokes and deletes the session',
   ]);
 });
 
+it('uses optional proxy Basic Auth for login and logout without replacing session cookies', async () => {
+  const file = await tempFile();
+  const calls: Array<{ url: string; headers: Headers }> = [];
+  const fetchImpl = (input: string, init: RequestInit) => {
+    calls.push({ url: input, headers: new Headers(init.headers) });
+    const headers = new Headers({ 'Content-Type': 'application/json' });
+    if (input.endsWith('/auth/login')) {
+      headers.append('Set-Cookie', 'paralleax_session=staging-token; HttpOnly; Path=/');
+      return Promise.resolve(
+        new Response(JSON.stringify({ id: 'u1', displayName: 'Author' }), { headers }),
+      );
+    }
+    return Promise.resolve(new Response(null, { status: 204, headers }));
+  };
+  const proxyBasicAuth = {
+    origin: 'http://localhost:3000',
+    username: 'staging',
+    password: 'synthetic',
+  };
+
+  await login(localApi, credentials, file, { fetch: fetchImpl, proxyBasicAuth });
+  await logout(file, { fetch: fetchImpl, proxyBasicAuth });
+
+  const expectedAuthorization = `Basic ${Buffer.from('staging:synthetic').toString('base64')}`;
+  expect(calls.map(({ headers }) => headers.get('authorization'))).toEqual([
+    expectedAuthorization,
+    expectedAuthorization,
+  ]);
+  expect(calls[1]?.headers.get('cookie')).toContain('paralleax_session=staging-token');
+});
+
 it('surfaces login failures from the API and stores nothing', async () => {
   const file = await tempFile();
   const body = JSON.stringify({ status: 401, code: 'INVALID_CREDENTIALS', message: 'Invalid' });
   const fetchImpl = () => Promise.resolve(new Response(body, { status: 401 }));
-  await expect(login(localApi, credentials, file, fetchImpl)).rejects.toMatchObject({
+  await expect(login(localApi, credentials, file, { fetch: fetchImpl })).rejects.toMatchObject({
     code: 'INVALID_CREDENTIALS',
   });
   await expect(stat(file)).rejects.toThrow();
@@ -92,7 +123,7 @@ it('surfaces login failures from the API and stores nothing', async () => {
 it('reports an unreachable API on login and stores nothing', async () => {
   const file = await tempFile();
   const fetchImpl = () => Promise.reject(new TypeError('fetch failed'));
-  await expect(login(localApi, credentials, file, fetchImpl)).rejects.toMatchObject({
+  await expect(login(localApi, credentials, file, { fetch: fetchImpl })).rejects.toMatchObject({
     code: 'API_UNREACHABLE',
     message: 'The Paralleax API at http://localhost:3000 could not be reached',
   });

@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { pathToFileURL } from 'node:url';
 
 const checks = [
@@ -9,6 +10,7 @@ const checks = [
 export async function checkDeployment(baseUrl, options = {}) {
   const origin = deploymentOrigin(baseUrl, options.allowHttp ?? false);
   const fetchImpl = options.fetchImpl ?? fetch;
+  const authorization = basicAuthorization(options.basicAuth);
   const results = [];
 
   for (const check of checks) {
@@ -16,6 +18,7 @@ export async function checkDeployment(baseUrl, options = {}) {
     const response = await fetchImpl(url, {
       redirect: 'error',
       signal: options.signal ?? AbortSignal.timeout(10_000),
+      ...(authorization === undefined ? {} : { headers: { Authorization: authorization } }),
     });
     assertSuccessfulStatus(check, response);
     await assertSuccessfulBody(check, response);
@@ -23,6 +26,23 @@ export async function checkDeployment(baseUrl, options = {}) {
   }
 
   return results;
+}
+
+function basicAuthorization(credentials) {
+  if (credentials === undefined) {
+    return undefined;
+  }
+  const { username, password } = credentials;
+  if (
+    typeof username !== 'string' ||
+    username === '' ||
+    username.includes(':') ||
+    typeof password !== 'string' ||
+    password === ''
+  ) {
+    throw new Error('Deployment smoke Basic Auth credentials are invalid');
+  }
+  return `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}`;
 }
 
 function assertSuccessfulStatus(check, response) {
@@ -62,7 +82,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.error('Usage: npm run smoke:deployment -- https://alpha.example.com');
     process.exitCode = 1;
   } else {
-    checkDeployment(baseUrl, { allowHttp: process.env.ALLOW_HTTP_SMOKE === 'true' })
+    const basicAuth =
+      process.env.STAGING_BASIC_AUTH_USER && process.env.STAGING_BASIC_AUTH_PASSWORD
+        ? {
+            username: process.env.STAGING_BASIC_AUTH_USER,
+            password: process.env.STAGING_BASIC_AUTH_PASSWORD,
+          }
+        : undefined;
+    checkDeployment(baseUrl, { allowHttp: process.env.ALLOW_HTTP_SMOKE === 'true', basicAuth })
       .then((results) => {
         for (const result of results) {
           console.log(`ok ${result.status} ${result.path}`);

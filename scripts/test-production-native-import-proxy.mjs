@@ -4,10 +4,15 @@ import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
+import {
+  startBasicAuthContainer,
+  verifyBasicAuthProxy,
+} from './test-production-basic-auth-proxy.mjs';
 
 const uploadLimit = 33 * 1024 * 1024;
 const image = process.argv[2] ?? 'paralleax-web:ci';
 const containerName = `paralleax-native-proxy-${process.pid}-${randomUUID().slice(0, 8)}`;
+const basicAuthContainer = `${containerName}-basic-auth`;
 const requestsSeen = [];
 const api = createServer((request, response) => {
   void handleApiRequest(request, response, requestsSeen);
@@ -15,9 +20,11 @@ const api = createServer((request, response) => {
 
 await listen(api);
 let containerStarted = false;
+let basicAuthContainerStarted = false;
 try {
   const apiPort = api.address()?.port;
   assert.equal(typeof apiPort, 'number');
+  const proxyPort = await reserveProxyPort();
   const dockerGateway = execFileSync(
     'docker',
     ['network', 'inspect', 'bridge', '--format', '{{(index .IPAM.Config 0).Gateway}}'],
@@ -33,7 +40,7 @@ try {
       '--name',
       containerName,
       '--publish',
-      '127.0.0.1::8080',
+      `127.0.0.1:${proxyPort}:8080`,
       '--env',
       `API_HOST=${dockerGateway}`,
       '--env',
@@ -55,14 +62,49 @@ try {
     { stdio: 'inherit' },
   );
   containerStarted = true;
-  const proxyUrl = await waitForProxy(containerName);
+  const proxyUrl = await waitForProxy(containerName, proxyPort);
+  assert.equal(
+    execFileSync(
+      'docker',
+      ['exec', containerName, 'sh', '-c', 'test ! -e /tmp/nginx/htpasswd && echo absent'],
+      {
+        encoding: 'utf8',
+      },
+    ).trim(),
+    'absent',
+    'production mode must leave the Basic Auth file absent when its variables are unset',
+  );
   await verifyRuntimeConfigurations(proxyUrl, dockerGateway, apiPort);
   await verifyAcceptedFiles(proxyUrl, requestsSeen);
   await verifyRejectedFiles(proxyUrl, requestsSeen);
+  const basicAuthPort = await reserveProxyPort();
+  const credentials = startBasicAuthContainer({
+    name: basicAuthContainer,
+    gateway: dockerGateway,
+    apiPort,
+    image,
+    proxyPort: basicAuthPort,
+  });
+  basicAuthContainerStarted = true;
+  const protectedUrl = await waitForProxy(basicAuthContainer, basicAuthPort);
+  await verifyBasicAuthProxy({
+    proxyUrl: protectedUrl,
+    name: basicAuthContainer,
+    requests: requestsSeen,
+    credentials,
+    story: largeValidStory(),
+  });
   process.stdout.write(
-    'Production Nginx forwarded valid Story uploads above 128 KiB and rejected files over 33 MiB.\n',
+    'Production Nginx passed runtime configuration, upload limits, and optional Basic Auth proxy checks.\n',
   );
 } finally {
+  if (basicAuthContainerStarted) {
+    try {
+      execFileSync('docker', ['stop', basicAuthContainer], { stdio: 'ignore' });
+    } catch {
+      // The container can exit itself after a failed Nginx startup.
+    }
+  }
   if (containerStarted) {
     try {
       execFileSync('docker', ['stop', containerName], { stdio: 'ignore' });
@@ -88,8 +130,9 @@ async function verifyRuntimeConfigurations(stagingUrl, gateway, apiPort) {
 
   const name = `${containerName}-configured`;
   try {
-    startConfiguredContainer(name, gateway, apiPort);
-    const configuredUrl = await waitForProxy(name);
+    const configuredPort = await reserveProxyPort();
+    startConfiguredContainer(name, gateway, apiPort, configuredPort);
+    const configuredUrl = await waitForProxy(name, configuredPort);
     const configuredRelease = await verifyConfiguredResponse(configuredUrl);
     assert.equal(configuredRelease, stage.sentryRelease);
     const emptyAgain = await (await fetch(`${stagingUrl}/runtime-config.json`)).json();
@@ -115,7 +158,7 @@ async function verifyRuntimeConfigurations(stagingUrl, gateway, apiPort) {
   }
 }
 
-function startConfiguredContainer(name, gateway, apiPort) {
+function startConfiguredContainer(name, gateway, apiPort, proxyPort) {
   execFileSync(
     'docker',
     [
@@ -125,7 +168,7 @@ function startConfiguredContainer(name, gateway, apiPort) {
       '--name',
       name,
       '--publish',
-      '127.0.0.1::8080',
+      `127.0.0.1:${proxyPort}:8080`,
       '--read-only',
       '--tmpfs',
       '/tmp',
@@ -174,7 +217,7 @@ async function verifyConfiguredResponse(configuredUrl) {
   return config.sentryRelease;
 }
 
-async function handleApiRequest(request, response, forwardedRequests) {
+async function captureApiRequest(request, forwardedRequests) {
   const chunks = [];
   let size = 0;
   for await (const chunk of request) {
@@ -183,7 +226,50 @@ async function handleApiRequest(request, response, forwardedRequests) {
     size += bytes.byteLength;
   }
   const body = Buffer.concat(chunks, size);
-  forwardedRequests.push({ method: request.method, path: request.url, size, body });
+  forwardedRequests.push({
+    method: request.method,
+    path: request.url,
+    size,
+    body,
+    authorization: request.headers.authorization,
+    cookie: request.headers.cookie,
+  });
+  return body;
+}
+
+function respondHealthRequest(request, response) {
+  if (!isHealthRequest(request)) {
+    return false;
+  }
+  response
+    .writeHead(200, { 'Content-Type': 'application/json' })
+    .end(JSON.stringify({ status: 'ok' }));
+  return true;
+}
+
+function isHealthRequest(request) {
+  return request.method === 'GET' && ['/api/health', '/api/ready'].includes(request.url ?? '');
+}
+
+function respondEventRequest(request, response) {
+  if (!isEventRequest(request)) {
+    return false;
+  }
+  response
+    .writeHead(200, { 'Content-Type': 'text/event-stream' })
+    .end('event: connected\ndata: ok\n\n');
+  return true;
+}
+
+function isEventRequest(request) {
+  return request.method === 'GET' && request.url?.endsWith('/comment-threads/events');
+}
+
+async function handleApiRequest(request, response, forwardedRequests) {
+  const body = await captureApiRequest(request, forwardedRequests);
+  if (respondHealthRequest(request, response) || respondEventRequest(request, response)) {
+    return;
+  }
   if (!isValidLargeStory(request, body)) {
     response.writeHead(400).end();
     return;
@@ -297,17 +383,26 @@ async function listen(server) {
   });
 }
 
+async function reserveProxyPort() {
+  const server = createServer();
+  await listen(server);
+  const port = server.address()?.port;
+  assert.equal(typeof port, 'number');
+  await close(server);
+  return port;
+}
+
 async function close(server) {
   await new Promise((resolve, reject) => {
     server.close((error) => (error ? reject(error) : resolve()));
   });
 }
 
-async function waitForProxy(name) {
+async function waitForProxy(name, port) {
   const portOutput = execFileSync('docker', ['port', name, '8080/tcp'], {
     encoding: 'utf8',
   }).trim();
-  const port = portOutput.slice(portOutput.lastIndexOf(':') + 1);
+  assert.equal(portOutput, `127.0.0.1:${port}`);
   const proxyUrl = `http://127.0.0.1:${port}`;
   let lastError;
   for (let attempt = 0; attempt < 60; attempt += 1) {
