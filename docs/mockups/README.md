@@ -8,6 +8,10 @@ for the app, and they should not introduce domain concepts outside the MVP.
 
 ## Available Mockups
 
+- [PAR-11 interaction inspector](par-11-interaction-inspector.html): standalone
+  comparison of minimal direction A and comprehension-first direction B, with
+  synthetic cases A–H, per-condition editing in A, and one-click grouped rule
+  editing in B.
 - [Story Canvas mockups](story-canvas.html): compact canvas, trigger marker
   routing, inspector, and author simulation references.
 - [Story Canvas creative workspace reference](story-canvas-creative-workspace.png):

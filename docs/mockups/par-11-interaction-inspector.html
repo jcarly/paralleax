@@ -1,0 +1,3444 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PAR-11 · Inspecteur d’interaction</title>
+    <style>
+      :root {
+        --color-text: #20221f;
+        --color-muted: #666b63;
+        --color-surface: #fff;
+        --color-surface-secondary: #fbfbf8;
+        --color-page: #f7f7f3;
+        --color-canvas: #f1f1ed;
+        --color-border: #dedfd9;
+        --color-control-border: #d4d7d0;
+        --color-primary: #2f6250;
+        --color-primary-strong: #244b3d;
+        --color-primary-soft: #e5ebe6;
+        --color-primary-halo: #2f625017;
+        --color-trigger: #b78335;
+        --color-trigger-strong: #8a6226;
+        --color-trigger-soft: #f8edd9;
+        --color-danger: #a5453f;
+        --font-interface: Geist, "Geist Sans", ui-sans-serif, system-ui, -apple-system,
+          BlinkMacSystemFont, "Segoe UI", sans-serif;
+        --font-narrative: Georgia, "Times New Roman", serif;
+        --type-size-compact: 0.75rem;
+        --type-size-control: 0.875rem;
+        --type-size-narrative: 1.15rem;
+        --type-leading-narrative: 1.7;
+        --form-control-height-compact: 36px;
+        --form-control-radius: 8px;
+        --shadow-card: 0 2px 8px #2d2d2d14;
+        font-family: var(--font-interface);
+        color: var(--color-text);
+        background: var(--color-page);
+        font-synthesis: none;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        min-width: 960px;
+        margin: 0;
+        background: var(--color-page);
+      }
+
+      button,
+      input,
+      select,
+      textarea {
+        font: inherit;
+      }
+
+      button {
+        color: inherit;
+      }
+
+      button:focus-visible,
+      input:focus-visible,
+      textarea:focus-visible,
+      select:focus-visible,
+      summary:focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 2px;
+        box-shadow: 0 0 0 3px var(--color-primary-halo);
+      }
+
+      .prototype-page {
+        padding: 18px 22px 26px;
+      }
+
+      .prototype-header {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 20px;
+        margin: 0 auto 14px;
+        max-width: 1660px;
+      }
+
+      .prototype-kicker {
+        margin: 0 0 3px;
+        color: var(--color-muted);
+        font-size: var(--type-size-compact);
+        font-weight: 700;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+      }
+
+      .prototype-header h1 {
+        margin: 0;
+        font-family: var(--font-narrative);
+        font-size: 1.55rem;
+        font-weight: 500;
+      }
+
+      .prototype-note {
+        max-width: 42rem;
+        margin: 5px 0 0;
+        color: var(--color-muted);
+        font-size: var(--type-size-compact);
+        line-height: 1.5;
+      }
+
+      .prototype-controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: end;
+        gap: 9px;
+        margin: 0 auto 12px;
+        padding: 10px 12px;
+        border: 1px solid var(--color-border);
+        border-radius: 10px;
+        background: var(--color-surface);
+        box-shadow: var(--shadow-card);
+        max-width: 1660px;
+      }
+
+      .control-group {
+        display: grid;
+        gap: 4px;
+      }
+
+      .control-group > span {
+        color: var(--color-muted);
+        font-size: 0.68rem;
+        font-weight: 700;
+      }
+
+      .control-select,
+      .control-button {
+        min-height: 34px;
+        padding: 0 9px;
+        border: 1px solid var(--color-control-border);
+        border-radius: 7px;
+        background: var(--color-surface);
+        font-size: var(--type-size-compact);
+      }
+
+      .control-button {
+        cursor: pointer;
+      }
+
+      .control-button[aria-pressed="true"] {
+        border-color: var(--color-primary);
+        background: var(--color-primary-soft);
+        color: var(--color-primary-strong);
+        font-weight: 700;
+      }
+
+      .direction-controls {
+        display: flex;
+        gap: 4px;
+      }
+
+      .control-status {
+        align-self: center;
+        margin-left: auto;
+        color: var(--color-muted);
+        font-size: var(--type-size-compact);
+      }
+
+      .app-shell {
+        display: grid;
+        grid-template-columns: 196px minmax(280px, 1fr) 8px var(--inspector-width, 340px);
+        width: min(100%, 1660px);
+        height: min(76vh, 830px);
+        min-height: 620px;
+        margin: 0 auto;
+        overflow: hidden;
+        border: 1px solid var(--color-border);
+        border-radius: 12px;
+        background: var(--color-surface);
+        box-shadow: var(--shadow-card);
+      }
+
+      .app-nav {
+        padding: 15px 11px;
+        border-right: 1px solid var(--color-border);
+        background: var(--color-surface-secondary);
+      }
+
+      .story-brand {
+        margin: 0 8px 18px;
+        color: var(--color-primary-strong);
+        font-size: var(--type-size-control);
+        font-weight: 750;
+      }
+
+      .story-name {
+        display: block;
+        margin-top: 5px;
+        color: var(--color-muted);
+        font-size: var(--type-size-compact);
+        font-weight: 500;
+      }
+
+      .nav-section-label {
+        margin: 15px 8px 5px;
+        color: var(--color-muted);
+        font-size: 0.66rem;
+        font-weight: 750;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .nav-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 32px;
+        margin: 2px 0;
+        padding: 5px 8px;
+        border-radius: 6px;
+        color: var(--color-muted);
+        font-size: var(--type-size-compact);
+      }
+
+      .nav-row.active {
+        background: var(--color-primary-soft);
+        color: var(--color-primary-strong);
+        font-weight: 700;
+      }
+
+      .nav-dot {
+        width: 7px;
+        height: 7px;
+        border: 1px solid currentColor;
+        border-radius: 50%;
+      }
+
+      .graph-surface {
+        position: relative;
+        overflow: hidden;
+        background-color: var(--color-canvas);
+        background-image: radial-gradient(#cfd1ca 0.8px, transparent 0.8px);
+        background-size: 19px 19px;
+      }
+
+      .graph-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 49px;
+        padding: 0 14px;
+        border-bottom: 1px solid var(--color-border);
+        background: #ffffffd9;
+        color: var(--color-muted);
+        font-size: var(--type-size-compact);
+      }
+
+      .graph-actions {
+        display: flex;
+        gap: 6px;
+      }
+
+      .graph-action {
+        min-height: 28px;
+        padding: 0 8px;
+        border: 1px solid var(--color-border);
+        border-radius: 6px;
+        background: var(--color-surface);
+        color: var(--color-text);
+        font-size: var(--type-size-compact);
+      }
+
+      .graph-action:disabled {
+        cursor: default;
+        opacity: 0.55;
+      }
+
+      .graph-map {
+        position: absolute;
+        inset: 49px 0 0;
+      }
+
+      .graph-links {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+      }
+
+      .graph-node {
+        position: absolute;
+        width: min(210px, 42%);
+        padding: 11px 12px;
+        border: 1px solid var(--color-border);
+        border-radius: 10px;
+        background: var(--color-surface);
+        box-shadow: var(--shadow-card);
+      }
+
+      .graph-node small {
+        display: block;
+        margin-bottom: 5px;
+        color: var(--color-muted);
+        font-size: 0.65rem;
+      }
+
+      .graph-node strong {
+        display: block;
+        overflow: hidden;
+        font-family: var(--font-narrative);
+        font-size: 0.95rem;
+        font-weight: 600;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .graph-node p {
+        margin: 5px 0 0;
+        color: var(--color-muted);
+        font-size: 0.68rem;
+        line-height: 1.35;
+      }
+
+      .graph-node.current {
+        border: 2px solid var(--color-primary);
+        box-shadow: 0 5px 16px #2f625022;
+      }
+
+      .graph-node.previous {
+        top: 31%;
+        left: 7%;
+      }
+
+      .graph-node.current {
+        top: 48%;
+        left: 39%;
+        transform: translateY(-50%);
+      }
+
+      .graph-node.next {
+        top: 66%;
+        right: 6%;
+      }
+
+      .trigger-marker {
+        position: absolute;
+        top: 48%;
+        left: 31%;
+        display: grid;
+        width: 28px;
+        height: 28px;
+        place-items: center;
+        transform: translateY(-50%);
+        border: 1px solid var(--color-trigger);
+        border-radius: 50%;
+        background: var(--color-trigger-soft);
+        color: var(--color-trigger-strong);
+        font-size: 0.65rem;
+        font-weight: 800;
+      }
+
+      .graph-legend {
+        position: absolute;
+        right: 15px;
+        bottom: 14px;
+        display: flex;
+        gap: 14px;
+        padding: 8px 10px;
+        border: 1px solid var(--color-border);
+        border-radius: 8px;
+        background: #ffffffed;
+        color: var(--color-muted);
+        font-size: 0.66rem;
+      }
+
+      .legend-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+
+      .legend-trigger {
+        width: 10px;
+        height: 10px;
+        border: 1px solid var(--color-trigger);
+        border-radius: 50%;
+        background: var(--color-trigger-soft);
+      }
+
+      .inspector {
+        display: flex;
+        grid-column: 4;
+        min-width: 0;
+        flex-direction: column;
+        border-left: 1px solid var(--color-border);
+        background: var(--color-surface);
+      }
+
+      .inspector-resize-handle {
+        position: relative;
+        z-index: 4;
+        grid-column: 3;
+        grid-row: 1;
+        width: 8px;
+        cursor: col-resize;
+        touch-action: none;
+      }
+
+      .inspector-resize-handle::after {
+        position: absolute;
+        inset: 0 3px;
+        background: transparent;
+        content: "";
+      }
+
+      .inspector-resize-handle:hover::after,
+      .inspector-resize-handle:focus-visible::after {
+        background: var(--color-primary);
+      }
+
+      .app-shell.is-maximized .inspector {
+        grid-column: 2 / 5;
+      }
+
+      .app-shell.is-maximized .inspector-resize-handle {
+        display: none;
+      }
+
+      .inspector-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 49px;
+        padding: 0 12px;
+        border-bottom: 1px solid var(--color-border);
+        background: var(--color-header, var(--color-surface-secondary));
+      }
+
+      .inspector-entity {
+        color: var(--color-muted);
+        font-size: var(--type-size-compact);
+        font-weight: 700;
+      }
+
+      .inspector-header-actions {
+        display: flex;
+        gap: 2px;
+      }
+
+      .icon-button,
+      .quiet-button {
+        min-width: 30px;
+        min-height: 30px;
+        padding: 4px 7px;
+        border: 1px solid transparent;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--color-muted);
+        cursor: pointer;
+        font-size: var(--type-size-compact);
+      }
+
+      .icon-button:hover,
+      .quiet-button:hover {
+        border-color: var(--color-control-border);
+        background: var(--color-surface-secondary);
+        color: var(--color-text);
+      }
+
+      .icon-button[aria-pressed="true"] {
+        background: var(--color-primary-soft);
+        color: var(--color-primary-strong);
+      }
+
+      .inspector-body {
+        min-height: 0;
+        flex: 1;
+        overflow: auto;
+        padding: 12px 14px 20px;
+      }
+
+      .read-only-banner,
+      .save-error,
+      .validation-error,
+      .prototype-warning {
+        margin: 0 0 10px;
+        padding: 9px 10px;
+        border-radius: 7px;
+        font-size: var(--type-size-compact);
+        line-height: 1.45;
+      }
+
+      .read-only-banner {
+        border: 1px solid var(--color-border);
+        background: var(--color-surface-secondary);
+        color: var(--color-muted);
+      }
+
+      .save-error,
+      .validation-error {
+        border: 1px solid #dcb4b1;
+        background: #fbefed;
+        color: var(--color-danger);
+      }
+
+      .prototype-warning {
+        margin-top: 12px;
+        border-left: 3px solid var(--color-trigger);
+        background: var(--color-trigger-soft);
+        color: #59421c;
+      }
+
+      .inspector-section {
+        margin: 0 0 15px;
+        padding: 0 0 13px;
+        border-bottom: 1px solid var(--color-border);
+      }
+
+      .section-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin: 0 0 7px;
+      }
+
+      .section-header h2,
+      .section-header h3 {
+        margin: 0;
+        font-size: 0.73rem;
+        font-weight: 750;
+      }
+
+      .section-hint {
+        margin: 0 0 7px;
+        color: var(--color-muted);
+        font-size: 0.68rem;
+        line-height: 1.4;
+      }
+
+      .author-title {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 7px;
+      }
+
+      .author-title h2 {
+        margin: 0;
+        font-family: var(--font-narrative);
+        font-size: 1.22rem;
+        font-weight: 500;
+        line-height: 1.28;
+      }
+
+      .author-title-text {
+        display: block;
+        font-family: var(--font-narrative);
+        font-size: 1.22rem;
+        font-weight: 500;
+        line-height: 1.28;
+      }
+
+      .title-edit-target,
+      .narrative-edit-target {
+        display: block;
+        width: 100%;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        cursor: text;
+        text-align: left;
+      }
+
+      .title-edit-target:hover .author-title-text,
+      .narrative-edit-target:hover .narrative {
+        text-decoration: underline;
+        text-decoration-color: var(--color-border);
+        text-underline-offset: 3px;
+      }
+
+      .app-shell.is-maximized .inspector-header {
+        background: var(--color-surface-secondary);
+      }
+
+      .empty-title {
+        padding: 1px 0;
+        border: 0;
+        background: transparent;
+        color: var(--color-muted);
+        cursor: pointer;
+        font-size: var(--type-size-compact);
+      }
+
+      .empty-title:hover {
+        color: var(--color-primary-strong);
+        text-decoration: underline;
+      }
+
+      .narrative {
+        margin: 0;
+        font-family: var(--font-narrative);
+        font-size: var(--type-size-narrative);
+        line-height: var(--type-leading-narrative);
+      }
+
+      .narrative.long {
+        max-width: 55ch;
+      }
+
+      .narrative-paragraph {
+        display: block;
+        margin: 0 0 9px;
+      }
+
+      .edit-area {
+        display: grid;
+        gap: 7px;
+      }
+
+      .edit-area input,
+      .edit-area textarea,
+      .trigger-editor input,
+      .trigger-editor select {
+        width: 100%;
+        min-height: var(--form-control-height-compact);
+        padding: 7px 9px;
+        border: 1px solid var(--color-control-border);
+        border-radius: var(--form-control-radius);
+        background: var(--color-surface);
+        font-size: var(--type-size-control);
+      }
+
+      .edit-area textarea {
+        min-height: 130px;
+        resize: vertical;
+        font-family: var(--font-narrative);
+        font-size: var(--type-size-narrative);
+        line-height: var(--type-leading-narrative);
+      }
+
+      .edit-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .action-button,
+      .secondary-button,
+      .text-button {
+        min-height: 31px;
+        padding: 5px 9px;
+        border: 1px solid var(--color-control-border);
+        border-radius: 7px;
+        background: var(--color-surface);
+        color: var(--color-text);
+        cursor: pointer;
+        font-size: var(--type-size-compact);
+      }
+
+      .action-button {
+        border-color: var(--color-primary);
+        background: var(--color-primary);
+        color: #fff;
+        font-weight: 700;
+      }
+
+      .action-button:hover {
+        background: var(--color-primary-strong);
+      }
+
+      .secondary-button:hover,
+      .text-button:hover {
+        border-color: var(--color-primary);
+        background: var(--color-surface-secondary);
+      }
+
+      .text-button {
+        border-color: transparent;
+        background: transparent;
+        color: var(--color-primary-strong);
+        font-weight: 700;
+      }
+
+      .metadata-row,
+      .metadata-empty {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .metadata-chip,
+      .count-chip,
+      .state-chip,
+      .condition-chip,
+      .trigger-chip,
+      .source-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        min-height: 25px;
+        padding: 3px 8px;
+        border: 1px solid var(--color-border);
+        border-radius: 999px;
+        background: var(--color-surface);
+        color: var(--color-text);
+        font-size: 0.69rem;
+        line-height: 1.3;
+      }
+
+      .metadata-chip strong,
+      .state-chip strong {
+        font-weight: 700;
+      }
+
+      .metadata-empty {
+        color: var(--color-muted);
+        font-size: var(--type-size-compact);
+      }
+
+      .action-line {
+        margin: 3px 0 0;
+      }
+
+      .route-card,
+      .effect-row,
+      .choice-row,
+      .context-summary {
+        margin-top: 7px;
+        padding: 9px 10px;
+        border: 1px solid var(--color-border);
+        border-radius: 8px;
+        background: var(--color-surface);
+      }
+
+      .route-card {
+        background: var(--color-surface-secondary);
+      }
+
+      .route-heading,
+      .effect-row,
+      .choice-row,
+      .context-summary {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 9px;
+      }
+
+      .route-heading {
+        margin-bottom: 7px;
+      }
+
+      .route-heading strong,
+      .effect-copy strong,
+      .choice-copy strong {
+        font-size: var(--type-size-compact);
+        font-weight: 700;
+      }
+
+      .trigger-chip {
+        min-height: 21px;
+        border-color: #e7d4b0;
+        background: var(--color-trigger-soft);
+        color: var(--color-trigger-strong);
+        font-weight: 700;
+      }
+
+      .route-label {
+        margin: 7px 0 4px;
+        color: var(--color-muted);
+        font-size: 0.65rem;
+        font-weight: 750;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+      }
+
+      .source-list,
+      .condition-list {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 5px;
+      }
+
+      .source-chip {
+        min-height: 22px;
+        font-size: 0.67rem;
+      }
+
+      .operator {
+        color: var(--color-muted);
+        font-size: 0.64rem;
+        font-weight: 800;
+      }
+
+      .condition-group {
+        margin-top: 6px;
+        padding: 7px 8px;
+        border-left: 2px solid var(--color-trigger);
+        border-radius: 0 6px 6px 0;
+        background: #fff;
+      }
+
+      .condition-group-label {
+        display: block;
+        margin-bottom: 5px;
+        color: var(--color-muted);
+        font-size: 0.63rem;
+        font-weight: 750;
+      }
+
+      .rule-editor {
+        display: grid;
+        gap: 9px;
+        margin-top: 9px;
+        padding: 10px;
+        border: 1px solid var(--color-control-border);
+        border-radius: 8px;
+        background: var(--color-surface-secondary);
+      }
+
+      .rule-editor-intro {
+        margin: 0;
+        color: var(--color-muted);
+        font-size: 0.68rem;
+        line-height: 1.45;
+      }
+
+      .rule-edit-group {
+        display: grid;
+        gap: 7px;
+        padding: 8px;
+        border-left: 2px solid var(--color-trigger);
+        border-radius: 0 6px 6px 0;
+        background: var(--color-surface);
+      }
+
+      .rule-edit-group > strong {
+        color: var(--color-muted);
+        font-size: 0.66rem;
+      }
+
+      .rule-edit-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr) 58px;
+        gap: 5px;
+        align-items: center;
+      }
+
+      .rule-edit-row select,
+      .rule-edit-row input {
+        width: 100%;
+        min-width: 0;
+        min-height: 32px;
+        padding: 4px 6px;
+        border: 1px solid var(--color-control-border);
+        border-radius: 6px;
+        background: var(--color-surface);
+        font-size: 0.66rem;
+      }
+
+      .rule-edit-row[data-rule-kind="temporal"] {
+        grid-template-columns: minmax(0, 1fr) 30px minmax(110px, 1fr);
+      }
+
+      .rule-edit-row[data-rule-kind="temporal"] input {
+        padding-right: 3px;
+        padding-left: 3px;
+        font-size: 0.6rem;
+      }
+
+      .rule-edit-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding-top: 2px;
+      }
+
+      @media (max-width: 1180px) {
+        .rule-edit-row {
+          grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr) 50px;
+        }
+      }
+
+      .condition-chip {
+        min-height: 23px;
+        font-size: 0.66rem;
+      }
+
+      .condition-edit-button {
+        border: 1px solid #e3d3b5;
+        border-radius: 999px;
+        background: var(--color-trigger-soft);
+        color: var(--color-text);
+        cursor: pointer;
+      }
+
+      .or-label {
+        margin: 5px 0 0;
+        color: var(--color-trigger-strong);
+        font-size: 0.64rem;
+        font-weight: 800;
+        text-align: center;
+      }
+
+      .simulation-evaluation {
+        margin-top: 8px;
+        padding: 7px 8px;
+        border: 1px dashed var(--color-control-border);
+        border-radius: 6px;
+        background: #f4f6f7;
+        color: #414b52;
+        font-size: 0.66rem;
+        line-height: 1.45;
+      }
+
+      .simulation-evaluation strong {
+        display: block;
+        margin-bottom: 2px;
+      }
+
+      .effect-row {
+        align-items: center;
+      }
+
+      .effect-kind {
+        display: grid;
+        width: 24px;
+        height: 24px;
+        flex: none;
+        place-items: center;
+        border-radius: 6px;
+        background: var(--color-primary-soft);
+        color: var(--color-primary-strong);
+        font-size: 0.76rem;
+        font-weight: 800;
+      }
+
+      .effect-copy,
+      .choice-copy {
+        min-width: 0;
+        flex: 1;
+      }
+
+      .effect-copy p,
+      .choice-copy p {
+        margin: 2px 0 0;
+        color: var(--color-muted);
+        font-size: 0.66rem;
+        line-height: 1.4;
+      }
+
+      .choice-row {
+        align-items: center;
+      }
+
+      .choice-link,
+      .source-link {
+        display: block;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--color-primary-strong);
+        cursor: pointer;
+        font: inherit;
+        font-size: var(--type-size-compact);
+        font-weight: 700;
+        text-align: left;
+      }
+
+      .choice-link:hover,
+      .source-link:hover {
+        text-decoration: underline;
+      }
+
+      .choice-label-error {
+        color: var(--color-danger);
+        font-weight: 700;
+      }
+
+      .validation-icon {
+        display: inline-grid;
+        width: 17px;
+        height: 17px;
+        place-items: center;
+        border-radius: 50%;
+        background: var(--color-danger);
+        color: white;
+        font-size: 0.65rem;
+        font-weight: 800;
+      }
+
+      .comment-badge {
+        min-height: 24px;
+        padding: 3px 7px;
+        border: 1px solid var(--color-border);
+        border-radius: 999px;
+        background: var(--color-surface);
+        color: var(--color-muted);
+        cursor: pointer;
+        font-size: 0.65rem;
+      }
+
+      .comment-badge:hover {
+        border-color: var(--color-primary);
+        color: var(--color-primary-strong);
+      }
+
+      .comment-panel {
+        margin: 0 0 11px;
+        padding: 10px;
+        border: 1px solid var(--color-border);
+        border-radius: 8px;
+        background: #f4f6f1;
+      }
+
+      .comment-panel h3 {
+        margin: 0 0 6px;
+        font-size: var(--type-size-compact);
+      }
+
+      .comment-panel p {
+        margin: 5px 0;
+        color: var(--color-muted);
+        font-size: 0.68rem;
+        line-height: 1.4;
+      }
+
+      .details-row {
+        margin-top: 7px;
+        padding-top: 6px;
+        border-top: 1px solid var(--color-border);
+      }
+
+      .details-row summary {
+        color: var(--color-primary-strong);
+        cursor: pointer;
+        font-size: 0.67rem;
+        font-weight: 700;
+      }
+
+      .details-content {
+        margin-top: 7px;
+        color: var(--color-muted);
+        font-size: 0.67rem;
+        line-height: 1.5;
+      }
+
+      .choice-menu {
+        display: grid;
+        gap: 5px;
+        margin-top: 7px;
+        padding: 8px;
+        border: 1px solid var(--color-border);
+        border-radius: 8px;
+        background: var(--color-surface-secondary);
+      }
+
+      .choice-menu button {
+        min-height: 30px;
+        padding: 4px 7px;
+        border: 1px solid var(--color-control-border);
+        border-radius: 6px;
+        background: var(--color-surface);
+        cursor: pointer;
+        font-size: 0.67rem;
+        text-align: left;
+      }
+
+      .choice-menu button:hover {
+        border-color: var(--color-primary);
+      }
+
+      .inspector-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        min-height: 38px;
+        padding: 5px 12px;
+        border-top: 1px solid var(--color-border);
+        color: var(--color-muted);
+        font-size: 0.65rem;
+      }
+
+      .status-indicator {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .status-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #4a8d62;
+      }
+
+      .status-dot.error {
+        background: var(--color-danger);
+      }
+
+      .status-dot.saving {
+        background: var(--color-trigger);
+      }
+
+      .trigger-editor {
+        padding: 11px;
+        border: 1px solid #e7d4b0;
+        border-radius: 9px;
+        background: #fffdf8;
+      }
+
+      .trigger-editor h2 {
+        margin: 0 0 3px;
+        font-size: 0.88rem;
+      }
+
+      .trigger-editor > p {
+        margin: 0 0 10px;
+        color: var(--color-muted);
+        font-size: 0.68rem;
+        line-height: 1.45;
+      }
+
+      .access-layout {
+        display: flex;
+        flex-direction: column;
+      }
+
+      .access-layout .narrative-section {
+        order: 1;
+      }
+
+      .access-layout .context-section {
+        order: 2;
+      }
+
+      .access-layout .access-section {
+        order: 3;
+      }
+
+      .access-layout .effects-section {
+        order: 4;
+      }
+
+      .access-layout .choices-section {
+        order: 5;
+      }
+
+      .access-layout .empty-effects-actions {
+        order: 4;
+      }
+
+      .access-layout .empty-choices-actions {
+        order: 5;
+      }
+
+      .direction-b .inspector-body {
+        padding: 13px;
+      }
+
+      .direction-b .inspector-section {
+        margin-bottom: 12px;
+        padding: 10px;
+        border: 1px solid var(--color-border);
+        border-radius: 9px;
+        background: var(--color-surface);
+      }
+
+      .direction-b .narrative-section {
+        border-top: 3px solid var(--color-primary);
+      }
+
+      .direction-b .access-section {
+        border-top: 3px solid var(--color-trigger);
+      }
+
+      .direction-b .section-header h2 {
+        font-size: 0.76rem;
+      }
+
+      .direction-b .narrative {
+        font-size: 1.18rem;
+      }
+
+      .secondary-property {
+        margin-top: 7px;
+      }
+
+      .secondary-property summary {
+        padding: 5px 0;
+        color: var(--color-primary-strong);
+        cursor: pointer;
+        font-size: 0.67rem;
+        font-weight: 700;
+      }
+
+      .mockup-footnote {
+        max-width: 1660px;
+        margin: 10px auto 0;
+        color: var(--color-muted);
+        font-size: 0.68rem;
+        line-height: 1.5;
+      }
+
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        clip-path: inset(50%);
+      }
+
+      @media (max-width: 1180px) {
+        .app-shell {
+          grid-template-columns: 150px minmax(260px, 1fr) 8px var(--inspector-width, 340px);
+        }
+
+        .prototype-page {
+          padding-right: 14px;
+          padding-left: 14px;
+        }
+
+        .prototype-header {
+          align-items: flex-start;
+          flex-direction: column;
+          gap: 7px;
+        }
+      }
+
+      @media (max-height: 760px) {
+        .app-shell {
+          height: 78vh;
+          min-height: 560px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="prototype-page">
+      <header class="prototype-header">
+        <div>
+          <p class="prototype-kicker">Paralleax · PAR-11 · maquette autonome</p>
+          <h1>Inspecteur d’interaction</h1>
+          <p class="prototype-note">
+            Données synthétiques. Les boutons illustrent des états de présentation; rien n’est
+            enregistré. La direction B rend les règles lisibles par défaut; « Modifier les règles »
+            ouvre en un clic l’inspecteur du Trigger et toutes ses conditions dans une seule vue.
+            Les sources, groupes, opérateurs et références restent distincts. Dans A, le titre et
+            le texte s’ouvrent au clic; dans B, l’action Modifier reste visible.
+          </p>
+        </div>
+      </header>
+
+      <section class="prototype-controls" aria-label="Commandes de la maquette">
+        <div class="control-group">
+          <span>Direction</span>
+          <div class="direction-controls">
+            <button class="control-button" data-direction="A" aria-pressed="true" type="button">
+              A · évolution minimale
+            </button>
+            <button class="control-button" data-direction="B" aria-pressed="false" type="button">
+              B · compréhension
+            </button>
+          </div>
+        </div>
+        <label class="control-group">
+          <span>Cas</span>
+          <select class="control-select" id="case-select">
+            <option value="A">A · interaction vide</option>
+            <option value="B" selected>B · récit linéaire</option>
+            <option value="C">C · contexte complet</option>
+            <option value="D">D · choix conditionnels</option>
+            <option value="E">E · plusieurs Triggers entrants</option>
+            <option value="F">F · effets complexes</option>
+            <option value="G">G · texte long</option>
+            <option value="H">H · libellé à corriger</option>
+            <option value="U">Cible sans titre · référence courte</option>
+          </select>
+        </label>
+        <label class="control-group">
+          <span>Largeur du panneau</span>
+          <select class="control-select" id="width-select">
+            <option value="300">Compact · 300 px</option>
+            <option value="340" selected>Défaut · 340 px</option>
+            <option value="480">Large · 480 px</option>
+            <option value="720">Très large · 720 px</option>
+          </select>
+        </label>
+        <div class="control-group">
+          <span>État</span>
+          <div class="direction-controls">
+            <button class="control-button" data-mode="edit" aria-pressed="false" type="button">
+              Édition
+            </button>
+            <button class="control-button" data-mode="readonly" aria-pressed="false" type="button">
+              Lecture seule
+            </button>
+          </div>
+        </div>
+        <label class="control-group">
+          <span>Enregistrement</span>
+          <select class="control-select" id="save-select">
+            <option value="saved">Enregistré</option>
+            <option value="saving">Enregistrement…</option>
+            <option value="error">Erreur</option>
+          </select>
+        </label>
+        <button class="control-button" id="simulation-toggle" aria-pressed="false" type="button">
+          Voir l’état de simulation
+        </button>
+        <span class="control-status" id="prototype-status" role="status">
+          Aperçu local · aucune donnée modifiée
+        </span>
+      </section>
+
+      <section class="app-shell" aria-label="Maquette du canevas et de l’inspecteur">
+        <nav class="app-nav" aria-label="Navigation de l’histoire">
+          <div class="story-brand">
+            ◉ Paralleax
+            <span class="story-name">Le Fil d’obsidienne</span>
+          </div>
+          <div class="nav-section-label">Histoire</div>
+          <div class="nav-row active"><span class="nav-dot"></span>Interactions</div>
+          <div class="nav-row"><span class="nav-dot"></span>Personnages</div>
+          <div class="nav-row"><span class="nav-dot"></span>Lieux</div>
+          <div class="nav-row"><span class="nav-dot"></span>Objets</div>
+          <div class="nav-row"><span class="nav-dot"></span>Statistiques</div>
+          <div class="nav-section-label">Espace</div>
+          <div class="nav-row"><span class="nav-dot"></span>Commentaires</div>
+          <div class="nav-row"><span class="nav-dot"></span>Historique</div>
+        </nav>
+
+        <section class="graph-surface" aria-label="Canevas narratif">
+          <div class="graph-toolbar">
+            <span>Récit · vue canevas</span>
+            <div class="graph-actions">
+              <button class="graph-action" data-action="undo" type="button" aria-label="Annuler la dernière modification">
+                ↶ Annuler
+              </button>
+              <button class="graph-action" id="redo-button" data-action="redo" type="button" aria-label="Rétablir la modification" disabled>
+                ↷ Rétablir
+              </button>
+              <button class="graph-action" type="button">Organiser</button>
+            </div>
+          </div>
+          <div class="graph-map">
+            <svg class="graph-links" viewBox="0 0 800 600" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M170 220 C230 220 235 270 310 270" fill="none" stroke="#8d918f" stroke-width="2" />
+              <path d="M385 270 C460 270 465 355 540 355" fill="none" stroke="#8d918f" stroke-width="2" />
+              <path d="M350 270 C385 270 385 270 420 270" fill="none" stroke="#b78335" stroke-width="2" stroke-dasharray="4 4" />
+            </svg>
+            <article class="graph-node previous">
+              <small>Interaction · précédente</small>
+              <strong>Le couloir silencieux</strong>
+              <p>Un courant d’air fait trembler la lampe.</p>
+            </article>
+            <div class="trigger-marker" aria-label="Marqueur de Trigger">T</div>
+            <article class="graph-node current">
+              <small>Interaction sélectionnée</small>
+              <strong id="graph-current-title">Le courrier brûlé</strong>
+              <p id="graph-current-summary">Une enveloppe repose sur le bureau.</p>
+            </article>
+            <article class="graph-node next">
+              <small>Interaction liée</small>
+              <strong>La cour intérieure</strong>
+              <p>Une silhouette attend près du portail.</p>
+            </article>
+            <div class="graph-legend" aria-label="Légende du canevas">
+              <span class="legend-item"><span class="legend-trigger"></span>Trigger</span>
+              <span class="legend-item">↗ Interaction</span>
+              <span class="legend-item">Sélection en cours</span>
+            </div>
+          </div>
+        </section>
+
+        <aside class="inspector" aria-label="Inspecteur">
+          <div class="inspector-header">
+            <span class="inspector-entity" id="inspector-entity">Interaction</span>
+            <div class="inspector-header-actions">
+              <button class="icon-button" id="comment-toggle" type="button" aria-expanded="false">
+                ◆ Commentaires <span id="comment-count">2</span>
+              </button>
+              <button class="icon-button" id="inspector-maximize" data-action="toggle-maximize" type="button" aria-label="Maximiser l’inspecteur" aria-pressed="false" title="Maximiser l’inspecteur">⛶</button>
+              <button class="icon-button" type="button" aria-label="Supprimer l’interaction">⌫</button>
+              <button class="icon-button" type="button" aria-label="Fermer l’inspecteur">×</button>
+            </div>
+          </div>
+          <div class="inspector-body" id="inspector-body"></div>
+          <footer class="inspector-footer">
+            <span class="status-indicator" id="save-status">
+              <span class="status-dot"></span>
+              <span>Enregistré</span>
+            </span>
+            <button class="quiet-button" data-action="undo" type="button">↶ Annuler</button>
+          </footer>
+        </aside>
+        <div
+          class="inspector-resize-handle"
+          id="inspector-resize-handle"
+          role="slider"
+          aria-label="Redimensionner l’inspecteur"
+          aria-controls="inspector-body"
+          aria-orientation="horizontal"
+          aria-valuemin="280"
+          aria-valuemax="1000"
+          aria-valuenow="340"
+          tabindex="0"
+        ></div>
+      </section>
+
+      <p class="mockup-footnote">
+        Les effets présentés utilisent uniquement les types actuellement pris en charge
+        (statistiques/variables et inventaire). Le modèle ne définit ni effet autonome de relation
+        ni effet générique de modification d’un personnage; les personnages présents décrivent le
+        contexte de scène. Ces catégories ne sont donc pas simulées ici.
+      </p>
+    </main>
+
+    <script>
+      const cases = {
+        A: {
+          reference: "a01f",
+          title: "",
+          body: "",
+          context: { location: "", characters: [], duration: "" },
+          incoming: [],
+          access: [
+            {
+              id: "T-01",
+              sources: [],
+              groups: [[]],
+              root: true,
+              probability: "100 %",
+              timer: "Aucun minuteur",
+            },
+          ],
+          effects: [],
+          choices: [],
+          comments: [],
+          errors: [],
+        },
+        B: {
+          title: "Le courrier brûlé",
+          body: "Une enveloppe repose sur le bureau. Son bord noirci garde encore un peu de chaleur. Mira reconnaît le sceau de la maison qu’elle a quittée.",
+          context: { location: "", characters: [], duration: "" },
+          incoming: ["Le couloir silencieux"],
+          access: [
+            {
+              id: "T-02",
+              sources: ["Le couloir silencieux"],
+              groups: [[]],
+              probability: "100 %",
+              timer: "Aucun minuteur",
+            },
+          ],
+          effects: [],
+          choices: [
+            {
+              label: "La cour intérieure",
+              target: "La cour intérieure",
+              caseId: "C",
+              authored: true,
+              triggerCount: 1,
+            },
+          ],
+          comments: [
+            { place: "Texte", text: "Ce passage fonctionne bien comme transition." },
+            { place: "Titre", text: "Le titre reste facultatif pour une suite linéaire." },
+          ],
+          errors: [],
+        },
+        C: {
+          title: "La cour intérieure",
+          body: "La conservatrice s’arrête devant la vitrine vide. Elle regarde tour à tour Mira et Jonas, puis ferme doucement le carnet de visite.",
+          context: {
+            location: "Cour intérieure",
+            characters: ["Mira", "Jonas", "Élise · conservatrice"],
+            duration: "12 min",
+          },
+          incoming: ["Le courrier brûlé"],
+          access: [
+            {
+              id: "T-03",
+              sources: ["Le courrier brûlé"],
+              groups: [[]],
+              probability: "100 %",
+              timer: "Aucun minuteur",
+            },
+          ],
+          effects: [],
+          choices: [
+            {
+              label: "La porte sans serrure",
+              target: "La porte sans serrure",
+              caseId: "E",
+              authored: true,
+              triggerCount: 1,
+            },
+          ],
+          comments: [],
+          errors: [],
+        },
+        D: {
+          title: "La gardienne hésite",
+          body: "La gardienne baisse la voix. « Je peux vous laisser passer, mais il me faut une raison. »",
+          context: { location: "Galerie nord", characters: ["Mira"], duration: "4 min" },
+          incoming: ["La cour intérieure"],
+          access: [
+            {
+              id: "T-04",
+              sources: [{ interactionId: "interaction-cour", label: "La cour intérieure" }],
+              groups: [
+                [
+                  {
+                    id: "D-condition-1",
+                    kind: "stat",
+                    referenceKey: "stat-authority",
+                    statId: "stat-authority",
+                    operator: "gte",
+                    value: 3,
+                  },
+                  {
+                    id: "D-condition-2",
+                    kind: "item",
+                    referenceKey: "item-seal",
+                    itemDefinitionId: "item-seal",
+                    isOwned: true,
+                  },
+                ],
+                [
+                  {
+                    id: "D-condition-3",
+                    kind: "character",
+                    referenceKey: "character-elise",
+                    characterId: "character-elise",
+                    isPresent: true,
+                  },
+                ],
+              ],
+              probability: "100 %",
+              timer: "Aucun minuteur",
+            },
+          ],
+          effects: [],
+          choices: [
+            {
+              label: "Le pacte scellé",
+              target: "Le pacte scellé",
+              caseId: "F",
+              authored: true,
+              triggerCount: 1,
+            },
+            {
+              label: "Sortie de service",
+              target: "Sortie de service",
+              caseId: "H",
+              authored: true,
+              triggerCount: 1,
+            },
+            {
+              label: "Le courrier brûlé",
+              target: "Le courrier brûlé",
+              caseId: "B",
+              authored: true,
+              triggerCount: 1,
+            },
+          ],
+          comments: [],
+          errors: [],
+        },
+        E: {
+          title: "La porte sans serrure",
+          body: "La pierre pivote quand Mira pose la main sur le mur. Le passage qui apparaît n’est pas assez large pour deux personnes.",
+          context: { location: "Observatoire", characters: ["Mira"], duration: "2 min" },
+          incoming: ["La cour intérieure", "L’escalier noyé", "Le quai aux lanternes"],
+          access: [
+            {
+              id: "T-11",
+              sources: [
+                { interactionId: "interaction-cour", label: "La cour intérieure" },
+                { interactionId: "interaction-escalier", label: "L’escalier noyé" },
+              ],
+              groups: [
+                [
+                  {
+                    id: "E-condition-1",
+                    kind: "stat",
+                    referenceKey: "stat-insight",
+                    statId: "stat-insight",
+                    operator: "gte",
+                    value: 4,
+                  },
+                  {
+                    id: "E-condition-2",
+                    kind: "item",
+                    referenceKey: "item-key",
+                    itemDefinitionId: "item-key",
+                    isOwned: true,
+                  },
+                ],
+                [
+                  {
+                    id: "E-condition-3",
+                    kind: "location",
+                    referenceKey: "location-observatory",
+                    locationId: "location-observatory",
+                    isCurrentLocation: true,
+                  },
+                ],
+              ],
+              probability: "100 %",
+              timer: "90 s",
+              evaluation: "Source non atteinte · le parcours courant vient du quai aux lanternes, hors des sources de T-11.",
+            },
+            {
+              id: "T-12",
+              sources: [{ interactionId: "interaction-quai", label: "Le quai aux lanternes" }],
+              groups: [[
+                {
+                  id: "E-condition-4",
+                  kind: "temporal",
+                  referenceKey: "calendar-date",
+                  temporal: { dates: ["2026-11-14"] },
+                },
+              ]],
+              probability: "72 %",
+              timer: "Aucun minuteur",
+              evaluation: "Disponible · la source et le groupe 1 correspondent à la simulation.",
+            },
+          ],
+          effects: [],
+          choices: [
+            {
+              label: "Le pacte scellé",
+              target: "Le pacte scellé",
+              caseId: "F",
+              authored: true,
+              triggerCount: 1,
+            },
+          ],
+          comments: [],
+          errors: [],
+        },
+        F: {
+          title: "Le pacte scellé",
+          body: "Mira pose l’éclat d’obsidienne au centre du cercle. Jonas prononce les mots gravés sur le bord.",
+          context: {
+            location: "Crypte",
+            characters: ["Mira", "Jonas"],
+            duration: "7 min",
+          },
+          incoming: ["La porte sans serrure"],
+          access: [
+            {
+              id: "T-13",
+              sources: ["La porte sans serrure"],
+              groups: [[]],
+              probability: "100 %",
+              timer: "Aucun minuteur",
+            },
+          ],
+          effects: [
+            {
+              kind: "stat",
+              owner: "Mira",
+              target: "Confiance",
+              operation: "+ 2",
+              path: "Cible : personnage · variable numérique",
+            },
+            {
+              kind: "stat",
+              owner: "Histoire",
+              target: "Jours avant l’éclipse",
+              operation: "− 1",
+              path: "Cible : histoire · variable numérique",
+            },
+            {
+              kind: "stat",
+              owner: "Mira · sac à dos / trousse",
+              target: "Charges",
+              operation: "= 3",
+              path: "Chemin d’objet imbriqué conservé",
+            },
+            {
+              kind: "item",
+              owner: "Mira",
+              target: "Fragment d’obsidienne",
+              operation: "Obtenir",
+              path: "Inventaire",
+            },
+          ],
+          choices: [
+            {
+              label: "La lettre retrouvée",
+              target: "La lettre retrouvée",
+              caseId: "G",
+              authored: true,
+              triggerCount: 1,
+            },
+          ],
+          comments: [],
+          errors: [],
+        },
+        G: {
+          title: "Le journal derrière la pierre",
+          body: "La reliure se défait sous les doigts de Mira. Les premières pages ont été arrachées avec soin, sans laisser de fibres sur la couture. La dernière entrée date de la nuit où l’éclipse a commencé.\n\n« Si tu lis ces lignes, c’est que la porte a reconnu notre promesse. Ne cherche pas à refermer le passage. Il ne mène pas au même endroit pour chacun de nous. »\n\nJonas relit la phrase à voix basse. Au fond de la bibliothèque, une horloge se remet à battre. Chaque coup résonne avec un léger retard, comme si la pièce entière était en train de s’éloigner.",
+          context: { location: "Bibliothèque", characters: ["Mira", "Jonas"], duration: "28 min" },
+          incoming: ["Le pacte scellé"],
+          access: [
+            {
+              id: "T-14",
+              sources: ["Le pacte scellé"],
+              groups: [[]],
+              probability: "100 %",
+              timer: "Aucun minuteur",
+            },
+          ],
+          effects: [],
+          choices: [
+            {
+              label: "",
+              target: "○ 7c2a",
+              caseId: "U",
+              authored: false,
+              needsLabel: false,
+              triggerCount: 1,
+            },
+          ],
+          comments: [
+            { place: "Texte", text: "Vérifier la respiration de ce bloc sur panneau maximisé." },
+          ],
+          errors: [],
+        },
+        H: {
+          title: "Sortie de service",
+          body: "Néra remet la clé sur la table. « Je savais que la porte s’ouvrirait. Je ne savais pas qui se trouverait de l’autre côté. »",
+          context: { location: "Loge de garde", characters: ["Néra"], duration: "3 min" },
+          incoming: ["La gardienne hésite"],
+          access: [
+            {
+              id: "T-15",
+              sources: [{ interactionId: "interaction-gardienne", label: "La gardienne hésite" }],
+              groups: [[
+                {
+                  id: "H-condition-1",
+                  kind: "character",
+                  referenceKey: "character-nera",
+                  characterId: "character-nera",
+                  isPresent: true,
+                },
+              ]],
+              probability: "100 %",
+              timer: "Aucun minuteur",
+            },
+          ],
+          effects: [
+            {
+              kind: "stat",
+              owner: "Mira",
+              target: "Référence de variable introuvable",
+              operation: "+ 1",
+              path: "Référence historique · validation requise",
+              invalid: true,
+            },
+          ],
+          choices: [
+            {
+              label: "La cour intérieure",
+              target: "La cour intérieure",
+              caseId: "C",
+              authored: true,
+              triggerCount: 1,
+            },
+            {
+              label: "",
+              target: "○ 7c2a",
+              caseId: "U",
+              authored: false,
+              needsLabel: true,
+              triggerCount: 1,
+            },
+          ],
+          comments: [],
+          errors: [
+            "Ce choix fait partie de plusieurs options et son titre est vide. Ajoutez un libellé pour que le lecteur distingue les destinations.",
+          ],
+        },
+        U: {
+          reference: "7c2a",
+          title: "",
+          body: "",
+          context: { location: "", characters: [], duration: "" },
+          incoming: ["Le journal derrière la pierre", "Sortie de service"],
+          access: [
+            {
+              id: "T-16",
+              sources: [{ interactionId: "interaction-journal", label: "Le journal derrière la pierre" }],
+              groups: [[]],
+              probability: "100 %",
+              timer: "Aucun minuteur",
+            },
+            {
+              id: "T-17",
+              sources: [{ interactionId: "interaction-sortie", label: "Sortie de service" }],
+              groups: [[
+                {
+                  id: "U-condition-1",
+                  kind: "item",
+                  referenceKey: "item-key",
+                  itemDefinitionId: "item-key",
+                  isOwned: true,
+                },
+              ]],
+              probability: "100 %",
+              timer: "Aucun minuteur",
+            },
+          ],
+          effects: [],
+          choices: [],
+          comments: [],
+          errors: [],
+        },
+      };
+
+      const ruleReferences = {
+        interaction: [
+          { key: "interaction-cour", label: "La cour intérieure", referenceIds: { interactionId: "interaction-cour" } },
+          { key: "interaction-courrier", label: "Le courrier brûlé", referenceIds: { interactionId: "interaction-courrier" } },
+        ],
+        stat: [
+          {
+            key: "stat-authority",
+            label: "Mira · Autorité",
+            referenceIds: { statId: "stat-authority" },
+          },
+          {
+            key: "stat-insight",
+            label: "Mira · Perspicacité",
+            referenceIds: { statId: "stat-insight" },
+          },
+        ],
+        item: [
+          {
+            key: "item-seal",
+            label: "Sceau de cire",
+            referenceIds: { itemDefinitionId: "item-seal" },
+          },
+          {
+            key: "item-key",
+            label: "Clé d’obsidienne",
+            referenceIds: { itemDefinitionId: "item-key" },
+          },
+        ],
+        character: [
+          {
+            key: "character-elise",
+            label: "Élise",
+            referenceIds: { characterId: "character-elise" },
+          },
+          {
+            key: "character-mira",
+            label: "Mira",
+            referenceIds: { characterId: "character-mira" },
+          },
+          {
+            key: "character-nera",
+            label: "Néra",
+            referenceIds: { characterId: "character-nera" },
+          },
+        ],
+        location: [
+          {
+            key: "location-observatory",
+            label: "Observatoire",
+            referenceIds: { locationId: "location-observatory" },
+          },
+          {
+            key: "location-crypt",
+            label: "Crypte",
+            referenceIds: { locationId: "location-crypt" },
+          },
+        ],
+        temporal: [
+          { key: "calendar-date", label: "Date du récit", referenceIds: {} },
+        ],
+      };
+
+      const ruleOperators = {
+        interaction: [
+          { value: "visited", label: "a été visitée" },
+          { value: "not-visited", label: "n’a pas été visitée" },
+        ],
+        stat: [
+          { value: "eq", label: "=" },
+          { value: "neq", label: "≠" },
+          { value: "lt", label: "<" },
+          { value: "lte", label: "≤" },
+          { value: "gt", label: ">" },
+          { value: "gte", label: "≥" },
+        ],
+        item: [
+          { value: "owned", label: "possède" },
+          { value: "not-owned", label: "ne possède pas" },
+        ],
+        character: [
+          { value: "present", label: "est dans la scène" },
+          { value: "absent", label: "n’est pas dans la scène" },
+        ],
+        location: [
+          { value: "current", label: "est le lieu actuel" },
+          { value: "not-current", label: "n’est pas le lieu actuel" },
+        ],
+        temporal: [{ value: "date", label: "=" }],
+      };
+
+      let selectedCase = "B";
+      let direction = "A";
+      let mode = "edit";
+      let saveState = "saved";
+      let simulationVisible = false;
+      let commentsVisible = false;
+      let inspectorMode = "interaction";
+      let editingField = "";
+      let contextEditing = false;
+      let editingEffectIndex = -1;
+      let editingCondition = false;
+      let editingRules = false;
+      let editingSingleRule = null;
+      let ruleDraft = null;
+      let addingConditionType = "stat";
+      let addedEffect = "";
+      let effectMenuVisible = false;
+      let choiceMenuVisible = false;
+      let currentValueBeforeEdit = "";
+      let selectedTriggerId = "";
+      let lastChange = null;
+      let redoChange = null;
+      let newInteractionCount = 0;
+      let inspectorWidth = 340;
+      let maximized = false;
+      let widthBeforeMaximize = 340;
+      let resizeSession = null;
+
+      const body = document.getElementById("inspector-body");
+      const caseSelect = document.getElementById("case-select");
+      const widthSelect = document.getElementById("width-select");
+      const resizeHandle = document.getElementById("inspector-resize-handle");
+
+      function escapeHtml(value) {
+        return String(value == null ? "" : value)
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;")
+          .replaceAll("'", "&#39;");
+      }
+
+      function conditionLabel(condition) {
+        if (typeof condition === "string") return condition;
+        const reference = (ruleReferences[condition.kind] || []).find(function (candidate) {
+          return candidate.key === condition.referenceKey;
+        });
+        const referenceLabel = reference ? reference.label : "Référence manquante";
+        const operatorValue = ruleOperatorValue(condition);
+        const operator = (ruleOperators[condition.kind] || []).find(function (candidate) {
+          return candidate.value === operatorValue;
+        });
+        if (condition.kind === "stat") {
+          return referenceLabel + " " + (operator ? operator.label : "?") + " " + condition.value;
+        }
+        if (condition.kind === "interaction") {
+          return referenceLabel + " " + (operator ? operator.label : "?");
+        }
+        if (condition.kind === "temporal") {
+          return referenceLabel + " " + (operator ? operator.label : "?") + " " +
+            ((condition.temporal && condition.temporal.dates) || []).join(", ");
+        }
+        if (condition.kind === "item") {
+          return operatorValue === "owned"
+            ? "Le lecteur possède " + referenceLabel
+            : "Le lecteur ne possède pas " + referenceLabel;
+        }
+        if (condition.kind === "character") {
+          return referenceLabel +
+            (operatorValue === "present" ? " est dans la scène" : " n’est pas dans la scène");
+        }
+        return referenceLabel + " " + (operator ? operator.label : "?");
+      }
+
+      function sourceLabel(source) {
+        return typeof source === "string" ? source : source.label;
+      }
+
+      function ruleOperatorValue(condition) {
+        if (condition.kind === "interaction") return condition.hasBeenVisited ? "visited" : "not-visited";
+        if (condition.kind === "item") return condition.isOwned ? "owned" : "not-owned";
+        if (condition.kind === "character") return condition.isPresent ? "present" : "absent";
+        if (condition.kind === "location") return condition.isCurrentLocation ? "current" : "not-current";
+        if (condition.kind === "temporal") return "date";
+        return condition.operator;
+      }
+
+      function cloneConditionGroups(groups) {
+        return groups.map(function (group) {
+          return group.map(function (condition) {
+            return typeof condition === "string"
+              ? condition
+              : {
+                  ...condition,
+                  ...(condition.temporal
+                    ? {
+                        temporal: {
+                          ...condition.temporal,
+                          dates: condition.temporal.dates && condition.temporal.dates.slice(),
+                          dateRanges: condition.temporal.dateRanges && condition.temporal.dateRanges.map(function (range) { return { ...range }; }),
+                          weekdays: condition.temporal.weekdays && condition.temporal.weekdays.slice(),
+                          timeSlots: condition.temporal.timeSlots && condition.temporal.timeSlots.map(function (slot) { return { ...slot }; }),
+                        },
+                      }
+                    : {}),
+                };
+          });
+        });
+      }
+
+      function activeData() {
+        return cases[selectedCase];
+      }
+
+      function panelWidth() {
+        const shell = document.querySelector(".app-shell");
+        const navWidth = document.querySelector(".app-nav").getBoundingClientRect().width;
+        const editorWidth = Math.max(560, shell.clientWidth - navWidth - 8);
+        const maximum = Math.max(280, Math.floor(editorWidth - 280));
+        inspectorWidth = Math.max(280, Math.min(maximum, inspectorWidth));
+        shell.classList.toggle("is-maximized", maximized);
+        shell.style.setProperty("--inspector-width", inspectorWidth + "px");
+        resizeHandle.setAttribute("aria-valuemax", String(maximum));
+        resizeHandle.setAttribute("aria-valuenow", String(Math.round(inspectorWidth)));
+        resizeHandle.hidden = maximized;
+
+        Array.from(widthSelect.options).forEach(function (option) {
+          option.disabled = Number(option.value) > maximum;
+        });
+        const availableWidths = Array.from(widthSelect.options).filter(function (option) {
+          return !option.disabled;
+        });
+        const closestWidth = availableWidths.reduce(function (closest, option) {
+          return Math.abs(Number(option.value) - inspectorWidth) < Math.abs(Number(closest.value) - inspectorWidth)
+            ? option
+            : closest;
+        }, widthSelect.options[0]);
+        widthSelect.value = closestWidth.value;
+
+        const maximizeButton = document.getElementById("inspector-maximize");
+        const maximizeLabel = maximized ? "Restaurer la largeur de l’inspecteur" : "Maximiser l’inspecteur";
+        maximizeButton.setAttribute("aria-label", maximizeLabel);
+        maximizeButton.setAttribute("title", maximizeLabel);
+        maximizeButton.setAttribute("aria-pressed", String(maximized));
+        maximizeButton.textContent = maximized ? "▢" : "⛶";
+      }
+
+      function resizePanelTo(nextWidth) {
+        const shell = document.querySelector(".app-shell");
+        const navWidth = document.querySelector(".app-nav").getBoundingClientRect().width;
+        const editorWidth = Math.max(560, shell.clientWidth - navWidth - 8);
+        const maximum = Math.max(280, Math.floor(editorWidth - 280));
+        const maximizeAt = Math.max(280, Math.min(maximum, Math.floor(editorWidth * 0.7)));
+        const clamped = Math.max(280, Math.min(maximum, nextWidth));
+        if (clamped >= maximizeAt) {
+          if (!maximized) {
+            widthBeforeMaximize = inspectorWidth;
+          }
+          maximized = true;
+        } else {
+          maximized = false;
+          inspectorWidth = clamped;
+        }
+        panelWidth();
+      }
+
+      function renderNarrative(data) {
+        const editTitle = mode === "readonly"
+          ? ""
+          : "<button class='quiet-button' data-action='edit-title' type='button'>Modifier</button>";
+        const title = data.title
+          ? direction === "A" && mode !== "readonly"
+            ? "<div class='author-title'><button class='title-edit-target' data-action='edit-title' type='button' aria-label='Modifier le titre'><span class='author-title-text'>" +
+              escapeHtml(data.title) +
+              "</span></button></div>"
+            : "<div class='author-title'><h2>" +
+              escapeHtml(data.title) +
+              "</h2>" +
+              editTitle +
+              "</div>"
+          : "<div class='author-title'><span></span>" +
+            (mode === "readonly"
+              ? "<span class='metadata-empty'>Titre facultatif · non renseigné</span>"
+              : "<button class='empty-title' data-action='edit-title' type='button'>+ Ajouter un titre facultatif</button>") +
+            "</div>";
+
+        if (editingField === "title") {
+          return (
+            "<div class='edit-area'>" +
+            "<label class='sr-only' for='title-input'>Titre facultatif</label>" +
+            "<input id='title-input' data-edit-value='title' placeholder='Titre (facultatif)' value='" +
+            escapeHtml(data.title) +
+            "' />" +
+            "<div class='edit-actions'><button class='action-button' data-action='save-field' data-field='title' type='button'>Enregistrer</button><button class='secondary-button' data-action='cancel-field' type='button'>Annuler</button></div></div>"
+          );
+        }
+
+        let content = "";
+        if (editingField === "body") {
+          content =
+            "<div class='edit-area'><label class='sr-only' for='body-input'>Contenu de l’interaction</label><textarea id='body-input' data-edit-value='body'>" +
+            escapeHtml(data.body) +
+            "</textarea><div class='edit-actions'><button class='action-button' data-action='save-field' data-field='body' type='button'>Terminer</button><button class='secondary-button' data-action='cancel-field' type='button'>Annuler</button></div></div>";
+        } else if (data.body) {
+          const paragraphs = data.body
+            .split(/\n+/)
+            .map(function (paragraph) {
+              return direction === "A" && mode !== "readonly"
+                ? "<span class='narrative-paragraph'>" + escapeHtml(paragraph) + "</span>"
+                : "<p class='narrative-paragraph'>" + escapeHtml(paragraph) + "</p>";
+            })
+            .join("");
+          const narrativeClass = "narrative " + (selectedCase === "G" ? "long" : "");
+          content = direction === "A" && mode !== "readonly"
+            ? "<button class='narrative-edit-target' data-action='edit-body' type='button' aria-label='Modifier le contenu narratif'><span class='" +
+              narrativeClass +
+              "'>" +
+              paragraphs +
+              "</span></button>"
+            : "<div class='readable-body'><div class='" +
+              narrativeClass +
+              "'>" +
+              paragraphs +
+              "</div>" +
+              (mode === "readonly"
+                ? ""
+                : "<button class='text-button' data-action='edit-body' type='button'>Modifier le texte</button>") +
+              "</div>";
+        } else {
+          content = mode === "readonly"
+            ? "<span class='metadata-empty'>Aucun contenu narratif</span>"
+            : "<button class='secondary-button' data-action='edit-body' type='button'>+ Ajouter du contenu</button>";
+        }
+
+        return (
+          "<div class='narrative-wrap'>" +
+          title +
+          (editingField === "title" ? "" : content) +
+          "</div>"
+        );
+      }
+
+      function renderContext(data) {
+        if (contextEditing) {
+          return (
+            "<div class='edit-area'><label class='form-field form-field--compact'>Lieu<input id='context-location' value='" +
+            escapeHtml(data.context.location) +
+            "' placeholder='Aucun lieu' /></label><label class='form-field form-field--compact'>Personnages présents<input id='context-characters' value='" +
+            escapeHtml(data.context.characters.join(", ")) +
+            "' placeholder='Séparer les noms par une virgule' /></label><label class='form-field form-field--compact'>Durée en minutes<input id='context-duration' type='number' min='0' step='1' value='" +
+            escapeHtml(data.context.duration.replace(" min", "")) +
+            "' placeholder='Aucune durée' /></label><div class='edit-actions'><button class='action-button' data-action='save-context' type='button'>Enregistrer</button><button class='secondary-button' data-action='cancel-context' type='button'>Annuler</button></div></div>"
+          );
+        }
+        const values = [];
+        if (data.context.location) {
+          values.push(
+            "<span class='metadata-chip'><strong>⌖ Lieu</strong>" +
+              escapeHtml(data.context.location) +
+              "</span>",
+          );
+        }
+        if (data.context.characters.length) {
+          values.push(
+            "<span class='metadata-chip'><strong>◉ Personnages</strong>" +
+              escapeHtml(data.context.characters.join(", ")) +
+              "</span>",
+          );
+        }
+        if (data.context.duration) {
+          values.push(
+            "<span class='metadata-chip'><strong>◷ Durée</strong>" +
+              escapeHtml(data.context.duration) +
+              "</span>",
+          );
+        }
+        if (!values.length) {
+          return mode === "readonly"
+            ? ""
+            : "<div class='action-line'><button class='text-button' data-action='edit-context' type='button'>+ Ajouter du contexte</button></div>";
+        }
+        return (
+          "<div class='metadata-row'>" +
+          values.join("") +
+          "</div>" +
+          (mode === "readonly"
+            ? ""
+            : "<div class='section-header' style='margin-top:7px'><span></span><button class='text-button' data-action='edit-context' type='button'>Modifier le contexte</button></div>")
+        );
+      }
+
+      function renderRoute(route, isExpanded, showTriggerLink) {
+        const triggerLink = showTriggerLink
+          ? "<button class='text-button' data-action='open-trigger' data-trigger='" +
+            escapeHtml(route.id) +
+            "' type='button'>" +
+            (direction === "B" && mode !== "readonly" ? "Modifier les règles" : "Ouvrir dans le graphe") +
+            "</button>"
+          : "";
+        let html =
+          "<article class='route-card'><div class='route-heading'><strong>Trigger " +
+          escapeHtml(route.id) +
+          "</strong>" + triggerLink + "</div>";
+        if (route.root) {
+          const hasConditions = route.groups.some(function (group) {
+            return group.length > 0;
+          });
+          html +=
+            "<p class='section-hint'>" +
+            (hasConditions
+              ? "Aucune source précédente · règle contextuelle"
+              : "Interaction de départ · aucune source ni condition") +
+            "</p>";
+        } else {
+          html += "<div class='route-label'>Sources alternatives</div><div class='source-list'>";
+          route.sources.forEach(function (source, index) {
+            if (index > 0) {
+              html += "<span class='operator'>OU</span>";
+            }
+            const sourceCases = {
+              "Le courrier brûlé": "B",
+              "La cour intérieure": "C",
+              "La gardienne hésite": "D",
+              "La porte sans serrure": "E",
+              "Le pacte scellé": "F",
+              "Le journal derrière la pierre": "G",
+              "Sortie de service": "H",
+            };
+            const label = sourceLabel(source);
+            const sourceCase = sourceCases[label];
+            html += sourceCase
+              ? "<button class='source-chip source-link' data-action='navigate' data-case='" +
+                sourceCase +
+                "' data-reference-id='" +
+                escapeHtml(typeof source === "string" ? "" : source.interactionId) +
+                "' type='button'>" +
+                escapeHtml(label) +
+                "</button>"
+              : "<span class='source-chip' data-reference-id='" +
+                escapeHtml(typeof source === "string" ? "" : source.interactionId) +
+                "'>" + escapeHtml(label) + "</span>";
+          });
+          html += "</div>";
+        }
+
+        if (route.groups.length) {
+          if (isExpanded || direction === "B") {
+            route.groups.forEach(function (group, groupIndex) {
+              if (groupIndex > 0) {
+                html += "<div class='or-label'>OU</div>";
+              }
+              html +=
+                "<div class='condition-group'><span class='condition-group-label'>Groupe " +
+                (groupIndex + 1) +
+                (group.length > 1 ? " · toutes vraies (ET)" : "") +
+                "</span><div class='condition-list'>";
+              if (group.length === 0) {
+                html += "<span class='condition-chip'>Toujours vrai</span>";
+              } else {
+                group.forEach(function (condition, conditionIndex) {
+                  if (conditionIndex > 0) {
+                    html += "<span class='operator'>ET</span>";
+                  }
+                  const conditionAttributes =
+                    "data-condition-id='" + escapeHtml(typeof condition === "string" ? "" : condition.id) +
+                    "' data-group-index='" + groupIndex + "' data-condition-index='" + conditionIndex + "'";
+                  html +=
+                    inspectorMode === "trigger" && direction === "A" && mode !== "readonly" &&
+                    route.id === selectedTriggerId && typeof condition !== "string"
+                      ? "<button class='condition-chip condition-edit-button' data-action='edit-one-rule' " + conditionAttributes + " type='button' aria-label='Modifier " + escapeHtml(conditionLabel(condition)) + "'>" + escapeHtml(conditionLabel(condition)) + "</button>"
+                      : "<span class='condition-chip' " + conditionAttributes + ">" + escapeHtml(conditionLabel(condition)) + "</span>";
+                });
+              }
+              html += "</div></div>";
+            });
+          } else {
+            html +=
+              "<details class='details-row'><summary>Voir " +
+              route.groups.length +
+              (route.groups.length > 1 ? " groupes de conditions" : " groupe de conditions") +
+              "</summary><div class='details-content'>";
+            route.groups.forEach(function (group, groupIndex) {
+              if (groupIndex > 0) {
+                html += " <strong>OU</strong> ";
+              }
+              html +=
+                "<span>Groupe " +
+                (groupIndex + 1) +
+                ": " +
+                escapeHtml(group.length ? group.map(conditionLabel).join(" ET ") : "Toujours vrai") +
+                "</span>";
+            });
+            html += "</div></details>";
+          }
+        }
+
+        if (simulationVisible && route.evaluation) {
+          html +=
+            "<div class='simulation-evaluation'><strong>Évaluation de simulation</strong>" +
+            escapeHtml(route.evaluation) +
+            "</div>";
+        }
+
+        if (route.probability || route.timer) {
+          html +=
+            "<details class='secondary-property'><summary>Propriétés secondaires du Trigger</summary><div class='details-content'>Probabilité d’apparition : " +
+            escapeHtml(route.probability || "100 %") +
+            " · Minuteur : " +
+            escapeHtml(route.timer || "Aucun") +
+            "</div></details>";
+        }
+        html += "</article>";
+        return html;
+      }
+
+      function renderAccess(data) {
+        const routes = data.access || [];
+        if (!routes.length) {
+          return mode === "readonly"
+            ? ""
+            : "<p class='section-hint'>Aucun Trigger n’est associé à cette interaction. Ajoutez ou reliez un Trigger depuis le graphe.</p>";
+        }
+        let html = routes.length > 1
+          ? "<p class='section-hint'>Ces Triggers restent distincts : chaque règle garde ses propres sources et groupes. Un Trigger actif suffit à rendre l’interaction accessible.</p>"
+          : "";
+        routes.forEach(function (route) {
+          html += renderRoute(route, direction === "B", true);
+        });
+        return html;
+      }
+
+      function renderEffects(data) {
+        const effects = data.effects.slice();
+        if (addedEffect) {
+          effects.push({
+            kind: addedEffect,
+            owner: "Mira",
+            target: addedEffect === "item" ? "Objet à choisir" : "Statistique à choisir",
+            operation: addedEffect === "item" ? "Obtenir" : "+ 1",
+            path: "Brouillon de maquette",
+          });
+        }
+        let html = "";
+        effects.forEach(function (effect, index) {
+          if (editingEffectIndex === index) {
+            html +=
+              "<div class='route-card trigger-editor'><h3>Modifier l’effet</h3><label>Propriétaire<input data-effect-owner value='" +
+              escapeHtml(effect.owner) +
+              "' /></label><label>Cible<input data-effect-target value='" +
+              escapeHtml(effect.target) +
+              "' /></label><label>Opération et valeur<input data-effect-operation value='" +
+              escapeHtml(effect.operation) +
+              "' /></label><div class='edit-actions'><button class='action-button' data-action='save-effect' data-effect-index='" +
+              index +
+              "' type='button'>Enregistrer</button><button class='secondary-button' data-action='cancel-effect' type='button'>Annuler</button></div></div>";
+            return;
+          }
+          html +=
+            "<div class='effect-row'><span class='effect-kind'>" +
+            (effect.kind === "item" ? "◇" : "Δ") +
+            "</span><div class='effect-copy'><strong>" +
+            escapeHtml(effect.owner) +
+            " · " +
+            escapeHtml(effect.target) +
+            "</strong><p>" +
+            escapeHtml(effect.operation) +
+            " · " +
+            escapeHtml(effect.path) +
+          "</p></div>" +
+            (mode === "readonly"
+              ? ""
+              : "<button class='text-button' data-action='edit-effect' data-effect-index='" +
+                index +
+                "' type='button'>Modifier</button>");
+          if (effect.invalid) {
+            html += "<span class='validation-icon' aria-label='Référence problématique'>!</span>";
+          }
+          html += "</div>";
+        });
+
+        return html;
+      }
+
+      function renderChoices(data) {
+        let html = "";
+        if (data.choices.length) {
+          data.choices.forEach(function (choice) {
+            const destination = cases[choice.caseId];
+            const destinationTitle = destination ? destination.title : choice.label;
+            const hasDestinationTitle = Boolean(destinationTitle);
+            const needsLabel = choice.needsLabel && !hasDestinationTitle;
+            const destinationReference = destination && destination.reference
+              ? "○ " + destination.reference
+              : choice.target;
+            const visibleLabel = hasDestinationTitle
+              ? escapeHtml(destinationTitle)
+              : needsLabel
+                ? "<span class='choice-label-error'>Libellé à compléter</span>"
+                : "Continuer";
+            html +=
+              "<div class='choice-row'><div class='choice-copy'><strong>" +
+              visibleLabel +
+              (needsLabel ? " <span class='validation-icon' aria-label='Libellé requis'>!</span>" : "") +
+              "</strong><p>Destination · " +
+              escapeHtml(destinationReference) +
+              " · " +
+              escapeHtml(choice.triggerCount) +
+              " Trigger</p></div><button class='choice-link' data-action='navigate' data-case='" +
+              escapeHtml(choice.caseId || "B") +
+              "' type='button' aria-label='Ouvrir " +
+              escapeHtml(choice.target) +
+              "'>Ouvrir →</button></div>";
+            if (mode !== "readonly") {
+              html +=
+                "<div class='action-line'><button class='text-button' data-action='edit-choice-label' data-case='" +
+                escapeHtml(choice.caseId || "B") +
+                "' type='button'>Modifier le libellé de ce choix</button></div>";
+            }
+          });
+        }
+        if (mode !== "readonly") {
+          html +=
+            "<div class='section-header' style='margin-top:7px'><span></span><button class='text-button' data-action='toggle-choice-menu' type='button'>+ Ajouter un choix</button></div>";
+        }
+        if (choiceMenuVisible && mode !== "readonly") {
+          html +=
+            "<div class='choice-menu' aria-label='Actions pour ajouter un choix'><button data-action='create-child' type='button'>Créer une nouvelle interaction</button><button data-action='link-existing' type='button'>Relier une interaction existante dans le graphe</button><button data-action='open-trigger' type='button'>Modifier un Trigger sur le graphe</button></div>";
+        }
+        return html;
+      }
+
+      function renderTriggerInspector(data) {
+        const route =
+          (data.access || []).find(function (candidate) {
+            return candidate.id === selectedTriggerId;
+          }) ||
+          (data.access || [])[0];
+        if (!route) {
+          return "<p class='section-hint'>Sélectionnez un marqueur de Trigger sur le graphe.</p>";
+        }
+        let html =
+          "<div class='trigger-editor'><h2>Trigger " +
+          escapeHtml(route.id) +
+          "</h2><p>Un Trigger possède une Interaction de destination. Ses sources sont alternatives; ses groupes de conditions restent séparés.</p>";
+        const groupOptions = route.groups.map(function (group, index) {
+          return "<option value='" + index + "'>Groupe " + (index + 1) +
+            (group.length ? " · " + escapeHtml(group.map(conditionLabel).join(" ET ")) : " · Toujours vrai") +
+            "</option>";
+        }).join("");
+        html += renderRoute(route, true, false);
+        if (editingRules && mode !== "readonly") {
+          html += renderRuleEditor(route, null);
+        } else if (editingSingleRule && mode !== "readonly") {
+          html += renderRuleEditor(route, editingSingleRule);
+        } else if (editingCondition) {
+          html += renderAddConditionForm(route, groupOptions);
+        } else if (mode !== "readonly") {
+          html += direction === "B"
+            ? "<div class='rule-edit-actions'><button class='action-button' data-action='edit-rules' type='button'>Modifier les règles</button><button class='secondary-button' data-action='add-condition' type='button'>+ Ajouter une condition</button></div>"
+            : "<button class='action-button' data-action='add-condition' type='button'>+ Ajouter une condition</button>";
+        }
+        html +=
+          "<div style='margin-top:9px'><button class='text-button' data-action='back-interaction' type='button'>← Retour à l’interaction</button></div></div>";
+        return html;
+      }
+
+      function renderAddConditionForm(route, groupOptions) {
+        const refs = ruleReferences[addingConditionType] || [];
+        const operators = ruleOperators[addingConditionType] || [];
+        const firstOperator = operators[0] ? operators[0].value : "";
+        const typeLabels = {
+          interaction: "Interaction visitée",
+          stat: "Statistique",
+          item: "Possession d’objet",
+          character: "Personnage présent",
+          location: "Lieu actuel",
+          temporal: "Date ou heure",
+        };
+        let html =
+          "<div class='route-card trigger-editor'><h2>Ajouter une condition</h2><p>La nouvelle condition est liée au groupe choisi. Les autres groupes et leurs opérateurs restent inchangés.</p><label for='condition-type'>Type de condition</label><select id='condition-type' data-add-condition-type>";
+        Object.keys(typeLabels).forEach(function (type) {
+          html += "<option value='" + type + "'" + (type === addingConditionType ? " selected" : "") + ">" + typeLabels[type] + "</option>";
+        });
+        html +=
+          "</select><label class='sr-only' for='condition-reference'>Référence</label><select id='condition-reference'>";
+        refs.forEach(function (reference) {
+          html += "<option value='" + escapeHtml(reference.key) + "'>" + escapeHtml(reference.label) + "</option>";
+        });
+        html +=
+          "</select><label class='sr-only' for='condition-operator'>Opérateur</label><select id='condition-operator'>";
+        operators.forEach(function (operator) {
+          html += "<option value='" + escapeHtml(operator.value) + "'>" + escapeHtml(operator.label) + "</option>";
+        });
+        html += "</select>";
+        if (addingConditionType === "stat") {
+          html += "<label for='condition-value'>Valeur</label><input id='condition-value' type='number' value='3' />";
+        } else if (addingConditionType === "temporal") {
+          html += "<label for='condition-value'>Date</label><input id='condition-value' type='date' value='2026-11-14' />";
+        }
+        html +=
+          "<label for='condition-group'>Groupe</label><select id='condition-group'>" +
+          groupOptions +
+          "</select><div class='edit-actions'><button class='action-button' data-action='save-condition' type='button'>Ajouter au groupe</button><button class='secondary-button' data-action='cancel-condition' type='button'>Annuler</button></div></div>";
+        return html;
+      }
+
+      function renderRuleEditor(route, target) {
+        const groups = ruleDraft || cloneConditionGroups(route.groups);
+        const intro = target
+          ? "Modifiez cette condition du groupe " + (target.groupIndex + 1) + ". Les autres restent inchangées; cette direction demande une ouverture par condition."
+          : "Toutes les conditions sont visibles ensemble. Modifiez plusieurs lignes, puis enregistrez une seule fois; ET, OU, l’ordre des groupes et les références restent liés.";
+        let html =
+          "<section class='rule-editor' aria-label='Modifier les règles du Trigger'><p class='rule-editor-intro'>" + escapeHtml(intro) + "</p>";
+        groups.forEach(function (group, groupIndex) {
+          if (target && groupIndex !== target.groupIndex) return;
+          if (groupIndex > 0 && !target) html += "<div class='or-label'>OU</div>";
+          html +=
+            "<div class='rule-edit-group'><strong>Groupe " +
+            (groupIndex + 1) +
+            (group.length > 1 ? " · toutes vraies (ET)" : "") +
+            "</strong>";
+          if (!group.length) {
+            html += "<span class='section-hint'>Toujours vrai</span>";
+          }
+          group.forEach(function (condition, conditionIndex) {
+            if (target && conditionIndex !== target.conditionIndex) return;
+            if (typeof condition === "string") {
+              html +=
+                "<div class='rule-edit-row'><span class='condition-chip'>" +
+                escapeHtml(condition) +
+                "</span><span class='section-hint'>Référence non typée dans cette maquette</span><span></span></div>";
+              return;
+            }
+            const refs = ruleReferences[condition.kind] || [];
+            const operators = ruleOperators[condition.kind] || [];
+            const refOptions = refs.map(function (reference) {
+              return "<option value='" + escapeHtml(reference.key) + "'" +
+                (reference.key === condition.referenceKey ? " selected" : "") +
+                " data-reference-ids='" + escapeHtml(JSON.stringify(reference.referenceIds)) + "'>" +
+                escapeHtml(reference.label) +
+                "</option>";
+            }).join("");
+            const operatorValue = ruleOperatorValue(condition);
+            const operatorOptions = operators.map(function (operator) {
+              return "<option value='" + escapeHtml(operator.value) + "'" +
+                (operator.value === operatorValue ? " selected" : "") +
+                ">" + escapeHtml(operator.label) + "</option>";
+            }).join("");
+            html +=
+              "<div class='rule-edit-row' data-rule-row data-group-index='" +
+              groupIndex +
+              "' data-condition-index='" +
+              conditionIndex +
+              "' data-condition-id='" +
+              escapeHtml(condition.id) +
+              "' data-rule-kind='" +
+              escapeHtml(condition.kind) +
+              "'><label class='sr-only' for='rule-reference-" + groupIndex + "-" + conditionIndex + "'>Référence de condition " +
+              (conditionIndex + 1) +
+              "</label><select id='rule-reference-" + groupIndex + "-" + conditionIndex + "' data-rule-reference>" +
+              refOptions +
+              "</select><label class='sr-only' for='rule-operator-" + groupIndex + "-" + conditionIndex + "'>Opérateur de condition " +
+              (conditionIndex + 1) +
+              "</label><select id='rule-operator-" + groupIndex + "-" + conditionIndex + "' data-rule-operator>" +
+              operatorOptions +
+              "</select>" +
+              (condition.kind === "stat"
+                ? "<label class='sr-only' for='rule-value-" + groupIndex + "-" + conditionIndex + "'>Valeur</label><input id='rule-value-" + groupIndex + "-" + conditionIndex + "' data-rule-value type='number' value='" + escapeHtml(condition.value) + "' inputmode='decimal' />"
+                : condition.kind === "temporal"
+                  ? "<label class='sr-only' for='rule-value-" + groupIndex + "-" + conditionIndex + "'>Date</label><input id='rule-value-" + groupIndex + "-" + conditionIndex + "' data-rule-value type='date' value='" + escapeHtml((condition.temporal.dates || [])[0] || "") + "' />"
+                  : "<span></span>") +
+              "</div>";
+          });
+          html += "</div>";
+        });
+        html +=
+          "<div class='rule-edit-actions'><button class='action-button' data-action='" +
+          (target ? "save-one-rule" : "save-rules") +
+          "' type='button'>" +
+          (target ? "Enregistrer cette condition" : "Enregistrer les règles") +
+          "</button><button class='secondary-button' data-action='" +
+          (target ? "cancel-one-rule" : "cancel-rules") +
+          "' type='button'>Annuler</button></div></section>";
+        return html;
+      }
+
+      function renderComments(data) {
+        if (!commentsVisible) {
+          return "";
+        }
+        const comments = data.comments.length
+          ? data.comments
+          : [{ place: "Interaction", text: "Aucun commentaire sur cette interaction." }];
+        let html =
+          "<section class='comment-panel' aria-label='Commentaires'><h3>Commentaires accessibles</h3>";
+        comments.forEach(function (comment) {
+          html +=
+            "<p><strong>" +
+            escapeHtml(comment.place) +
+            "</strong> · " +
+            escapeHtml(comment.text) +
+            "</p>";
+        });
+        html += "</section>";
+        return html;
+      }
+
+      function renderSection(title, className, content, secondary) {
+        return (
+          "<section class='inspector-section " +
+          className +
+          "'><div class='section-header'><h2>" +
+          title +
+          "</h2>" +
+          (secondary || "") +
+          "</div>" +
+          content +
+          "</section>"
+        );
+      }
+
+      function updateHeader(data) {
+        document.getElementById("graph-current-title").textContent =
+          data.title || "Sans titre · ○ " + (data.reference || "7c2a");
+        document.getElementById("graph-current-summary").textContent = data.body
+          ? data.body.split(/\s+/).slice(0, 12).join(" ") + "…"
+          : "Aucun contenu narratif";
+        document.getElementById("inspector-entity").textContent =
+          inspectorMode === "trigger" ? "Trigger" : "Interaction";
+        document.getElementById("comment-count").textContent = String(data.comments.length);
+        const commentButton = document.getElementById("comment-toggle");
+        commentButton.setAttribute("aria-expanded", String(commentsVisible));
+      }
+
+      function updateSaveStatus() {
+        const status = document.getElementById("save-status");
+        const label =
+          saveState === "error"
+            ? "Échec de sauvegarde"
+            : saveState === "saving"
+              ? "Enregistrement…"
+              : "Enregistré";
+        const className =
+          saveState === "error" ? "error" : saveState === "saving" ? "saving" : "";
+        status.innerHTML =
+          "<span class='status-dot " +
+          className +
+          "'></span><span>" +
+          label +
+          (saveState === "error"
+            ? " <button class='text-button' data-action='retry-save' type='button'>Réessayer</button>"
+            : "") +
+          "</span>";
+      }
+
+      function render() {
+        const data = activeData();
+        updateHeader(data);
+        updateSaveStatus();
+        document.querySelector(".inspector").classList.toggle("direction-b", direction === "B");
+        document.querySelector(".inspector-body").classList.toggle("access-layout", direction === "B");
+        document.querySelectorAll("[data-direction]").forEach(function (button) {
+          button.setAttribute("aria-pressed", String(button.dataset.direction === direction));
+        });
+        document.querySelectorAll("[data-mode]").forEach(function (button) {
+          button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
+        });
+        document.getElementById("simulation-toggle").setAttribute(
+          "aria-pressed",
+          String(simulationVisible),
+        );
+        document.getElementById("redo-button").disabled = !redoChange;
+        document.getElementById("simulation-toggle").textContent = simulationVisible
+          ? "Masquer l’état de simulation"
+          : "Voir l’état de simulation";
+        document.getElementById("prototype-status").textContent =
+          inspectorMode === "trigger"
+            ? "Inspecteur de Trigger · règles d’auteur"
+            : "Aperçu local · aucune donnée modifiée";
+        panelWidth();
+
+        const locked = mode === "readonly";
+        let html = "";
+        if (locked) {
+          html +=
+            "<p class='read-only-banner' role='status'>Lecture seule · les valeurs et commentaires restent consultables.</p>";
+        }
+        if (saveState === "error") {
+          html +=
+            "<p class='save-error' role='alert'>La dernière modification n’a pas été enregistrée. Réessayez; l’historique reste disponible.</p>";
+        }
+        if (data.errors.length) {
+          html +=
+            "<div class='validation-error' role='alert'><strong>À corriger</strong><br />" +
+            escapeHtml(data.errors[0]) +
+            "</div>";
+        }
+        html += renderComments(data);
+
+        if (inspectorMode === "trigger") {
+          html += renderTriggerInspector(data);
+          body.innerHTML = html;
+          return;
+        }
+
+        const addEffect = locked
+          ? ""
+          : "<button class='text-button' data-action='toggle-effect-menu' type='button'>+ Ajouter un effet</button>";
+        const effects = renderEffects(data);
+        let effectContent = effects;
+        if (effectMenuVisible && mode !== "readonly") {
+          effectContent +=
+            "<div class='choice-menu' aria-label='Choisir un type d’effet'><button data-action='add-stat-effect' type='button'>Statistique ou variable</button><button data-action='add-item-effect' type='button'>Inventaire</button><button data-action='cancel-menus' type='button'>Fermer</button></div>";
+        }
+
+        const titleAndBody = renderNarrative(data);
+        const context = renderContext(data);
+        const access = renderAccess(data);
+        const choices = renderChoices(data);
+        const statEffectCount = data.effects.filter(function (effect) {
+          return effect.kind === "stat";
+        }).length + (addedEffect === "stat" ? 1 : 0);
+        const itemEffectCount = data.effects.filter(function (effect) {
+          return effect.kind === "item";
+        }).length + (addedEffect === "item" ? 1 : 0);
+        const totalEffectCount = data.effects.length + (addedEffect ? 1 : 0);
+        if (direction === "A") {
+          html += renderSection(
+            "Récit",
+            "narrative-section",
+            titleAndBody,
+            mode === "edit" && !locked
+              ? "<button class='comment-badge' data-action='field-comments' type='button'>◆ Commentaires " +
+                  escapeHtml(data.comments.length) +
+                  "</button>"
+              : "",
+          );
+          if (data.context.location || data.context.characters.length || data.context.duration) {
+            html += renderSection("Contexte", "context-section", context, "");
+          } else if (mode !== "readonly") {
+            html += context;
+          }
+          html += renderSection(
+            "Accès",
+            "access-section",
+            access,
+            "<span class='count-chip'>" + data.access.length + " Trigger" +
+              (data.access.length > 1 ? "s" : "") + "</span>",
+          );
+          if (data.effects.length || addedEffect) {
+            html += renderSection(
+              "Effets",
+              "effects-section",
+              effectContent + addEffect,
+              "<span class='count-chip'>Δ " + statEffectCount + " · ◇ " + itemEffectCount + "</span>",
+            );
+          } else if (mode !== "readonly") {
+            html += "<div class='action-line empty-effects-actions'>" + effectContent + addEffect + "</div>";
+          }
+          if (data.choices.length) {
+            html += renderSection("Après cette interaction", "choices-section", choices, "");
+          } else if (mode !== "readonly") {
+            html += "<div class='action-line empty-choices-actions'>" + choices + "</div>";
+          }
+        } else {
+          html += renderSection(
+            "Ce que raconte cette interaction",
+            "narrative-section",
+            titleAndBody +
+              "<div style='margin-top:8px'>" +
+              (data.context.location || data.context.characters.length || data.context.duration
+                ? context
+                : mode === "readonly"
+                  ? ""
+                  : context) +
+              "</div>",
+            "",
+          );
+          html += renderSection(
+            "Quand est-elle accessible ?",
+            "access-section",
+            access,
+            "<span class='count-chip'>" + data.access.length + " Trigger" +
+              (data.access.length > 1 ? "s" : "") + "</span>",
+          );
+          if (data.effects.length || addedEffect) {
+            html += renderSection(
+              "Ce qu’elle modifie",
+              "effects-section",
+              effectContent + addEffect,
+              "<span class='count-chip'>" + totalEffectCount + " effet(s)</span>",
+            );
+          } else if (mode !== "readonly") {
+            html += "<div class='action-line empty-effects-actions'>" + effectContent + addEffect + "</div>";
+          }
+          if (data.choices.length) {
+            html += renderSection(
+              "Que peut faire le lecteur ensuite ?",
+              "choices-section",
+              choices,
+              "",
+            );
+          } else if (mode !== "readonly") {
+            html += "<div class='action-line empty-choices-actions'>" + choices + "</div>";
+          }
+        }
+        body.innerHTML = html;
+      }
+
+      function setSaveState(nextState) {
+        saveState = nextState;
+        document.getElementById("save-select").value = nextState;
+        render();
+      }
+
+      function showStatus(message) {
+        document.getElementById("prototype-status").textContent = message;
+        window.setTimeout(function () {
+          document.getElementById("prototype-status").textContent =
+            inspectorMode === "trigger"
+              ? "Inspecteur de Trigger · règles d’auteur"
+              : "Aperçu local · aucune donnée modifiée";
+        }, 2200);
+      }
+
+      function recordChange(change) {
+        lastChange = change;
+        redoChange = null;
+      }
+
+      function readHistoryValue(change, data) {
+        if (change.field === "title" || change.field === "body") return data[change.field];
+        if (change.field === "context") {
+          return {
+            location: data.context.location,
+            characters: data.context.characters.slice(),
+            duration: data.context.duration,
+          };
+        }
+        if (change.field === "effect") return { ...data.effects[change.index] };
+        if (change.field === "trigger-groups") {
+          const route = data.access.find(function (candidate) {
+            return candidate.id === change.triggerId;
+          });
+          return route ? cloneConditionGroups(route.groups) : [];
+        }
+        if (change.field === "added-effect") return addedEffect;
+        if (change.field === "choices") return data.choices.slice();
+        if (change.field === "create-child") {
+          return { choices: data.choices.slice(), child: cases[change.newCaseId] };
+        }
+        return null;
+      }
+
+      function writeHistoryValue(change, value, data) {
+        if (change.field === "title" || change.field === "body") {
+          data[change.field] = value;
+        } else if (change.field === "context") {
+          data.context = value;
+        } else if (change.field === "effect") {
+          data.effects[change.index] = value;
+        } else if (change.field === "trigger-groups") {
+          const route = data.access.find(function (candidate) {
+            return candidate.id === change.triggerId;
+          });
+          if (route) route.groups = cloneConditionGroups(value);
+        } else if (change.field === "added-effect") {
+          addedEffect = value;
+        } else if (change.field === "choices") {
+          data.choices = value;
+        } else if (change.field === "create-child") {
+          data.choices = value.choices;
+          if (value.child) {
+            cases[change.newCaseId] = value.child;
+            const existing = Array.from(caseSelect.options).some(function (option) {
+              return option.value === change.newCaseId;
+            });
+            if (!existing) {
+              const option = document.createElement("option");
+              option.value = change.newCaseId;
+              option.textContent = "Sans titre · ○ " + value.child.reference;
+              caseSelect.appendChild(option);
+            }
+          } else {
+            delete cases[change.newCaseId];
+            const option = Array.from(caseSelect.options).find(function (candidate) {
+              return candidate.value === change.newCaseId;
+            });
+            if (option) option.remove();
+            if (selectedCase === change.newCaseId) {
+              selectedCase = change.caseId;
+              caseSelect.value = change.caseId;
+            }
+          }
+        }
+      }
+
+      function navigateToCase(caseId) {
+        if (cases[caseId]) {
+          selectedCase = caseId;
+          caseSelect.value = caseId;
+          inspectorMode = "interaction";
+          editingField = "";
+          contextEditing = false;
+          editingEffectIndex = -1;
+          editingCondition = false;
+          editingRules = false;
+          editingSingleRule = null;
+          ruleDraft = null;
+          addedEffect = "";
+          effectMenuVisible = false;
+          choiceMenuVisible = false;
+          selectedTriggerId = "";
+          render();
+        }
+      }
+
+      document.querySelectorAll("[data-direction]").forEach(function (button) {
+        button.addEventListener("click", function () {
+          direction = button.dataset.direction;
+          render();
+        });
+      });
+
+      document.querySelectorAll("[data-mode]").forEach(function (button) {
+        button.addEventListener("click", function () {
+          mode = button.dataset.mode;
+          if (mode === "readonly") {
+            editingField = "";
+            contextEditing = false;
+            editingEffectIndex = -1;
+            editingCondition = false;
+            editingRules = false;
+            editingSingleRule = null;
+            ruleDraft = null;
+            effectMenuVisible = false;
+            choiceMenuVisible = false;
+          }
+          render();
+        });
+      });
+
+      caseSelect.addEventListener("change", function () {
+        navigateToCase(caseSelect.value);
+      });
+
+      body.addEventListener("change", function (event) {
+        if (event.target instanceof HTMLSelectElement && event.target.matches("[data-add-condition-type]")) {
+          addingConditionType = event.target.value;
+          render();
+          document.getElementById("condition-reference").focus();
+        }
+      });
+
+      widthSelect.addEventListener("change", function () {
+        inspectorWidth = Number(widthSelect.value);
+        maximized = false;
+        panelWidth();
+      });
+
+      window.addEventListener("resize", panelWidth);
+
+      resizeHandle.addEventListener("pointerdown", function (event) {
+        if (event.button !== 0 || maximized) return;
+        resizeHandle.setPointerCapture(event.pointerId);
+        resizeSession = {
+          pointerId: event.pointerId,
+          startX: event.clientX,
+          startWidth: inspectorWidth,
+        };
+      });
+
+      resizeHandle.addEventListener("pointermove", function (event) {
+        if (!resizeSession || resizeSession.pointerId !== event.pointerId) return;
+        const nextWidth = resizeSession.startWidth + resizeSession.startX - event.clientX;
+        resizePanelTo(nextWidth);
+        if (maximized) resizeSession = null;
+      });
+
+      resizeHandle.addEventListener("pointerup", function (event) {
+        if (resizeSession && resizeSession.pointerId === event.pointerId) resizeSession = null;
+      });
+
+      resizeHandle.addEventListener("pointercancel", function () {
+        resizeSession = null;
+      });
+
+      resizeHandle.addEventListener("lostpointercapture", function () {
+        resizeSession = null;
+      });
+
+      resizeHandle.addEventListener("keydown", function (event) {
+        const step = event.shiftKey ? 48 : 16;
+        if (event.key === "ArrowRight") {
+          event.preventDefault();
+          resizePanelTo(inspectorWidth + step);
+        } else if (event.key === "ArrowLeft") {
+          event.preventDefault();
+          resizePanelTo(inspectorWidth - step);
+        } else if (event.key === "Home") {
+          event.preventDefault();
+          resizePanelTo(280);
+        } else if (event.key === "End") {
+          event.preventDefault();
+          const shell = document.querySelector(".app-shell");
+          const navWidth = document.querySelector(".app-nav").getBoundingClientRect().width;
+          resizePanelTo(shell.clientWidth - navWidth - 288);
+        }
+      });
+
+      document.getElementById("save-select").addEventListener("change", function (event) {
+        setSaveState(event.target.value);
+      });
+
+      document.getElementById("simulation-toggle").addEventListener("click", function () {
+        simulationVisible = !simulationVisible;
+        render();
+      });
+
+      document.getElementById("comment-toggle").addEventListener("click", function () {
+        commentsVisible = !commentsVisible;
+        render();
+      });
+
+      document.addEventListener("click", function (event) {
+        const button = event.target.closest("[data-action]");
+        if (!button) {
+          return;
+        }
+        const action = button.dataset.action;
+        const data = activeData();
+        if (action === "toggle-maximize") {
+          if (maximized) {
+            maximized = false;
+            inspectorWidth = widthBeforeMaximize;
+          } else {
+            widthBeforeMaximize = inspectorWidth;
+            maximized = true;
+          }
+          panelWidth();
+        } else if (action === "edit-title") {
+          if (mode === "readonly") return;
+          editingField = "title";
+          currentValueBeforeEdit = data.title;
+          render();
+          document.getElementById("title-input").focus();
+        } else if (action === "edit-body") {
+          if (mode === "readonly") return;
+          editingField = "body";
+          currentValueBeforeEdit = data.body;
+          render();
+          document.getElementById("body-input").focus();
+        } else if (action === "save-field") {
+          const field = button.dataset.field;
+          const input = document.querySelector("[data-edit-value='" + field + "']");
+          recordChange({
+            caseId: selectedCase,
+            field: field,
+            previous: data[field],
+          });
+          if (field === "title") data.title = input.value;
+          if (field === "body") data.body = input.value;
+          editingField = "";
+          setSaveState("saving");
+          showStatus("Modification enregistrée dans la maquette.");
+          window.setTimeout(function () {
+            setSaveState("saved");
+          }, 600);
+        } else if (action === "cancel-field") {
+          if (editingField === "title") data.title = currentValueBeforeEdit;
+          if (editingField === "body") data.body = currentValueBeforeEdit;
+          editingField = "";
+          render();
+        } else if (action === "edit-context") {
+          if (mode === "readonly") return;
+          contextEditing = true;
+          render();
+          document.getElementById("context-location").focus();
+        } else if (action === "save-context") {
+          const location = document.getElementById("context-location").value.trim();
+          const names = document.getElementById("context-characters").value
+            .split(",")
+            .map(function (name) { return name.trim(); })
+            .filter(Boolean);
+          const durationValue = document.getElementById("context-duration").value.trim();
+          recordChange({
+            caseId: selectedCase,
+            field: "context",
+            previous: {
+              location: data.context.location,
+              characters: data.context.characters.slice(),
+              duration: data.context.duration,
+            },
+          });
+          data.context = {
+            location: location,
+            characters: names,
+            duration: durationValue ? durationValue + " min" : "",
+          };
+          contextEditing = false;
+          setSaveState("saving");
+          window.setTimeout(function () { setSaveState("saved"); }, 600);
+        } else if (action === "cancel-context") {
+          contextEditing = false;
+          render();
+        } else if (action === "edit-effect") {
+          if (mode === "readonly") return;
+          editingEffectIndex = Number(button.dataset.effectIndex);
+          render();
+        } else if (action === "save-effect") {
+          const effectIndex = Number(button.dataset.effectIndex);
+          const effect = data.effects[effectIndex];
+          if (effect) {
+            recordChange({
+              caseId: selectedCase,
+              field: "effect",
+              index: effectIndex,
+              previous: { ...effect },
+            });
+            effect.owner = document.querySelector("[data-effect-owner]").value;
+            effect.target = document.querySelector("[data-effect-target]").value;
+            effect.operation = document.querySelector("[data-effect-operation]").value;
+          }
+          editingEffectIndex = -1;
+          setSaveState("saving");
+          window.setTimeout(function () { setSaveState("saved"); }, 600);
+        } else if (action === "cancel-effect") {
+          editingEffectIndex = -1;
+          render();
+        } else if (action === "open-trigger") {
+          inspectorMode = "trigger";
+          selectedTriggerId =
+            button.dataset.trigger || (data.access[0] ? data.access[0].id : "");
+          editingCondition = false;
+          editingRules = direction === "B" && mode !== "readonly";
+          editingSingleRule = null;
+          const route = (data.access || []).find(function (candidate) {
+            return candidate.id === selectedTriggerId;
+          });
+          ruleDraft = editingRules && route ? cloneConditionGroups(route.groups) : null;
+          render();
+        } else if (action === "back-interaction") {
+          inspectorMode = "interaction";
+          editingCondition = false;
+          editingRules = false;
+          editingSingleRule = null;
+          ruleDraft = null;
+          render();
+        } else if (action === "edit-one-rule") {
+          if (mode === "readonly") return;
+          editingRules = false;
+          editingSingleRule = {
+            groupIndex: Number(button.dataset.groupIndex),
+            conditionIndex: Number(button.dataset.conditionIndex),
+          };
+          const route = data.access.find(function (candidate) {
+            return candidate.id === selectedTriggerId;
+          });
+          if (!route) return;
+          ruleDraft = cloneConditionGroups(route.groups);
+          render();
+        } else if (action === "edit-rules") {
+          if (mode === "readonly") return;
+          const route = (data.access || []).find(function (candidate) {
+            return candidate.id === selectedTriggerId;
+          });
+          if (!route) return;
+          editingRules = true;
+          editingSingleRule = null;
+          ruleDraft = cloneConditionGroups(route.groups);
+          render();
+        } else if (action === "add-condition") {
+          if (mode === "readonly") return;
+          inspectorMode = "trigger";
+          if (!selectedTriggerId && data.access[0]) {
+            selectedTriggerId = data.access[0].id;
+          }
+          editingCondition = true;
+          render();
+          document.getElementById("condition-reference").focus();
+        } else if (action === "save-rules" || action === "save-one-rule") {
+          if (mode === "readonly" || !ruleDraft) return;
+          const route = (data.access || []).find(function (candidate) {
+            return candidate.id === selectedTriggerId;
+          });
+          if (!route) return;
+          const nextGroups = cloneConditionGroups(ruleDraft);
+          document.querySelectorAll("[data-rule-row]").forEach(function (row) {
+            const groupIndex = Number(row.dataset.groupIndex);
+            const conditionIndex = Number(row.dataset.conditionIndex);
+            const condition = nextGroups[groupIndex] && nextGroups[groupIndex][conditionIndex];
+            if (!condition || typeof condition === "string") return;
+            const referenceSelect = row.querySelector("[data-rule-reference]");
+            const selectedReference = (ruleReferences[condition.kind] || []).find(function (item) {
+              return item.key === referenceSelect.value;
+            });
+            const operatorSelect = row.querySelector("[data-rule-operator]");
+            if (selectedReference) {
+              condition.referenceKey = selectedReference.key;
+              Object.assign(condition, selectedReference.referenceIds);
+            }
+            if (condition.kind === "stat") condition.operator = operatorSelect.value;
+            if (condition.kind === "interaction") condition.hasBeenVisited = operatorSelect.value === "visited";
+            if (condition.kind === "item") condition.isOwned = operatorSelect.value === "owned";
+            if (condition.kind === "character") condition.isPresent = operatorSelect.value === "present";
+            if (condition.kind === "location") condition.isCurrentLocation = operatorSelect.value === "current";
+            const valueInput = row.querySelector("[data-rule-value]");
+            if (valueInput && condition.kind === "stat") condition.value = Number(valueInput.value);
+            if (valueInput && condition.kind === "temporal") {
+              condition.temporal = { ...condition.temporal, dates: [valueInput.value] };
+            }
+          });
+          recordChange({
+            caseId: selectedCase,
+            field: "trigger-groups",
+            triggerId: route.id,
+            previous: cloneConditionGroups(route.groups),
+          });
+          route.groups = nextGroups;
+          editingRules = false;
+          editingSingleRule = null;
+          ruleDraft = null;
+          render();
+          showStatus("Les règles du Trigger ont été enregistrées en une fois dans la maquette.");
+          setSaveState("saving");
+          window.setTimeout(function () { setSaveState("saved"); }, 600);
+        } else if (action === "cancel-rules" || action === "cancel-one-rule") {
+          editingRules = false;
+          editingSingleRule = null;
+          ruleDraft = null;
+          render();
+        } else if (action === "save-condition") {
+          const route =
+            (data.access || []).find(function (candidate) {
+              return candidate.id === selectedTriggerId;
+            }) ||
+            (data.access || [])[0];
+          const reference = (ruleReferences[addingConditionType] || []).find(function (item) {
+            return item.key === document.getElementById("condition-reference").value;
+          });
+          if (!route || !reference || !route.groups.length) return;
+          const condition = {
+            id: route.id + "-condition-" + Date.now(),
+            kind: addingConditionType,
+            referenceKey: reference.key,
+            ...reference.referenceIds,
+          };
+          const operator = document.getElementById("condition-operator").value;
+          if (addingConditionType === "stat") {
+            condition.operator = operator;
+            condition.value = Number(document.getElementById("condition-value").value);
+          } else if (addingConditionType === "interaction") {
+            condition.hasBeenVisited = operator === "visited";
+          } else if (addingConditionType === "item") {
+            condition.isOwned = operator === "owned";
+          } else if (addingConditionType === "character") {
+            condition.isPresent = operator === "present";
+          } else if (addingConditionType === "location") {
+            condition.isCurrentLocation = operator === "current";
+          } else if (addingConditionType === "temporal") {
+            condition.temporal = { dates: [document.getElementById("condition-value").value] };
+          }
+          const groupIndex = Number(document.getElementById("condition-group").value || 0);
+          const targetGroup = route.groups[groupIndex];
+          if (!targetGroup) return;
+          recordChange({
+            caseId: selectedCase,
+            field: "trigger-groups",
+            triggerId: route.id,
+            previous: cloneConditionGroups(route.groups),
+          });
+          if (targetGroup) {
+            targetGroup.push(condition);
+          }
+          editingCondition = false;
+          render();
+          showStatus("Condition ajoutée au groupe courant dans la maquette.");
+          setSaveState("saving");
+          window.setTimeout(function () { setSaveState("saved"); }, 600);
+        } else if (action === "cancel-condition") {
+          editingCondition = false;
+          render();
+        } else if (action === "toggle-choice-menu") {
+          if (mode === "readonly") return;
+          choiceMenuVisible = !choiceMenuVisible;
+          effectMenuVisible = false;
+          render();
+        } else if (action === "toggle-effect-menu") {
+          if (mode === "readonly") return;
+          effectMenuVisible = !effectMenuVisible;
+          choiceMenuVisible = false;
+          render();
+        } else if (action === "edit-choice-label") {
+          navigateToCase(button.dataset.case);
+          editingField = "title";
+          currentValueBeforeEdit = activeData().title;
+          render();
+          document.getElementById("title-input").focus();
+          showStatus("Le libellé du choix est le titre de l’interaction destination.");
+        } else if (action === "cancel-menus") {
+          choiceMenuVisible = false;
+          effectMenuVisible = false;
+          render();
+        } else if (action === "add-stat-effect") {
+          recordChange({ caseId: selectedCase, field: "added-effect", previous: addedEffect });
+          addedEffect = "stat";
+          effectMenuVisible = false;
+          choiceMenuVisible = false;
+          render();
+          showStatus("Effet statistique de démonstration ajouté.");
+        } else if (action === "add-item-effect") {
+          recordChange({ caseId: selectedCase, field: "added-effect", previous: addedEffect });
+          addedEffect = "item";
+          effectMenuVisible = false;
+          choiceMenuVisible = false;
+          render();
+          showStatus("Effet d’inventaire de démonstration ajouté.");
+        } else if (action === "create-child") {
+          const reference = newInteractionCount === 0
+            ? "9f2d"
+            : "9f" + String(30 + newInteractionCount);
+          const newCaseId = "N" + String(newInteractionCount + 1);
+          const sourceTitle = data.title || "○ " + (data.reference || "7c2a");
+          newInteractionCount += 1;
+          recordChange({
+            caseId: selectedCase,
+            field: "create-child",
+            previous: { choices: data.choices.slice(), child: undefined },
+            newCaseId: newCaseId,
+          });
+          choiceMenuVisible = false;
+          effectMenuVisible = false;
+          cases[newCaseId] = {
+            reference: reference,
+            title: "",
+            body: "",
+            context: { location: "", characters: [], duration: "" },
+            incoming: [sourceTitle],
+            access: [
+              {
+                id: "T-" + String(15 + newInteractionCount),
+                sources: [sourceTitle],
+                groups: [[]],
+                probability: "100 %",
+                timer: "Aucun minuteur",
+              },
+            ],
+            effects: [],
+            choices: [],
+            comments: [],
+            errors: [],
+          };
+          const option = document.createElement("option");
+          option.value = newCaseId;
+          option.textContent = "Sans titre · ○ " + reference;
+          caseSelect.appendChild(option);
+          data.choices.push({
+            label: "",
+            target: "○ " + reference,
+            caseId: newCaseId,
+            authored: false,
+            needsLabel: false,
+            triggerCount: 1,
+          });
+          render();
+          showStatus("Création canonique d’une interaction enfant illustrée.");
+        } else if (action === "link-existing") {
+          choiceMenuVisible = false;
+          render();
+          showStatus("Liaison d’une interaction existante : poursuivre sur le graphe.");
+        } else if (action === "navigate") {
+          navigateToCase(button.dataset.case);
+        } else if (action === "retry-save") {
+          setSaveState("saving");
+          window.setTimeout(function () {
+            setSaveState("saved");
+          }, 600);
+        } else if (action === "undo") {
+          if (editingField === "title") data.title = currentValueBeforeEdit;
+          if (editingField === "body") data.body = currentValueBeforeEdit;
+          if (lastChange && cases[lastChange.caseId]) {
+            const historyData = cases[lastChange.caseId];
+            redoChange = {
+              ...lastChange,
+              previous: readHistoryValue(lastChange, historyData),
+            };
+            writeHistoryValue(lastChange, lastChange.previous, historyData);
+            lastChange = null;
+          }
+          editingField = "";
+          contextEditing = false;
+          editingEffectIndex = -1;
+          editingRules = false;
+          editingSingleRule = null;
+          ruleDraft = null;
+          render();
+          showStatus("Annulation représentée via l’historique global.");
+        } else if (action === "redo") {
+          if (redoChange && cases[redoChange.caseId]) {
+            const change = redoChange;
+            const historyData = cases[change.caseId];
+            lastChange = {
+              ...change,
+              previous: readHistoryValue(change, historyData),
+            };
+            writeHistoryValue(change, change.previous, historyData);
+            redoChange = null;
+            render();
+            showStatus("Rétablissement représenté via l’historique global.");
+          }
+        } else if (action === "field-comments") {
+          commentsVisible = true;
+          render();
+        }
+      });
+
+      panelWidth();
+      render();
+    </script>
+  </body>
+</html>
