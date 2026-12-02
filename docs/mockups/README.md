@@ -1,29 +1,19 @@
 # Mockups
 
-This folder contains static mockups used to explore Paralleax UX before changing
-the production editor.
+This folder contains static mockups for reviewing Paralleax UX before production changes.
 
-Mockups are intentionally lightweight HTML/CSS files. They are not source code
-for the app, and they should not introduce domain concepts outside the MVP.
+Mockups are standalone HTML/CSS where practical. They are not app source and should not add domain concepts beyond the MVP.
 
 ## Available Mockups
 
-- [PAR-11 interaction inspector](par-11-interaction-inspector.html): standalone
-  comparison of minimal direction A and comprehension-first direction B, with
-  synthetic cases A–H, per-condition editing in A, and one-click grouped rule
-  editing in B.
-- [Story Canvas mockups](story-canvas.html): compact canvas, trigger marker
-  routing, inspector, and author simulation references.
-- [Story Canvas creative workspace reference](story-canvas-creative-workspace.png):
-  bitmap visual direction for the calm authoring workspace, inspector, canvas,
-  trigger markers, and component styling.
+- [PAR-11 interaction inspector](par-11-interaction-inspector.html): one focused proposal with compact per-Trigger source rows, graph-style markers, accessible rule summaries, the existing Trigger-inspector editing flow, and synthetic cases.
+- [Story Canvas mockups](story-canvas.html): compact canvas, Trigger marker routing, inspector, and author simulation references.
+- [Story Canvas creative workspace reference](story-canvas-creative-workspace.png): bitmap visual direction for the authoring workspace, inspector, canvas, Trigger markers, and component styling.
 
 ## Usage
 
-Open the HTML files directly in a browser.
+Open the HTML files in a browser. For the PAR-11 comparison scenarios and isolated local stack procedure, see [the PAR-11 audit](../audits/par-11-interaction-inspector-2026-12-02.md).
 
-Use these mockups to compare layout, density, visual identity, and interaction
-affordances before implementing the corresponding behavior in React.
+Use the mockups to review layout, density, visual identity, and interaction affordances before implementing corresponding behavior in React.
 
-Bitmap references are visual direction only. Keep editable HTML/CSS mockups as
-the source for layout experiments that need to evolve in the repository.
+Bitmap references are visual direction only. Keep editable HTML/CSS mockups as the source for layout experiments that need to evolve in the repository.
