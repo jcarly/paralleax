@@ -115,7 +115,7 @@ function triggerInspector(){
  if(!groups.length||!hasConditions(route))html+='<p class="inline-note">Aucune condition</p>';
  groups.forEach(function(group,gi){
   if(gi)html+='<div class="or-divider">OU</div>';
-  html+='<section class="trigger-group"><p class="group-heading"><span class="group-label">Groupe '+(gi+1)+'</span><span>ET</span></p>';
+  html+='<section class="trigger-group"><p class="group-heading"><span class="group-label">Groupe '+(gi+1)+'</span></p>';
   if(!group.length)html+='<p class="inline-note">Aucune condition</p>';
   group.forEach(function(c,ci){
    const key=route.id+":"+gi+":"+ci,open=editing===key;
