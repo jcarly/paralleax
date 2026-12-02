@@ -34,14 +34,22 @@ test('staging IaC is isolated, has its own persistent PostgreSQL volume, and has
   assert.equal(api.networking.privateNetworkEndpoint, 'paralleaxstagingapi');
   assert.equal(web.networking.privateNetworkEndpoint, 'paralleaxstagingweb');
   assert.equal(api.networking.customDomains, undefined);
+  assert.equal(api.networking.publicDomain, undefined);
+  assert.equal(postgres.networking.customDomains, undefined);
+  assert.equal(postgres.networking.publicDomain, undefined);
   assert.equal(web.networking.customDomains, undefined);
   assert.equal(api.deploy.preDeployCommand[0], 'node apps/api/dist/main.js --migrate');
-  assert.equal(api.deploy.healthcheckPath, '/api/health');
+  assert.equal(api.deploy.healthcheckPath, '/api/ready');
   assert.equal(web.deploy.healthcheckPath, '/healthz');
   assert.equal(api.variables.NODE_ENV.value, 'production');
   assert.equal(api.variables.REGISTRATION_MODE.value, 'open');
   assert.match(api.variables.CORS_ORIGIN.value, /web\.RAILWAY_PUBLIC_DOMAIN/);
-  assert.match(api.variables.DATABASE_URL.value, /Postgres\.POSTGRES_PASSWORD/);
+  assert.equal(api.variables.DATABASE_URL, undefined);
+  assert.match(api.variables.DATABASE_HOST.value, /Postgres\.RAILWAY_PRIVATE_DOMAIN/);
+  assert.match(api.variables.DATABASE_NAME.value, /Postgres\.POSTGRES_DB/);
+  assert.match(api.variables.DATABASE_USER.value, /Postgres\.POSTGRES_USER/);
+  assert.match(api.variables.DATABASE_PASSWORD.value, /Postgres\.POSTGRES_PASSWORD/);
+  assert.equal(api.variables.DATABASE_PORT.value, '5432');
   assert.equal(web.variables.API_HOST.resource, api.address);
   assert.equal(web.variables.STAGING_BASIC_AUTH_PASSWORD_HASH.type, 'preserve');
   assert.equal(api.variables.BREVO_API_KEY.type, 'preserve');
@@ -74,18 +82,9 @@ test('staging Basic Auth stays optional, protects all routes, and preserves appl
     5,
   );
   assert.match(dockerfile, /COPY --chmod=755 deploy\/staging-basic-auth\.envsh/);
-  assert.match(
-    dockerfile,
-    /COPY --chmod=644 deploy\/nginx\.conf\.template/,
-  );
-  assert.match(
-    dockerfile,
-    /COPY --chmod=644 deploy\/runtime-config\.jq/,
-  );
+  assert.match(dockerfile, /COPY --chmod=644 deploy\/nginx\.conf\.template/);
+  assert.match(dockerfile, /COPY --chmod=644 deploy\/runtime-config\.jq/);
   assert.match(dockerfile, /COPY --chmod=755 deploy\/sentry-csp\.envsh/);
-  assert.match(
-    dockerfile,
-    /COPY --chmod=755 deploy\/staging-basic-auth\.envsh/,
-  );
+  assert.match(dockerfile, /COPY --chmod=755 deploy\/staging-basic-auth\.envsh/);
   assert.doesNotMatch(nginx, /STAGING_BASIC_AUTH_PASSWORD/);
 });

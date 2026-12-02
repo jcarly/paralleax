@@ -36,8 +36,11 @@ const api = service('@paralleax/api', {
   source: empty(),
   env: {
     CORS_ORIGIN: 'https://${{web.RAILWAY_PUBLIC_DOMAIN}}',
-    DATABASE_URL:
-      'postgresql://${{Postgres.POSTGRES_USER}}:${{Postgres.POSTGRES_PASSWORD}}@${{Postgres.RAILWAY_PRIVATE_DOMAIN}}:5432/${{Postgres.POSTGRES_DB}}',
+    DATABASE_HOST: '${{Postgres.RAILWAY_PRIVATE_DOMAIN}}',
+    DATABASE_PORT: '5432',
+    DATABASE_NAME: '${{Postgres.POSTGRES_DB}}',
+    DATABASE_USER: '${{Postgres.POSTGRES_USER}}',
+    DATABASE_PASSWORD: '${{Postgres.POSTGRES_PASSWORD}}',
     BREVO_API_KEY: preserve(),
     EMAIL_FROM: preserve(),
     EMAIL_REPLY_TO: preserve(),
@@ -52,7 +55,9 @@ const api = service('@paralleax/api', {
     privateNetworkEndpoint: 'paralleaxstagingapi',
   },
   preDeploy: 'node apps/api/dist/main.js --migrate',
-  healthcheck: '/api/health',
+  // Railway marks the API deployment ready only after PostgreSQL and the
+  // expected schema have passed the application's readiness check.
+  healthcheck: '/api/ready',
   healthcheckTimeout: 300,
   regions: { sfo: 1 },
   deploy: {
