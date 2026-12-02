@@ -1,127 +1,109 @@
 # ADR-051 - Isolated Railway Staging Project
 
-**Status:** Proposed
+**Status:** Accepted; operational rollout pending
 
-**Date:** 2026-11-27
+**Date:** 2026-12-01
 
 ## Context
 
-The alpha runs in the Railway project `fearless-warmth` with one production
-environment. There is no staging project. On a version tag, the current
-workflow selects full change validation, but `production-images` explicitly
-skips tags and `release` does not depend on `main-readiness`. It then builds and
-publishes API and web images to GHCR and immediately deploys those digests to
-production with `RAILWAY_API_TOKEN`. The tag path does not enforce the complete
-Main readiness image gate and has no staging validation or promotion gate.
+The alpha currently runs in Railway project `fearless-warmth` with one
+production environment. It has no staging project. The 2026-12-01 read-only
+audit found production API/web services on immutable GHCR image digests, a
+PostgreSQL custom image tagged `postgres-ssl:18`, and no staging resources. The
+actual PostgreSQL server major remains unverified. No credentials were read.
+
+The existing tag release workflow has published and deployed directly to
+production. PAR-21 replaces that flow with a Main-readiness-equivalent tag gate,
+validated immutable image publication, manual staging validation and a separate
+same-digest production promotion. The implementation is prepared on
+`task/par-21-staging-isolation`; it is not active on `main` before merge and has
+not been provisioned or exercised against Railway.
 
 PAR-26 generates public browser observability configuration at web-container
 startup from validated runtime values and derives CSP origins from that
-configuration. The web image carries the immutable Sentry release used by its
-source maps. Empty or incomplete optional integrations are disabled, the
-application remains usable if runtime configuration is unavailable, and local
-development continues using Vite environment files.
+configuration. The web image carries the immutable Sentry release used for its
+source maps.
 
-## Proposed Decision
+## Decision
 
-- Create a separate Railway project in the current workspace, with an isolated
-  PostgreSQL service and volume, a private API service, and a public web service.
-  Use a project-scoped staging `RAILWAY_TOKEN`. Use a separate workspace only
-  if that project token cannot perform the required image deployment. The
-  production `RAILWAY_API_TOKEN` remains restricted to the production promotion
-  job.
-- Require every Main-readiness-equivalent release check, including production
-  image validation, to pass on the exact tagged commit before publication. Build
-  each API and web candidate image once and validate those exact candidates.
-  After success, publish those same artifacts to GHCR without rebuilding, then
-  record the source commit, tag, publishing run id and both immutable GHCR
-  `@sha256:` references in a release manifest. The publish job must not deploy.
-- Let the single operator manually dispatch staging from `main`. The staging
-  job downloads and validates the release manifest, deploys the API then web
-  digest, and records the exact source run and digest pair after smoke and
-  browser checks pass. Give the job only `contents: read` and `actions: read` to
-  inspect the source run and download its manifest (plus `packages: read` if
-  images are private), and a project-scoped `RAILWAY_TOKEN` in a
-  branch-restricted GitHub staging environment. No extra GitHub approver is
-  required.
-- Make production promotion a separate manual dispatch from a successful
-  staging run. Before deployment, verify the successful staging validation
-  record matches the original release manifest, including both digests and the
-  source run id. Deploy those same references without rebuilding and run the
-  production smoke check. Only this job receives `RAILWAY_API_TOKEN`.
-- Run staging with `NODE_ENV=production` and real transactional email to
-  operator-controlled mailboxes. Automated acceptance retains its ephemeral
-  `NODE_ENV=test` stack and outbox.
-- Keep staging IaC as a separate partial for the staging project, never in the
-  production partial.
-- Set public Sentry/PostHog browser values on each web service at runtime. The
-  same image generates `/runtime-config.json` with `Cache-Control: no-store`,
-  validates values and derives CSP origins from accepted configuration. The web
-  bundle contains no environment-specific observability settings. Missing or
-  incomplete settings disable the relevant integration, and unavailable config
-  does not stop the app. Keep the Sentry release and uploaded source maps
-  image-bound; keep `SENTRY_AUTH_TOKEN` build-only.
-- Between campaigns, prefer removing the latest successful web, API and
-  PostgreSQL deployments with `railway down`, while retaining the project,
-  services and attached PostgreSQL volume. Re-deploy the pinned images from the
-  release manifest. Do not assume Serverless sleep will trigger while database
-  connections, telemetry or private-network traffic continues. Validate volume
-  retention, data integrity and restoration time during the first staging
-  campaign. Full project/volume destruction remains an option only if loss of
-  test data is accepted.
-- If D8 is approved, use Nginx Basic Auth at the public web proxy over HTTPS.
-  Write a pre-hashed staging credential to `/tmp/nginx/htpasswd` at startup as
-  the unprivileged `nginx` user, with restrictive permissions. Do not assume
-  `/run` is writable. Remove the file and disable auth when the secret is
-  unset. Protect the app, runtime config, API, SSE and import routes; exempt
-  only exact `/healthz`. Strip the Basic `Authorization` header before
-  forwarding API requests while preserving session cookies. The current local
-  MCP client sends a Paralleax session cookie and no Authorization header; add
-  optional staging Basic credentials to its HTTP transport if it must use the
-  protected proxy. Current remote OAuth/Bearer auth is not implemented and
-  cannot share the same Authorization header with Basic on one route without a
-  separate design.
+- Use a separate Railway project in the existing workspace, with a
+  project-scoped staging `RAILWAY_TOKEN`. Keep the production
+  `RAILWAY_API_TOKEN` available only to the protected production promotion job.
+  Do not share services, databases, volumes, secrets or cross-project
+  references.
+- Give staging its own PostgreSQL service and volume, private API, public web
+  service and Railway-generated HTTPS domain. Run it in `NODE_ENV=production`
+  and send real transactional email only to operator-controlled mailboxes using
+  a staging-specific Brevo key and sender.
+- Require every Main-readiness-equivalent check, including production image
+  validation, to pass on the exact tagged commit before publishing. Build each
+  API and web candidate once, validate those image IDs, publish those exact
+  artifacts without rebuilding, and record commit, tag, publication run id and
+  immutable GHCR digests in a manifest. Publication does not deploy.
+- Dispatch staging manually from `main`. Verify the publication run, required
+  CI jobs, manifest and digests before staging credentials are available. Deploy
+  API first with explicit migrations, then web; run HTTPS, health, readiness and
+  smoke checks. Keep automated smoke evidence separate from human author
+  validation.
+- Dispatch production promotion separately after successful manual staging
+  validation. Verify publication, staging and functional records refer to the
+  same commit, tag and API/web digests. Deploy those exact digests without
+  rebuilding. Serialize deployment workflows and check the exact production
+  project/environment before mutation.
+- Configure public Sentry/PostHog browser values at runtime. Promote the same
+  web digest so the Sentry release remains paired with its source maps. Keep
+  `SENTRY_AUTH_TOKEN` as a build-only secret.
+- Between campaigns, remove staging deployments while retaining the project,
+  services and attached PostgreSQL volume. Do not rely on Serverless sleep.
+  Measure volume retention, data integrity and restoration time during the first
+  campaign. Full project and volume deletion is a separate teardown choice.
+- Protect the public web proxy with Nginx Basic Auth over HTTPS. Store only a
+  pre-hashed staging credential as a runtime secret, create the temporary
+  htpasswd file with restrictive permissions, and disable auth when unset.
+  Protect application, runtime-config, API, SSE and import routes; exempt only
+  exact `/healthz`. Strip Basic Authorization before proxying API requests while
+  preserving Paralleax cookies. Optional smoke and MCP client support must not
+  log or persist the credentials. Do not add OAuth work to solve this proxy
+  requirement.
 
-The proposal and operational procedure are in the
-[staging plan](../operations/staging-environment.md).
+The implementation lives in the PAR-21 changes, including the staging plan in
+[`docs/operations/staging-environment.md`](../operations/staging-environment.md).
 
 ## Decisions and Gates
 
-D2 (dedicated Brevo delivery and operator-controlled mailboxes) and D3 (generated
-Railway domain) are settled inputs. D4 is implemented by PAR-26. D5 is finalized
-as a single-operator manual workflow without an additional approver. D1
-(same-workspace project token), D6 (remove deployments but retain the volume),
-and D8 (shared Basic credential and MCP support) remain human choices before
-provisioning.
+D1 (same-workspace separate project and project-scoped token), D6 (remove
+deployments but retain the PostgreSQL volume), and D8 (Nginx Basic Auth with
+MCP support) were confirmed on 2026-12-01. D2 (dedicated Brevo delivery and
+operator-controlled mailboxes), D3 (generated Railway domain), and D5
+(single-operator manual workflow without an extra approver) are settled. D4 is
+implemented by PAR-26.
 
 D7 remains an operational prerequisite: the production image tag
-`postgres-ssl:18` does not establish the server version. An operator with
-authorized read-only access must run `SHOW server_version` and record only the
-result. The check has not been completed and must not be bypassed.
+`postgres-ssl:18` does not prove the server version. An operator with authorized
+read-only database access must run `SHOW server_version` and record only the
+result. Do not bypass missing access or use production credentials from staging.
 
-Keep this ADR **Proposed** until a human accepts the remaining choices and the
-plan has been reviewed before provisioning. Operational gates do not block
-review of this documentation PR.
+No Railway resource, domain, real secret or deployment may be created until the
+operator reviews the resource/cost plan, token boundaries and first-campaign
+checks in the staging runbook. Do not close PAR-21 when code is merged; keep it
+open until an isolated staging deployment, human validation, same-digest
+promotion evidence and volume-retention check are available.
 
 ## Consequences
 
-- This ADR and PR #265 change documentation only. They do not modify the
-  production release workflow, create Railway resources, deploy images or
-  change production.
-- PAR-21 still needs the workflow split, immutable manifest, staging deploy,
-  verified manual promotion, staging IaC, runtime-variable migration, optional
-  Basic Auth and client/test support, and the operational checks listed in the
-  staging plan.
-- No production credential is available to staging. If a project token cannot
-  deploy the published image digests, use a separate workspace rather than
-  sharing the production token.
-- Production-mode staging cannot use the outbox-based acceptance suite. If
-  manual verification becomes a bottleneck, a protected staging outbox needs a
-  separate decision because it changes configuration semantics.
-- Development continues to use local Vite environment configuration; runtime
-  configuration applies to the production web image.
-- An explicitly stopped staging volume continues to store test data and incur
-  storage charges. Apply a retention period and verify restoration before
-  relying on this mode.
-- Basic Auth adds no hosting service but has a shared-secret lifecycle and no
-  per-user audit trail. When its secret is unset, production and local
-  development must remain unauthenticated.
+- On this branch, the release workflows, staging IaC, automated evidence checks
+  and Basic Auth compatibility are implemented and covered by local/CI tests.
+  The release change must be reviewed and merged before tag publication stops
+  deploying directly to production and the manual workflows become active.
+- No Railway environment has been provisioned and no live staging or promotion
+  check has run. The accepted architecture does not claim operational readiness.
+- The staging project is isolated by project boundary and token scope, but still
+  shares the same Railway workspace and its plan subscription.
+- Staging has real email delivery and no test outbox. The smoke workflow cannot
+  verify mailbox registration, editor behavior, simulation or persistence;
+  those require the separately recorded human validation checklist.
+- The retained volume continues to store test data and incur storage charges.
+  Apply a retention period and measure recovery before relying on preservation.
+- Basic Auth has one shared rotating secret, without per-user audit, SSO or
+  identity lifecycle. When the secret is unset, production and local development
+  remain unauthenticated.

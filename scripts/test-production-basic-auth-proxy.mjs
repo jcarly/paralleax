@@ -69,6 +69,7 @@ export function startBasicAuthContainer({ name, gateway, apiPort, image, proxyPo
 }
 
 async function verifyProtectedRoutes(proxyUrl) {
+  const wrongAuthorization = basicAuthorization('staging-test', 'wrong-staging-password');
   for (const [path, method] of [
     ['/', 'GET'],
     ['/assets/missing.js', 'GET'],
@@ -78,13 +79,21 @@ async function verifyProtectedRoutes(proxyUrl) {
     ['/api/stories/story-id/comment-threads/events', 'GET'],
     ['/api/stories/imports/native', 'POST'],
   ]) {
-    const response = await fetch(`${proxyUrl}${path}`, {
-      method,
-      body: method === 'POST' ? Buffer.from('{}') : undefined,
-      headers: method === 'POST' ? { 'Content-Type': 'application/octet-stream' } : undefined,
-    });
-    assert.equal(response.status, 401, `${path} must require Basic Auth`);
-    assert.match(response.headers.get('www-authenticate') ?? '', /Basic realm="Paralleax staging"/);
+    for (const authorization of [undefined, wrongAuthorization]) {
+      const response = await fetch(`${proxyUrl}${path}`, {
+        method,
+        body: method === 'POST' ? Buffer.from('{}') : undefined,
+        headers: {
+          ...(method === 'POST' ? { 'Content-Type': 'application/octet-stream' } : {}),
+          ...(authorization === undefined ? {} : { Authorization: authorization }),
+        },
+      });
+      assert.equal(response.status, 401, `${path} must reject missing and incorrect Basic Auth`);
+      assert.match(
+        response.headers.get('www-authenticate') ?? '',
+        /Basic realm="Paralleax staging"/,
+      );
+    }
   }
 }
 
@@ -93,6 +102,10 @@ async function verifyHealthRoutes(proxyUrl) {
   assert.equal(openHealth.status, 200, 'only the exact healthcheck route is exempt');
   const protectedHealthPath = await fetch(`${proxyUrl}/healthz/`);
   assert.equal(protectedHealthPath.status, 401, 'healthcheck subpaths must remain protected');
+  const wrongHealthPath = await fetch(`${proxyUrl}/healthz/`, {
+    headers: { Authorization: basicAuthorization('staging-test', 'wrong-staging-password') },
+  });
+  assert.equal(wrongHealthPath.status, 401, 'wrong credentials must not open healthcheck subpaths');
 }
 
 function verifyProtectedFileMode(name) {

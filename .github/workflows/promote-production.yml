@@ -1,0 +1,245 @@
+name: Manual production promotion
+
+on:
+  workflow_dispatch:
+    inputs:
+      validation_run_id:
+        description: Successful manual staging validation run id
+        required: true
+        type: string
+
+concurrency:
+  group: paralleax-production-promotion
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  validate-evidence:
+    name: Verify the full validation chain
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Require this workflow to run from main
+        run: test "$GITHUB_REF" = 'refs/heads/main'
+
+      - name: Read manual validation run metadata
+        id: functional
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VALIDATION_RUN_ID: ${{ inputs.validation_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$VALIDATION_RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$VALIDATION_RUN_ID" > "$RUNNER_TEMP/functional-run.json"
+          echo "attempt=$(jq -er '.run_attempt | numbers | select(. >= 1)' "$RUNNER_TEMP/functional-run.json")" >> "$GITHUB_OUTPUT"
+
+      - name: Download the manual author journey record
+        uses: actions/download-artifact@v7
+        with:
+          name: functional-validation-${{ steps.functional.outputs.attempt }}
+          run-id: ${{ inputs.validation_run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/functional
+
+      - name: Read staging run id from the manual record
+        id: staging-id
+        run: |
+          echo "run_id=$(jq -er '.stagingRunId' "$RUNNER_TEMP/functional/functional-validation.json")" >> "$GITHUB_OUTPUT"
+
+      - name: Read automated staging run metadata
+        id: staging
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGING_RUN_ID: ${{ steps.staging-id.outputs.run_id }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$STAGING_RUN_ID" > "$RUNNER_TEMP/staging-run.json"
+          echo "attempt=$(jq -er '.run_attempt | numbers | select(. >= 1)' "$RUNNER_TEMP/staging-run.json")" >> "$GITHUB_OUTPUT"
+
+      - name: Download automated staging evidence
+        uses: actions/download-artifact@v7
+        with:
+          name: staging-validation-${{ steps.staging.outputs.attempt }}
+          run-id: ${{ steps.staging-id.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/staging
+
+      - name: Read original publication run id
+        id: publication-id
+        run: |
+          echo "run_id=$(jq -er '.publicationRunId' "$RUNNER_TEMP/staging/staging-validation.json")" >> "$GITHUB_OUTPUT"
+
+      - name: Read publication run metadata
+        id: publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLICATION_RUN_ID: ${{ steps.publication-id.outputs.run_id }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PUBLICATION_RUN_ID" > "$RUNNER_TEMP/publication-run.json"
+          echo "attempt=$(jq -er '.run_attempt | numbers | select(. >= 1)' "$RUNNER_TEMP/publication-run.json")" >> "$GITHUB_OUTPUT"
+
+      - name: Download the original immutable release manifest
+        uses: actions/download-artifact@v7
+        with:
+          name: release-manifest-${{ steps.publication.outputs.attempt }}
+          run-id: ${{ steps.publication-id.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/publication
+
+      - name: Read required publication job conclusions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLICATION_RUN_ID: ${{ steps.publication-id.outputs.run_id }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$PUBLICATION_RUN_ID/jobs?per_page=100" \
+            --jq '.jobs[] | {name, conclusion}' | jq -s '.' > "$RUNNER_TEMP/publication-jobs.json"
+
+      - name: Validate publication, staging, and manual validation evidence
+        env:
+          STAGING_RUN_ID: ${{ steps.staging-id.outputs.run_id }}
+          VALIDATION_RUN_ID: ${{ inputs.validation_run_id }}
+        run: |
+          node scripts/release-artifact-cli.mjs validate-functional \
+            --manifest "$RUNNER_TEMP/publication/release-manifest.json" \
+            --publication-run "$RUNNER_TEMP/publication-run.json" \
+            --publication-jobs "$RUNNER_TEMP/publication-jobs.json" \
+            --staging-record "$RUNNER_TEMP/staging/staging-validation.json" \
+            --staging-run "$RUNNER_TEMP/staging-run.json" \
+            --functional-record "$RUNNER_TEMP/functional/functional-validation.json" \
+            --functional-run "$RUNNER_TEMP/functional-run.json" \
+            --start-snapshot "$RUNNER_TEMP/functional/start-snapshot.json" \
+            --end-snapshot "$RUNNER_TEMP/functional/end-snapshot.json" \
+            --start-run "$RUNNER_TEMP/functional/start-run.json" \
+            --staging-run-id "$STAGING_RUN_ID" \
+            --validation-run-id "$VALIDATION_RUN_ID"
+
+      - name: Pass the verified evidence chain to the production job
+        run: |
+          mkdir -p "$RUNNER_TEMP/verified-production"
+          cp "$RUNNER_TEMP/publication/release-manifest.json" "$RUNNER_TEMP/verified-production/release-manifest.json"
+          cp "$RUNNER_TEMP/staging/staging-validation.json" "$RUNNER_TEMP/verified-production/staging-validation.json"
+          cp "$RUNNER_TEMP/functional/functional-validation.json" "$RUNNER_TEMP/verified-production/functional-validation.json"
+          cp "$RUNNER_TEMP/functional/start-snapshot.json" "$RUNNER_TEMP/verified-production/start-snapshot.json"
+          cp "$RUNNER_TEMP/functional/end-snapshot.json" "$RUNNER_TEMP/verified-production/end-snapshot.json"
+          cp "$RUNNER_TEMP/functional/start-run.json" "$RUNNER_TEMP/verified-production/start-run.json"
+
+      - name: Attach the verified evidence chain for the production job
+        uses: actions/upload-artifact@v7
+        with:
+          name: verified-production-release-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/verified-production/
+          if-no-files-found: error
+          retention-days: 7
+
+  promote:
+    name: Promote validated digests to production
+    needs: validate-evidence
+    if: github.ref == 'refs/heads/main' && needs.validate-evidence.result == 'success'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+    permissions:
+      contents: read
+    env:
+      DEPLOYMENT_TARGET: production
+      DEPLOYMENT_URL: https://paralleax.app
+      RAILWAY_PROJECT_ID: 824b247d-54c8-4e23-b194-a2476c2ac11e
+      RAILWAY_ENVIRONMENT: production
+      RAILWAY_API_SERVICE: '@paralleax/api'
+      RAILWAY_WEB_SERVICE: '@paralleax/web'
+      RAILWAY_DATABASE_SERVICE: Postgres
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v7
+
+      - name: Download the verified immutable release manifest
+        uses: actions/download-artifact@v7
+        with:
+          name: verified-production-release-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/verified-release
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Set up Railway CLI
+        run: npm install --global @railway/cli@5.68.0
+
+      - name: Read the validated immutable deployment references
+        id: images
+        run: |
+          manifest="$RUNNER_TEMP/verified-release/release-manifest.json"
+          echo "api=$(jq -er '.images.api' "$manifest")" >> "$GITHUB_OUTPUT"
+          echo "web=$(jq -er '.images.web' "$manifest")" >> "$GITHUB_OUTPUT"
+
+      - name: Confirm both immutable images are publicly pullable
+        env:
+          API_IMAGE: ${{ steps.images.outputs.api }}
+          WEB_IMAGE: ${{ steps.images.outputs.web }}
+        run: |
+          docker logout ghcr.io >/dev/null 2>&1 || true
+          docker pull "$API_IMAGE"
+          docker pull "$WEB_IMAGE"
+
+      - name: Verify the production Railway target before mutation
+        env:
+          RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_API_TOKEN }}
+        run: node scripts/railway-deploy.mjs preflight
+
+      - name: Deploy API digest and run its explicit migrations
+        env:
+          RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_API_TOKEN }}
+          IMAGE: ${{ steps.images.outputs.api }}
+        run: node scripts/railway-deploy.mjs deploy-api --image "$IMAGE" --evidence "$RUNNER_TEMP/api-deployment.json"
+
+      - name: Deploy web after the API process healthcheck succeeds
+        env:
+          RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_API_TOKEN }}
+          IMAGE: ${{ steps.images.outputs.web }}
+        run: node scripts/railway-deploy.mjs deploy-web --image "$IMAGE" --evidence "$RUNNER_TEMP/web-deployment.json"
+
+      - name: Check production HTTPS, web health, API health, and database readiness
+        run: npm run smoke:deployment -- https://paralleax.app
+
+      - name: Record the production promotion
+        env:
+          VALIDATION_RUN_ID: ${{ inputs.validation_run_id }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          API_IMAGE: ${{ steps.images.outputs.api }}
+          WEB_IMAGE: ${{ steps.images.outputs.web }}
+        run: |
+          set -euo pipefail
+          manifest="$RUNNER_TEMP/verified-release/release-manifest.json"
+          jq -n \
+            --arg promotionRunId "$GITHUB_RUN_ID" \
+            --arg validationRunId "$VALIDATION_RUN_ID" \
+            --arg publicationRunId "$(jq -er '.publicationRunId' "$manifest")" \
+            --arg stagingRunId "$(jq -er '.stagingRunId' "$RUNNER_TEMP/verified-release/functional-validation.json")" \
+            --arg actor "$GITHUB_ACTOR" \
+            --arg commit "$(jq -er '.commit' "$manifest")" \
+            --arg tag "$(jq -er '.tag' "$manifest")" \
+            --arg api "$API_IMAGE" \
+            --arg web "$WEB_IMAGE" \
+            --arg completedAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{schemaVersion:1,kind:"production-promotion",promotionRunId:$promotionRunId,validationRunId:$validationRunId,publicationRunId:$publicationRunId,stagingRunId:$stagingRunId,repository:"jcarly/paralleax",commit:$commit,tag:$tag,images:{api:$api,web:$web},actor:$actor,completedAt:$completedAt,checks:{https:"passed",webHealth:"passed",apiHealth:"passed",databaseReadiness:"passed"}}' \
+            > "$RUNNER_TEMP/production-promotion.json"
+
+      - name: Attach the production promotion record
+        uses: actions/upload-artifact@v7
+        with:
+          name: production-promotion-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/production-promotion.json
+          if-no-files-found: error
+          retention-days: 90

@@ -1,0 +1,207 @@
+name: Manual staging deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      publication_run_id:
+        description: Successful tag publication run id
+        required: true
+        type: string
+
+concurrency:
+  group: paralleax-staging-lifecycle
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  validate-release:
+    name: Validate release artifact
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      publication_attempt: ${{ steps.publication.outputs.attempt }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Require this workflow to run from main
+        run: test "$GITHUB_REF" = 'refs/heads/main'
+
+      - name: Read publication run metadata
+        id: publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLICATION_RUN_ID: ${{ inputs.publication_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$PUBLICATION_RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PUBLICATION_RUN_ID" > "$RUNNER_TEMP/publication-run.json"
+          attempt="$(jq -er '.run_attempt | numbers | select(. >= 1)' "$RUNNER_TEMP/publication-run.json")"
+          echo "attempt=$attempt" >> "$GITHUB_OUTPUT"
+
+      - name: Download the publication manifest from that run
+        uses: actions/download-artifact@v7
+        with:
+          name: release-manifest-${{ steps.publication.outputs.attempt }}
+          run-id: ${{ inputs.publication_run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/publication
+
+      - name: Read required publication job conclusions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLICATION_RUN_ID: ${{ inputs.publication_run_id }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$PUBLICATION_RUN_ID/jobs?per_page=100" \
+            --jq '.jobs[] | {name, conclusion}' | jq -s '.' > "$RUNNER_TEMP/publication-jobs.json"
+
+      - name: Verify the tag run and immutable release manifest
+        env:
+          PUBLICATION_RUN_ID: ${{ inputs.publication_run_id }}
+        run: |
+          node scripts/release-artifact-cli.mjs validate-publication \
+            --manifest "$RUNNER_TEMP/publication/release-manifest.json" \
+            --run "$RUNNER_TEMP/publication-run.json" \
+            --jobs "$RUNNER_TEMP/publication-jobs.json" \
+            --run-id "$PUBLICATION_RUN_ID"
+
+      - name: Pass the verified manifest to the protected deployment job
+        uses: actions/upload-artifact@v7
+        with:
+          name: verified-release-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/publication/release-manifest.json
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy-staging:
+    name: Deploy staging
+    needs: validate-release
+    if: github.ref == 'refs/heads/main' && needs.validate-release.result == 'success'
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+    permissions:
+      contents: read
+    env:
+      DEPLOYMENT_TARGET: staging
+      DEPLOYMENT_URL: ${{ vars.STAGING_DEPLOYMENT_URL }}
+      RAILWAY_PROJECT_ID: ${{ vars.STAGING_RAILWAY_PROJECT_ID }}
+      RAILWAY_ENVIRONMENT: staging
+      RAILWAY_API_SERVICE: '@paralleax/api'
+      RAILWAY_WEB_SERVICE: '@paralleax/web'
+      RAILWAY_DATABASE_SERVICE: Postgres
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v7
+
+      - name: Download the verified release manifest
+        uses: actions/download-artifact@v7
+        with:
+          name: verified-release-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/verified-release
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Set up Railway CLI
+        run: npm install --global @railway/cli@5.68.0
+
+      - name: Read immutable deployment references
+        id: images
+        run: |
+          set -euo pipefail
+          manifest="$RUNNER_TEMP/verified-release/release-manifest.json"
+          echo "api=$(jq -er '.images.api' "$manifest")" >> "$GITHUB_OUTPUT"
+          echo "web=$(jq -er '.images.web' "$manifest")" >> "$GITHUB_OUTPUT"
+
+      - name: Confirm images are publicly pullable before deployment
+        env:
+          API_IMAGE: ${{ steps.images.outputs.api }}
+          WEB_IMAGE: ${{ steps.images.outputs.web }}
+        run: |
+          docker logout ghcr.io >/dev/null 2>&1 || true
+          docker pull "$API_IMAGE"
+          docker pull "$WEB_IMAGE"
+
+      - name: Verify the staging Railway project and database before mutation
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          STAGING_BASIC_AUTH_USER: ${{ secrets.STAGING_BASIC_AUTH_USER }}
+          STAGING_BASIC_AUTH_PASSWORD: ${{ secrets.STAGING_BASIC_AUTH_PASSWORD }}
+        run: node scripts/railway-deploy.mjs preflight
+
+      - name: Start staging PostgreSQL if its deployment was removed
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: node scripts/railway-deploy.mjs ensure-staging-database
+
+      - name: Deploy API digest and run its explicit migrations
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          IMAGE: ${{ steps.images.outputs.api }}
+        run: node scripts/railway-deploy.mjs deploy-api --image "$IMAGE" --evidence "$RUNNER_TEMP/api-deployment.json"
+
+      - name: Deploy web after the API readiness gate succeeds
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          IMAGE: ${{ steps.images.outputs.web }}
+        run: node scripts/railway-deploy.mjs deploy-web --image "$IMAGE" --evidence "$RUNNER_TEMP/web-deployment.json"
+
+      - name: Check HTTPS, web health, API health, and database readiness
+        env:
+          STAGING_BASIC_AUTH_USER: ${{ secrets.STAGING_BASIC_AUTH_USER }}
+          STAGING_BASIC_AUTH_PASSWORD: ${{ secrets.STAGING_BASIC_AUTH_PASSWORD }}
+        run: npm run smoke:deployment -- "$DEPLOYMENT_URL"
+
+      - name: Capture the active Railway deployments and runtime image digests
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          STAGING_RUN_ID: ${{ github.run_id }}
+          API_IMAGE: ${{ steps.images.outputs.api }}
+          WEB_IMAGE: ${{ steps.images.outputs.web }}
+        run: |
+          set -euo pipefail
+          node scripts/railway-deploy.mjs capture-validation-snapshot \
+            --staging-run-id "$STAGING_RUN_ID" \
+            --phase complete \
+            --api-image "$API_IMAGE" \
+            --web-image "$WEB_IMAGE" \
+            --output "$RUNNER_TEMP/staging-deployments.json"
+
+      - name: Record automated staging checks separately from author validation
+        env:
+          STAGING_RUN_ID: ${{ github.run_id }}
+          PUBLICATION_RUN_ID: ${{ inputs.publication_run_id }}
+          API_IMAGE: ${{ steps.images.outputs.api }}
+          WEB_IMAGE: ${{ steps.images.outputs.web }}
+        run: |
+          set -euo pipefail
+          manifest="$RUNNER_TEMP/verified-release/release-manifest.json"
+          RELEASE_COMMIT="$(jq -er '.commit' "$manifest")"
+          export RELEASE_COMMIT
+          RELEASE_TAG="$(jq -er '.tag' "$manifest")"
+          export RELEASE_TAG
+          node scripts/release-artifact-cli.mjs write-staging-record \
+            --snapshot "$RUNNER_TEMP/staging-deployments.json" \
+            --output "$RUNNER_TEMP/staging-validation.json"
+          jq -e '.result == "passed" and .functionalValidation == "pending"' \
+            "$RUNNER_TEMP/staging-validation.json" >/dev/null
+
+      - name: Attach automated staging validation record
+        uses: actions/upload-artifact@v7
+        with:
+          name: staging-validation-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/staging-validation.json
+          if-no-files-found: error
+          retention-days: 90
