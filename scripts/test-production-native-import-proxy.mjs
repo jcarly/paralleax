@@ -36,7 +36,6 @@ try {
     [
       'run',
       '--detach',
-      '--rm',
       '--name',
       containerName,
       '--publish',
@@ -100,14 +99,14 @@ try {
 } finally {
   if (basicAuthContainerStarted) {
     try {
-      execFileSync('docker', ['stop', basicAuthContainer], { stdio: 'ignore' });
+      execFileSync('docker', ['rm', '--force', basicAuthContainer], { stdio: 'ignore' });
     } catch {
       // The container can exit itself after a failed Nginx startup.
     }
   }
   if (containerStarted) {
     try {
-      execFileSync('docker', ['stop', containerName], { stdio: 'ignore' });
+      execFileSync('docker', ['rm', '--force', containerName], { stdio: 'ignore' });
     } catch {
       // The container can exit itself after a failed Nginx startup.
     }
@@ -151,7 +150,7 @@ async function verifyRuntimeConfigurations(stagingUrl, gateway, apiPort) {
     assert.equal(leaked, '');
   } finally {
     try {
-      execFileSync('docker', ['stop', name], { stdio: 'ignore' });
+      execFileSync('docker', ['rm', '--force', name], { stdio: 'ignore' });
     } catch {
       /* already stopped */
     }
@@ -164,7 +163,6 @@ function startConfiguredContainer(name, gateway, apiPort, proxyPort) {
     [
       'run',
       '--detach',
-      '--rm',
       '--name',
       name,
       '--publish',
@@ -417,5 +415,33 @@ async function waitForProxy(name, port) {
     }
     await delay(250);
   }
+  printContainerStartupDiagnostics(name);
   throw new Error(`Production Nginx did not become ready: ${String(lastError)}`);
+}
+
+function printContainerStartupDiagnostics(name) {
+  try {
+    const state = execFileSync(
+      'docker',
+      ['inspect', '--format', '{{.State.Status}} (exit {{.State.ExitCode}}): {{.State.Error}}', name],
+      { encoding: 'utf8' },
+    ).trim();
+    process.stderr.write(`Container ${name}: ${state}\n`);
+    const logs = execFileSync('docker', ['logs', '--tail', '80', name], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const diagnostics = logs
+      .split('\n')
+      .filter((line) =>
+        /docker-entrypoint|\[(?:emerg|alert|crit|error)\]|Permission denied|not found|must be|are required/i.test(
+          line,
+        ),
+      );
+    if (diagnostics.length > 0) {
+      process.stderr.write(`${diagnostics.join('\n')}\n`);
+    }
+  } catch {
+    process.stderr.write(`Container ${name} startup diagnostics were unavailable.\n`);
+  }
 }

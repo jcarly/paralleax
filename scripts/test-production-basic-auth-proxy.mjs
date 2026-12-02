@@ -10,7 +10,6 @@ function basicAuthDockerArgs({ name, gateway, apiPort, image, proxyPort }) {
   return [
     'run',
     '--detach',
-    '--rm',
     '--name',
     name,
     '--publish',

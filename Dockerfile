@@ -99,6 +99,7 @@ ENV NGINX_ENVSUBST_OUTPUT_DIR=/tmp/nginx
 ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 
 RUN apk add --no-cache jq \
+  && chmod 755 /usr/bin/jq \
   && mkdir -p /tmp/nginx && chown nginx:nginx /tmp/nginx
 
 
