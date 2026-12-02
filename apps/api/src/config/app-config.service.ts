@@ -107,19 +107,27 @@ function databaseConnectionString(environment: NodeJS.ProcessEnv) {
   const name = environment.DATABASE_NAME;
   const username = environment.DATABASE_USER;
   const password = environment.DATABASE_PASSWORD;
-  if (!host || !name || !username || !password) {
+  const connectionSettings = [host, name, username, password] as const;
+  if (!isCompleteDatabaseConnectionSettings(connectionSettings)) {
     throw new Error(
       'DATABASE_HOST, DATABASE_NAME, DATABASE_USER, and DATABASE_PASSWORD must be configured together when DATABASE_URL is unset',
     );
   }
+  const [databaseHost, databaseName, databaseUsername, databasePassword] = connectionSettings;
 
   return createPostgresDatabaseUrl({
-    host,
-    name,
-    username,
-    password,
+    host: databaseHost,
+    name: databaseName,
+    username: databaseUsername,
+    password: databasePassword,
     port: environment.DATABASE_PORT ?? '5432',
   });
+}
+
+function isCompleteDatabaseConnectionSettings(
+  values: readonly (string | undefined)[],
+): values is readonly [string, string, string, string] {
+  return values.length === 4 && values.every((value) => value !== undefined && value !== '');
 }
 
 export function createPostgresDatabaseUrl(input: {

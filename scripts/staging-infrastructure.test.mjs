@@ -14,14 +14,24 @@ test('staging IaC is isolated, has its own persistent PostgreSQL volume, and has
   const postgres = resources.find(({ name }) => name === 'Postgres');
   const volume = resources.find(({ name }) => name === 'staging-postgres-volume');
 
+  assertStagingProject(definition, partial, resources);
+  assertStagingDatabase(postgres, volume);
+  assertStagingServices(api, web, postgres);
+  assertStagingEnvironment(api, web);
+  assertNoProductionReferences(resources);
+});
+
+function assertStagingProject(definition, partial, resources) {
   assert.equal(partial, 'paralleax-staging');
   assert.equal(definition.name, 'paralleax-staging');
   assert.deepEqual(definition.environments, ['staging']);
-  assert.ok(api && web && postgres && volume);
   assert.deepEqual(
     resources.map(({ name }) => name),
     ['Postgres', 'staging-postgres-volume', '@paralleax/api', '@paralleax/web'],
   );
+}
+
+function assertStagingDatabase(postgres, volume) {
   assert.equal(postgres.source.image, 'ghcr.io/railwayapp-templates/postgres-ssl:18');
   assert.equal(
     postgres.volumeAttachments['staging-postgres-volume'].mountPath,
@@ -29,18 +39,25 @@ test('staging IaC is isolated, has its own persistent PostgreSQL volume, and has
   );
   assert.deepEqual(volume.config, { sizeMB: 500, region: 'sfo' });
   assert.equal(postgres.networking.privateNetworkEndpoint, 'paralleaxstagingpostgres');
+  assert.equal(postgres.networking.customDomains, undefined);
+  assert.equal(postgres.networking.publicDomain, undefined);
+}
+
+function assertStagingServices(api, web, postgres) {
+  assert.ok(api && web && postgres);
   assert.equal(api.source.type, 'empty');
   assert.equal(web.source.type, 'empty');
   assert.equal(api.networking.privateNetworkEndpoint, 'paralleaxstagingapi');
   assert.equal(web.networking.privateNetworkEndpoint, 'paralleaxstagingweb');
   assert.equal(api.networking.customDomains, undefined);
   assert.equal(api.networking.publicDomain, undefined);
-  assert.equal(postgres.networking.customDomains, undefined);
-  assert.equal(postgres.networking.publicDomain, undefined);
   assert.equal(web.networking.customDomains, undefined);
   assert.equal(api.deploy.preDeployCommand[0], 'node apps/api/dist/main.js --migrate');
   assert.equal(api.deploy.healthcheckPath, '/api/ready');
   assert.equal(web.deploy.healthcheckPath, '/healthz');
+}
+
+function assertStagingEnvironment(api, web) {
   assert.equal(api.variables.NODE_ENV.value, 'production');
   assert.equal(api.variables.REGISTRATION_MODE.value, 'open');
   assert.match(api.variables.CORS_ORIGIN.value, /web\.RAILWAY_PUBLIC_DOMAIN/);
@@ -53,7 +70,10 @@ test('staging IaC is isolated, has its own persistent PostgreSQL volume, and has
   assert.equal(web.variables.API_HOST.resource, api.address);
   assert.equal(web.variables.STAGING_BASIC_AUTH_PASSWORD_HASH.type, 'preserve');
   assert.equal(api.variables.BREVO_API_KEY.type, 'preserve');
-  for (const service of [api, web, postgres]) {
+}
+
+function assertNoProductionReferences(resources) {
+  for (const service of resources.filter(({ name }) => name !== 'staging-postgres-volume')) {
     assert.ok(
       service.source?.type !== 'github',
       `${service.name} must not auto-deploy from GitHub`,
@@ -61,8 +81,8 @@ test('staging IaC is isolated, has its own persistent PostgreSQL volume, and has
   }
   assert.ok(!JSON.stringify(resources).includes('fearless-warmth'));
   assert.ok(!JSON.stringify(resources).includes('paralleax.app'));
-  assert.ok(!JSON.stringify(api.variables).includes('TEST_EMAIL_OUTBOX'));
-});
+  assert.ok(!JSON.stringify(resources).includes('TEST_EMAIL_OUTBOX'));
+}
 
 test('staging Basic Auth stays optional, protects all routes, and preserves application auth', async () => {
   const dockerfile = await readRepositoryFile('Dockerfile');
