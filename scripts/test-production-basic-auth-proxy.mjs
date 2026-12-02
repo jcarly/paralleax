@@ -6,6 +6,16 @@ function basicAuthorization(user, password) {
   return `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`;
 }
 
+const protectedRoutes = [
+  ['/', 'GET'],
+  ['/assets/missing.js', 'GET'],
+  ['/runtime-config.json', 'GET'],
+  ['/api/health', 'GET'],
+  ['/api/ready', 'GET'],
+  ['/api/stories/story-id/comment-threads/events', 'GET'],
+  ['/api/stories/imports/native', 'POST'],
+];
+
 function basicAuthDockerArgs({ name, gateway, apiPort, image, proxyPort }) {
   return [
     'run',
@@ -69,23 +79,28 @@ export function startBasicAuthContainer({ name, gateway, apiPort, image, proxyPo
 }
 
 async function verifyProtectedRoutes(proxyUrl) {
-  for (const [path, method] of [
-    ['/', 'GET'],
-    ['/assets/missing.js', 'GET'],
-    ['/runtime-config.json', 'GET'],
-    ['/api/health', 'GET'],
-    ['/api/ready', 'GET'],
-    ['/api/stories/story-id/comment-threads/events', 'GET'],
-    ['/api/stories/imports/native', 'POST'],
-  ]) {
-    const response = await fetch(`${proxyUrl}${path}`, {
-      method,
-      body: method === 'POST' ? Buffer.from('{}') : undefined,
-      headers: method === 'POST' ? { 'Content-Type': 'application/octet-stream' } : undefined,
-    });
-    assert.equal(response.status, 401, `${path} must require Basic Auth`);
-    assert.match(response.headers.get('www-authenticate') ?? '', /Basic realm="Paralleax staging"/);
+  const wrongAuthorization = basicAuthorization('staging-test', 'wrong-staging-password');
+  for (const [path, method] of protectedRoutes) {
+    await assertProtectedRoute(proxyUrl, path, method);
+    await assertProtectedRoute(proxyUrl, path, method, wrongAuthorization);
   }
+}
+
+async function assertProtectedRoute(proxyUrl, path, method, authorization) {
+  const response = await fetch(`${proxyUrl}${path}`, protectedRouteOptions(method, authorization));
+  assert.equal(response.status, 401, `${path} must reject missing and incorrect Basic Auth`);
+  assert.match(response.headers.get('www-authenticate') ?? '', /Basic realm="Paralleax staging"/);
+}
+
+function protectedRouteOptions(method, authorization) {
+  return {
+    method,
+    body: method === 'POST' ? Buffer.from('{}') : undefined,
+    headers: {
+      ...(method === 'POST' ? { 'Content-Type': 'application/octet-stream' } : {}),
+      ...(authorization === undefined ? {} : { Authorization: authorization }),
+    },
+  };
 }
 
 async function verifyHealthRoutes(proxyUrl) {
@@ -93,6 +108,10 @@ async function verifyHealthRoutes(proxyUrl) {
   assert.equal(openHealth.status, 200, 'only the exact healthcheck route is exempt');
   const protectedHealthPath = await fetch(`${proxyUrl}/healthz/`);
   assert.equal(protectedHealthPath.status, 401, 'healthcheck subpaths must remain protected');
+  const wrongHealthPath = await fetch(`${proxyUrl}/healthz/`, {
+    headers: { Authorization: basicAuthorization('staging-test', 'wrong-staging-password') },
+  });
+  assert.equal(wrongHealthPath.status, 401, 'wrong credentials must not open healthcheck subpaths');
 }
 
 function verifyProtectedFileMode(name) {

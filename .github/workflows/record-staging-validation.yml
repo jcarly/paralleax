@@ -1,0 +1,310 @@
+name: Record manual staging validation
+
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: Begin the locked deployment check, or finish it after manual tests
+        required: true
+        type: choice
+        options:
+          - begin
+          - complete
+      staging_run_id:
+        description: Successful staging deployment run id
+        required: true
+        type: string
+      validation_start_run_id:
+        description: Successful begin-phase run id (required for complete)
+        required: false
+        type: string
+      registration_email_verification:
+        description: Verified registration and real email delivery to a controlled inbox
+        required: false
+        default: false
+        type: boolean
+      authoring_reload:
+        description: Created an authoring change and confirmed it persists after reload
+        required: false
+        default: false
+        type: boolean
+      simulation:
+        description: Ran the authored scenario through the simulation flow
+        required: false
+        default: false
+        type: boolean
+      secure_cookie_and_origin_guard:
+        description: Confirmed Secure session cookies and rejection of an unsafe Origin
+        required: false
+        default: false
+        type: boolean
+      notes:
+        description: Briefly record observations and the controlled inbox used (complete phase)
+        required: false
+        default: ''
+        type: string
+
+concurrency:
+  group: paralleax-staging-lifecycle
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  record-validation:
+    name: Verify and record the author journey
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+    permissions:
+      actions: read
+      contents: read
+    env:
+      DEPLOYMENT_TARGET: staging
+      DEPLOYMENT_URL: ${{ vars.STAGING_DEPLOYMENT_URL }}
+      RAILWAY_PROJECT_ID: ${{ vars.STAGING_RAILWAY_PROJECT_ID }}
+      RAILWAY_ENVIRONMENT: staging
+      RAILWAY_API_SERVICE: '@paralleax/api'
+      RAILWAY_WEB_SERVICE: '@paralleax/web'
+      RAILWAY_DATABASE_SERVICE: Postgres
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Require this workflow to run from main and validate phase inputs
+        env:
+          PHASE: ${{ inputs.phase }}
+          VALIDATION_START_RUN_ID: ${{ inputs.validation_start_run_id }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = 'refs/heads/main'
+          [[ "$PHASE" == begin || "$PHASE" == complete ]]
+          if [[ "$PHASE" == complete ]]; then
+            [[ "$VALIDATION_START_RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          fi
+
+      - name: Read staging run metadata
+        id: staging
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGING_RUN_ID: ${{ inputs.staging_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$STAGING_RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$STAGING_RUN_ID" > "$RUNNER_TEMP/staging-run.json"
+          echo "attempt=$(jq -er '.run_attempt | numbers | select(. >= 1)' "$RUNNER_TEMP/staging-run.json")" >> "$GITHUB_OUTPUT"
+
+      - name: Download automated staging evidence
+        uses: actions/download-artifact@v7
+        with:
+          name: staging-validation-${{ steps.staging.outputs.attempt }}
+          run-id: ${{ inputs.staging_run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/staging
+
+      - name: Read publication run id
+        id: publication-id
+        run: |
+          echo "run_id=$(jq -er '.publicationRunId' "$RUNNER_TEMP/staging/staging-validation.json")" >> "$GITHUB_OUTPUT"
+
+      - name: Read publication run metadata
+        id: publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLICATION_RUN_ID: ${{ steps.publication-id.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$PUBLICATION_RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PUBLICATION_RUN_ID" > "$RUNNER_TEMP/publication-run.json"
+          echo "attempt=$(jq -er '.run_attempt | numbers | select(. >= 1)' "$RUNNER_TEMP/publication-run.json")" >> "$GITHUB_OUTPUT"
+
+      - name: Download the immutable release manifest
+        uses: actions/download-artifact@v7
+        with:
+          name: release-manifest-${{ steps.publication.outputs.attempt }}
+          run-id: ${{ steps.publication-id.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/publication
+
+      - name: Read publication job conclusions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLICATION_RUN_ID: ${{ steps.publication-id.outputs.run_id }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$PUBLICATION_RUN_ID/jobs?per_page=100" \
+            --jq '.jobs[] | {name, conclusion}' | jq -s '.' > "$RUNNER_TEMP/publication-jobs.json"
+
+      - name: Verify publication and automated staging evidence
+        env:
+          PUBLICATION_RUN_ID: ${{ steps.publication-id.outputs.run_id }}
+          STAGING_RUN_ID: ${{ inputs.staging_run_id }}
+        run: |
+          set -euo pipefail
+          node scripts/release-artifact-cli.mjs validate-publication \
+            --manifest "$RUNNER_TEMP/publication/release-manifest.json" \
+            --run "$RUNNER_TEMP/publication-run.json" \
+            --jobs "$RUNNER_TEMP/publication-jobs.json" \
+            --run-id "$PUBLICATION_RUN_ID"
+          node scripts/release-artifact-cli.mjs validate-staging \
+            --manifest "$RUNNER_TEMP/publication/release-manifest.json" \
+            --record "$RUNNER_TEMP/staging/staging-validation.json" \
+            --run "$RUNNER_TEMP/staging-run.json" \
+            --staging-run-id "$STAGING_RUN_ID"
+
+      - name: Read immutable deployment references
+        id: images
+        run: |
+          set -euo pipefail
+          manifest="$RUNNER_TEMP/publication/release-manifest.json"
+          echo "api=$(jq -er '.images.api' "$manifest")" >> "$GITHUB_OUTPUT"
+          echo "web=$(jq -er '.images.web' "$manifest")" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Railway CLI
+        if: inputs.phase == 'begin' || inputs.phase == 'complete'
+        run: npm install --global @railway/cli@5.68.0
+
+      - name: Capture the deployment state before manual checks
+        if: inputs.phase == 'begin'
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          STAGING_RUN_ID: ${{ inputs.staging_run_id }}
+          API_IMAGE: ${{ steps.images.outputs.api }}
+          WEB_IMAGE: ${{ steps.images.outputs.web }}
+        run: |
+          set -euo pipefail
+          node scripts/railway-deploy.mjs capture-validation-snapshot \
+            --staging-run-id "$STAGING_RUN_ID" \
+            --phase begin \
+            --api-image "$API_IMAGE" \
+            --web-image "$WEB_IMAGE" \
+            --output "$RUNNER_TEMP/staging-validation-start.json"
+          node scripts/release-artifact-cli.mjs validate-deployment-start \
+            --snapshot "$RUNNER_TEMP/staging-validation-start.json" \
+            --staging-record "$RUNNER_TEMP/staging/staging-validation.json"
+
+      - name: Attach the validation start snapshot
+        if: inputs.phase == 'begin'
+        uses: actions/upload-artifact@v7
+        with:
+          name: staging-validation-start-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/staging-validation-start.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Explain the manual validation window
+        if: inputs.phase == 'begin'
+        env:
+          VALIDATION_START_RUN_ID: ${{ github.run_id }}
+        run: |
+          {
+            echo 'Deployment IDs and runtime image digests are now pinned for this validation window.'
+            echo 'Run the manual checks now. When finished, dispatch this workflow with phase=complete and this run ID:'
+            echo "$VALIDATION_START_RUN_ID"
+            echo 'The end check rejects any API or web redeployment, including a redeployment of the same digest.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Read validation start run metadata
+        if: inputs.phase == 'complete'
+        id: validation-start
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VALIDATION_START_RUN_ID: ${{ inputs.validation_start_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$VALIDATION_START_RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$VALIDATION_START_RUN_ID" > "$RUNNER_TEMP/validation-start-run.json"
+          echo "attempt=$(jq -er '.run_attempt | numbers | select(. >= 1)' "$RUNNER_TEMP/validation-start-run.json")" >> "$GITHUB_OUTPUT"
+
+      - name: Download the deployment snapshot from the begin phase
+        if: inputs.phase == 'complete'
+        uses: actions/download-artifact@v7
+        with:
+          name: staging-validation-start-${{ steps.validation-start.outputs.attempt }}
+          run-id: ${{ inputs.validation_start_run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/validation-start
+
+      - name: Capture the deployment state after manual checks
+        if: inputs.phase == 'complete'
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          STAGING_RUN_ID: ${{ inputs.staging_run_id }}
+          API_IMAGE: ${{ steps.images.outputs.api }}
+          WEB_IMAGE: ${{ steps.images.outputs.web }}
+        run: |
+          set -euo pipefail
+          node scripts/railway-deploy.mjs capture-validation-snapshot \
+            --staging-run-id "$STAGING_RUN_ID" \
+            --phase complete \
+            --api-image "$API_IMAGE" \
+            --web-image "$WEB_IMAGE" \
+            --output "$RUNNER_TEMP/staging-validation-end.json"
+
+      - name: Verify both deployment bounds and the validation start run
+        if: inputs.phase == 'complete'
+        env:
+          STAGING_RUN_ID: ${{ inputs.staging_run_id }}
+          VALIDATION_START_RUN_ID: ${{ inputs.validation_start_run_id }}
+        run: |
+          set -euo pipefail
+          node scripts/release-artifact-cli.mjs validate-deployment-bounds \
+            --staging-record "$RUNNER_TEMP/staging/staging-validation.json" \
+            --start-snapshot "$RUNNER_TEMP/validation-start/staging-validation-start.json" \
+            --end-snapshot "$RUNNER_TEMP/staging-validation-end.json" \
+            --start-run "$RUNNER_TEMP/validation-start-run.json"
+
+      - name: Write the operator's explicit functional validation record
+        if: inputs.phase == 'complete'
+        id: record
+        env:
+          VALIDATION_RUN_ID: ${{ github.run_id }}
+          VALIDATION_START_RUN_ID: ${{ inputs.validation_start_run_id }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          STAGING_RUN_ID: ${{ inputs.staging_run_id }}
+          PUBLICATION_RUN_ID: ${{ steps.publication-id.outputs.run_id }}
+          VALIDATION_NOTES: ${{ inputs.notes }}
+          CHECK_REGISTRATION_EMAIL_VERIFICATION: ${{ inputs.registration_email_verification }}
+          CHECK_AUTHORING_RELOAD: ${{ inputs.authoring_reload }}
+          CHECK_SIMULATION: ${{ inputs.simulation }}
+          CHECK_SECURE_COOKIE_AND_ORIGIN_GUARD: ${{ inputs.secure_cookie_and_origin_guard }}
+          API_IMAGE: ${{ steps.images.outputs.api }}
+          WEB_IMAGE: ${{ steps.images.outputs.web }}
+        run: |
+          set -euo pipefail
+          test -n "$VALIDATION_NOTES"
+          manifest="$RUNNER_TEMP/publication/release-manifest.json"
+          RELEASE_COMMIT="$(jq -er '.commit' "$manifest")"
+          export RELEASE_COMMIT
+          RELEASE_TAG="$(jq -er '.tag' "$manifest")"
+          export RELEASE_TAG
+          mkdir -p "$RUNNER_TEMP/functional-evidence"
+          cp "$RUNNER_TEMP/validation-start/staging-validation-start.json" "$RUNNER_TEMP/functional-evidence/start-snapshot.json"
+          cp "$RUNNER_TEMP/staging-validation-end.json" "$RUNNER_TEMP/functional-evidence/end-snapshot.json"
+          cp "$RUNNER_TEMP/validation-start-run.json" "$RUNNER_TEMP/functional-evidence/start-run.json"
+          node scripts/release-artifact-cli.mjs write-functional-record \
+            --staging-record "$RUNNER_TEMP/staging/staging-validation.json" \
+            --start-snapshot "$RUNNER_TEMP/functional-evidence/start-snapshot.json" \
+            --end-snapshot "$RUNNER_TEMP/functional-evidence/end-snapshot.json" \
+            --output "$RUNNER_TEMP/functional-evidence/functional-validation.json"
+          echo "result=$(jq -er '.result' "$RUNNER_TEMP/functional-evidence/functional-validation.json")" >> "$GITHUB_OUTPUT"
+
+      - name: Attach manual and deployment-boundary validation evidence
+        if: always() && steps.record.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: functional-validation-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/functional-evidence/
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Require every author journey check before promotion
+        if: inputs.phase == 'complete' && steps.record.outputs.result != 'passed'
+        run: |
+          echo '::error::The functional validation record contains an unchecked or failed author journey item.'
+          exit 1
