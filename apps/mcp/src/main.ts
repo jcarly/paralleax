@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { ParalleaxApiClient } from './api-client.js';
-import { apiUrlFromEnvironment, sessionFilePath } from './config.js';
+import { apiUrlFromEnvironment, proxyBasicAuthFromEnvironment, sessionFilePath } from './config.js';
 import { login, logout, whoAmI } from './login.js';
 import { createParalleaxMcpServer } from './server.js';
 import { resolveSessionToken } from './session-store.js';
@@ -16,7 +16,8 @@ const usage = `Usage: paralleax-mcp [serve|login|logout [--local-only]|status]
           --local-only deletes the file even if the API cannot revoke it.
   status  Show which Paralleax user the server acts as.
 Environment: PARALLEAX_API_URL (default http://localhost:3000/api),
-  PARALLEAX_SESSION_TOKEN, PARALLEAX_MCP_SESSION_FILE.`;
+  PARALLEAX_SESSION_TOKEN, PARALLEAX_MCP_SESSION_FILE,
+  PARALLEAX_PROXY_BASIC_USER, PARALLEAX_PROXY_BASIC_PASSWORD (optional).`;
 
 function print(message: string): void {
   process.stderr.write(`${message}\n`);
@@ -61,7 +62,11 @@ async function promptCredentials() {
 async function apiClient(): Promise<ParalleaxApiClient> {
   const apiUrl = apiUrlFromEnvironment();
   const sessionToken = await resolveSessionToken(apiUrl, process.env, sessionFilePath());
-  return new ParalleaxApiClient({ apiUrl, sessionToken });
+  return new ParalleaxApiClient({
+    apiUrl,
+    sessionToken,
+    proxyBasicAuth: proxyBasicAuthFromEnvironment(),
+  });
 }
 
 async function serve(): Promise<void> {
@@ -76,7 +81,9 @@ const commands = new Map<string, () => Promise<void>>([
     'login',
     async () => {
       const credentials = await promptCredentials();
-      const user = await login(apiUrlFromEnvironment(), credentials, sessionFilePath());
+      const user = await login(apiUrlFromEnvironment(), credentials, sessionFilePath(), {
+        proxyBasicAuth: proxyBasicAuthFromEnvironment(),
+      });
       print(`Signed in as ${user.displayName}. Session stored in ${sessionFilePath()}`);
       if (process.platform === 'win32') {
         print(
@@ -89,7 +96,10 @@ const commands = new Map<string, () => Promise<void>>([
     'logout',
     async () => {
       const localOnly = process.argv.includes('--local-only');
-      const revoked = await logout(sessionFilePath(), { localOnly });
+      const revoked = await logout(sessionFilePath(), {
+        localOnly,
+        proxyBasicAuth: proxyBasicAuthFromEnvironment(),
+      });
       print(
         revoked || !localOnly
           ? 'Signed out.'

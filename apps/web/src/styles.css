@@ -7,6 +7,7 @@
   --color-muted: #666b63;
   --color-surface: #ffffff;
   --color-surface-secondary: #fbfbf8;
+  --color-toolbar-surface: #fffffe;
   --color-page: #f7f7f3;
   --color-canvas: #f1f1ed;
   --color-border: #dedfd9;
@@ -38,6 +39,92 @@
   --color-link: #8d918f;
   --color-link-hover: #5f6f82;
   --color-link-soft: #b8b4ad;
+  --color-error-soft: #fbe9e7;
+  --color-error-border-soft: #efbbb8;
+  --color-error-surface: #fff1f0;
+  --color-danger-halo: #c53d4f22;
+  --color-warning-ink: #8a5a00;
+  --color-comment-anchor-border: #ead4a9;
+  --color-comment-card-border: #dfd7c6;
+  --color-comment-divider: #eee7da;
+  --color-comment-quote: #8a682c;
+  --color-comment-hover: #fbf7ed;
+  --color-comment-active-border: #dfc386;
+  --color-comment-post-it-border: #caa244;
+  --color-comment-post-it-surface: #f8d878;
+  --color-comment-post-it-ink: #765922;
+  --color-comment-post-it-paper: #fff8dc;
+  --color-comment-post-it-edge: #d9ad49;
+  --color-comment-post-it-deep-ink: #513a12;
+  --color-comment-post-it-divider: #d9ad4966;
+  --color-comment-post-it-hover: #fbe293;
+  --color-node-hover-border: #cfc7bc;
+  --color-avatar-placeholder: #6f8793;
+  --color-feedback-ink: #4f5751;
+  --color-feedback-border: #b9c5bd;
+  --color-toolbar-edge: #ffffffaa;
+  --color-scrollbar-thumb: #d2cec6;
+  --color-canvas-grid-point: #d7d1c8;
+  --color-reader-header: #1f3029;
+  --color-reader-white-halo: #ffffff12;
+  --color-reader-muted: #aabdb4;
+  --color-reader-brand: #263b32;
+  --color-reader-avatar: #59756a;
+  --color-reader-save-success: #b9d6c7;
+  --color-reader-save-error: #f0aaa5;
+  --color-reader-white-outline: #ffffff24;
+  --color-reader-control-text: #e3ebe6;
+  --color-reader-hover-outline: #ffffff45;
+  --color-reader-content-text: #454944;
+  --color-reader-divider: #d9d9d2;
+  --color-reader-divider-soft: #e1e1da;
+  --color-reader-secondary-text: #4c504b;
+  --color-reader-border: #dcddd6;
+  --color-reader-text-muted: #40443f;
+  --color-reader-scene-highlight: #7891816b;
+  --color-reader-scene-deep: #1d3029;
+  --color-reader-scene-accent: #4d6257;
+  --color-reader-scene-accent-light: #789181;
+  --color-reader-scene-shadow: #17251f;
+  --color-reader-scene-overlay: #13221cbd;
+  --color-reader-glass-outline: #ffffff75;
+  --color-reader-glass-surface: #ffffffd9;
+  --color-reader-glass-shadow: #0004;
+  --color-reader-scene-accent-warm: #d5a65b;
+  --color-reader-meta: #d9e2de;
+  --color-reader-comment-action-border: #2f625055;
+  --color-reader-comment-action-surface: #eef4ef;
+  --color-reader-choice-border: #d7dad3;
+  --color-reader-choice-hover: #f6f8f5;
+  --color-reader-choice-hover-muted: #f8faf7;
+  --color-reader-choice-outline: #cfd2cc;
+  --color-reader-choice-text: #28352f;
+  --color-reader-choice-small: #8a6a50;
+  --color-simulation-pill-border: #d8e4ff;
+  --color-simulation-pill-ring: #cda86b66;
+  --color-simulation-pill-surface: #b783352e;
+  --color-simulation-text: #f1d7ad;
+  --color-simulation-border: #d5c19e;
+  --color-simulation-surface: #fffaf0;
+  --color-simulation-ink: #4b453b;
+  --color-simulation-choice-surface: #f5f5f1;
+  --color-simulation-choice-ink: #777b73;
+  --color-simulation-history-border: #d5d5ce;
+  --color-simulation-history-surface: #eeede7;
+  --color-simulation-history-ink: #676b65;
+  --color-editor-context-shadow: #20221f26;
+  --color-inspector-shadow: #2d2d2d0f;
+  --color-comment-post-it-shadow: #6a511d2e;
+  --color-comment-post-it-shadow-active: #6a511d3d;
+  --color-comment-post-it-shadow-soft: #2d2d2d22;
+  --color-comment-card-shadow: #5c4b2a17;
+  --color-reader-card-shadow: #26352c22;
+  /* stylelint-enable color-no-hex */
+
+  /* stylelint-disable color-no-hex -- canonical translucent surface and overlay tokens */
+  --color-place-halo: #5faf7226;
+  --color-surface-translucent: #ffffff99;
+  --color-overlay-soft: #2d2d2d55;
   /* stylelint-enable color-no-hex */
 
   /* Typography tokens */
@@ -69,12 +156,16 @@
   /* Shared overlay layer for dialogs rendered in the document portal. */
   --z-modal: 50;
 
+  /* stylelint-disable color-no-hex -- canonical elevation tokens are declared here */
   /* Elevation tokens */
   --shadow-card: 0 2px 8px #2d2d2d14;
   --shadow-node: 0 2px 8px #2d2d2d18;
   --shadow-node-selected: 0 8px 22px #2f625022;
   --shadow-node-hover: 0 5px 16px #2d2d2d1c;
   --shadow-player: 0 12px 35px #2d2d2d18;
+  --shadow-button-hover: 0 4px 12px #2d2d2d1c;
+  --shadow-comments-panel: -12px 0 30px #2d2d2d1c;
+  /* stylelint-enable color-no-hex */
 
   font-family: var(--font-interface);
   color: var(--color-text);
@@ -172,7 +263,7 @@ body {
 }
 .realtime-status-dot.live {
   background: var(--color-place);
-  box-shadow: 0 0 0 3px #5faf7226;
+  box-shadow: 0 0 0 3px var(--color-place-halo);
 }
 .realtime-status-dot.reconnecting {
   background: var(--color-trigger);
@@ -195,7 +286,7 @@ a {
   display: grid;
   place-items: center;
   padding: 1rem;
-  background: #2d2d2d55;
+  background: var(--color-overlay-soft);
 }
 .modal-dialog {
   width: min(460px, 100%);
@@ -221,7 +312,7 @@ button,
   border-radius: 8px;
   padding: 0.62rem 0.9rem;
   background: var(--color-primary);
-  color: white;
+  color: var(--color-surface);
   font-weight: 650;
   cursor: pointer;
   text-decoration: none;
@@ -236,7 +327,7 @@ button,
 }
 button:hover,
 .button:hover {
-  box-shadow: 0 4px 12px #2d2d2d1c;
+  box-shadow: var(--shadow-button-hover);
 }
 button:focus-visible,
 .button:focus-visible,
@@ -252,7 +343,7 @@ button:disabled {
 }
 .secondary {
   border-color: var(--color-border);
-  background: #ffffff;
+  background: var(--color-surface);
   color: var(--color-primary-strong);
 }
 .danger {
@@ -353,7 +444,7 @@ header {
   padding: 0 1.25rem;
   gap: 1rem;
   border-bottom: 1px solid var(--color-border);
-  box-shadow: 0 1px 0 #ffffff99;
+  box-shadow: 0 1px 0 var(--color-surface-translucent);
 }
 .header-user {
   margin-left: auto;

@@ -19,9 +19,10 @@ requiring broad refactors before the current alpha validation work.
 - Use dependency-cruiser for source-level workspace boundaries and circular
   dependency detection. Scan `apps/web/src`, `apps/api/src`, and
   `packages/shared/src`; combine runtime and type dependencies.
-- Permit only the existing mixed API email cycle in the dependency baseline:
-  `EmailService` imports the test outbox at runtime and the test outbox imports
-  the `EmailMessage` type. New runtime or type cycles fail the check.
+- Initially permit the existing mixed API email cycle in the dependency
+  baseline: `EmailService` imports the test outbox at runtime and the test
+  outbox imports the `EmailMessage` type. New runtime or type cycles fail the
+  check.
 - Enforce the documented cross-workspace boundaries, the shared package public
   facade, API controller-to-persistence separation, and the existing React Flow
   graph-module allowlist. Do not add a blanket web feature-to-feature rule.
@@ -66,3 +67,7 @@ Cross-feature imports already used by the web editor/player remain permitted.
 React Flow remains limited to the explicit graph projection and presentation
 modules documented in the configuration. Coupling measurements do not trigger
 automatic module splits.
+
+The accepted email cycle was later removed by moving `EmailMessage` and
+`DeliveredEmail` into `apps/api/src/email/email.types.ts`. The dependency
+baseline no longer needs an exception for that cycle.

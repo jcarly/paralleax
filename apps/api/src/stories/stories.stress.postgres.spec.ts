@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Story } from '@paralleax/shared';
+import { isNonEmptyString, type Story } from '@paralleax/shared';
 import { Pool } from 'pg';
 import type { DatabaseConnection } from '../database/database.connection';
 import { DatabaseMigrator } from '../database/database.migrator';
@@ -8,7 +8,8 @@ import { StoriesRepository } from './stories.repository';
 
 const connectionString = process.env.POSTGRES_TEST_DATABASE_URL;
 const runStressTests = process.env.RUN_POSTGRES_STRESS_TESTS === 'true';
-const describeStress = connectionString && runStressTests ? describe : describe.skip;
+const describeStress =
+  isNonEmptyString(connectionString) && runStressTests ? describe : describe.skip;
 const interactionCount = positiveInteger(process.env.STRESS_INTERACTION_COUNT, 1_000);
 const summaryStoryCount = positiveInteger(process.env.STORY_SUMMARY_STORY_COUNT, 25);
 const summaryInteractionCount = positiveInteger(process.env.STORY_SUMMARY_INTERACTION_COUNT, 1_000);

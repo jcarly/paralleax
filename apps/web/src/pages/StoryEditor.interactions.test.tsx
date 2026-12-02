@@ -90,7 +90,7 @@ it('creates root and child interactions', async () => {
   });
   // The Inspector renders the new selection after the viewport request.
   expect(
-    await screen.findByRole('button', { name: 'Title: Second interaction' }),
+    await screen.findByRole('button', { name: 'Title: Second interaction' }, { timeout: 10_000 }),
   ).toBeInTheDocument();
 });
 

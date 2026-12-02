@@ -61,6 +61,24 @@ export const complexLayoutStoryMotifs = {
   disconnectedInteractionIds: [96, 97, 98, 99].map(interactionId),
 };
 
+const sceneTitles = [
+  'Arrival',
+  'Follow the signal through the abandoned observatory',
+  'Take the lower path',
+  'Inspect the sealed archive before the next meeting',
+  'A clue',
+  'Compare the accounts collected along the two routes',
+  'The routes converge',
+  'Return to the checkpoint and choose the next destination',
+];
+
+const bodies = [
+  '',
+  '<p>A short pause.</p>',
+  '<p>The next passage is open. Record what changed before continuing.</p>',
+  '<p>The station clock has stopped. A distant signal repeats while the crew compares the notes recovered along separate paths.</p><p>Choose which lead to follow next.</p>',
+];
+
 /**
  * A reproducible layout stress story, not a production demo or a planar fixture.
  * Twelve branching stages reconnect through both multi-input and independent
@@ -70,24 +88,20 @@ export const complexLayoutStoryMotifs = {
  */
 export function createComplexLayoutStoryFixture(): Story {
   const story = createLargeEditorStoryFixture(100, { contextCount: 4 });
+  prepareComplexLayoutStory(story);
+  const addTrigger = createTriggerAppender(story);
+  addStageTriggers(addTrigger);
+  addDisconnectedTriggers(addTrigger);
+  addLongRangeTriggers(addTrigger);
+  addCycleTriggers(addTrigger);
+  addTrigger(72, [72], complexLayoutStoryMotifs.selfLoop.triggerId);
+  addAlternativeTrigger(addTrigger);
+  return story;
+}
+
+function prepareComplexLayoutStory(story: Story) {
   story.title = 'Complex automatic layout benchmark';
   story.startDateTime = '2026-09-24T08:00';
-  const sceneTitles = [
-    'Arrival',
-    'Follow the signal through the abandoned observatory',
-    'Take the lower path',
-    'Inspect the sealed archive before the next meeting',
-    'A clue',
-    'Compare the accounts collected along the two routes',
-    'The routes converge',
-    'Return to the checkpoint and choose the next destination',
-  ];
-  const bodies = [
-    '',
-    '<p>A short pause.</p>',
-    '<p>The next passage is open. Record what changed before continuing.</p>',
-    '<p>The station clock has stopped. A distant signal repeats while the crew compares the notes recovered along separate paths.</p><p>Choose which lead to follow next.</p>',
-  ];
   for (const [index, interaction] of story.interactions.entries()) {
     interaction.title = `${index + 1}. ${sceneTitles[index % sceneTitles.length]}`;
     interaction.body = requireValue(bodies[index % bodies.length], 'complex story body fixture');
@@ -100,9 +114,13 @@ export function createComplexLayoutStoryFixture(): Story {
     );
     interaction.triggers = [];
   }
+}
 
+type AddFixtureTrigger = (target: number, sources: number[], id: string) => Trigger;
+
+function createTriggerAppender(story: Story): AddFixtureTrigger {
   let triggerIndex = 0;
-  const addTrigger = (target: number, sources: number[], id: string): Trigger => {
+  return (target, sources, id) => {
     const trigger: Trigger = {
       id,
       inputInteractionIds: sources.map(interactionId),
@@ -115,7 +133,9 @@ export function createComplexLayoutStoryFixture(): Story {
     story.interactions[target].triggers.push(trigger);
     return trigger;
   };
+}
 
+function addStageTriggers(addTrigger: AddFixtureTrigger) {
   for (let stage = 0; stage < stageCount; stage += 1) {
     const base = stage * stageSize;
     addTrigger(base, stage === 0 ? [] : [base - 1], `trigger-${base}`);
@@ -128,20 +148,30 @@ export function createComplexLayoutStoryFixture(): Story {
     addTrigger(base + 6, [base + 5], `trigger-${base + 6}-right`);
     addTrigger(base + 7, [base + 6], `trigger-${base + 7}`);
   }
+}
+
+function addDisconnectedTriggers(addTrigger: AddFixtureTrigger) {
   addTrigger(96, [], 'trigger-96');
   addTrigger(97, [96], 'trigger-97');
   addTrigger(98, [96], 'trigger-98');
   addTrigger(99, [97, 98], 'trigger-99');
+}
 
+function addLongRangeTriggers(addTrigger: AddFixtureTrigger) {
   for (const { source, target } of longRangeLinks) {
     addTrigger(target, [source], `trigger-skip-${source}-${target}`);
   }
+}
+
+function addCycleTriggers(addTrigger: AddFixtureTrigger) {
   for (const path of cycles) {
     const source = path[path.length - 2];
     const target = path[0];
     addTrigger(target, [source], `trigger-return-${source}-${target}`);
   }
-  addTrigger(72, [72], complexLayoutStoryMotifs.selfLoop.triggerId);
+}
+
+function addAlternativeTrigger(addTrigger: AddFixtureTrigger) {
   const alternative = addTrigger(14, [12], 'trigger-14-alternative');
   alternative.appearanceProbability = 65;
   const conditionGroups = requireValue(alternative.conditionGroups, 'alternative condition groups');
@@ -150,7 +180,6 @@ export function createComplexLayoutStoryFixture(): Story {
     interactionId: interactionId(5),
     hasBeenVisited: true,
   });
-  return story;
 }
 
 function scrambledPosition(index: number) {

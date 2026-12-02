@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { apiUrlFromEnvironment, sessionFilePath } from './config.js';
+import { apiUrlFromEnvironment, proxyBasicAuthFromEnvironment, sessionFilePath } from './config.js';
 import { createToolLogger } from './logger.js';
 import { apiError, connectPerTest, stubFetch } from './test/fake-api.js';
 
@@ -18,6 +18,46 @@ it('resolves the API URL and session file from the environment', () => {
     join('/cfg', 'paralleax-mcp', 'session.json'),
   );
   expect(sessionFilePath({})).toMatch(/\.config[/\\]paralleax-mcp[/\\]session\.json$/);
+});
+
+it('binds optional proxy Basic credentials to the configured API origin', () => {
+  expect(proxyBasicAuthFromEnvironment({})).toBeUndefined();
+  expect(
+    proxyBasicAuthFromEnvironment({
+      PARALLEAX_API_URL: 'https://staging.example/api',
+      PARALLEAX_PROXY_BASIC_USER: 'staging',
+      PARALLEAX_PROXY_BASIC_PASSWORD: 'synthetic',
+    }),
+  ).toEqual({ origin: 'https://staging.example', username: 'staging', password: 'synthetic' });
+  expect(() => proxyBasicAuthFromEnvironment({ PARALLEAX_PROXY_BASIC_USER: 'staging' })).toThrow(
+    /must both be set/,
+  );
+  expect(() =>
+    proxyBasicAuthFromEnvironment({
+      PARALLEAX_PROXY_BASIC_USER: 'staging:admin',
+      PARALLEAX_PROXY_BASIC_PASSWORD: 'synthetic',
+    }),
+  ).toThrow(/invalid characters/);
+});
+
+it('sends proxy Basic Auth and the Paralleax session cookie together to the staging API origin', async () => {
+  const api = stubFetch({ 'GET /stories': { body: { stories: [], nextCursor: null } } });
+  const { call, close } = await connect(api.fetchImpl, {
+    proxyBasicAuth: {
+      origin: 'http://localhost:3000',
+      username: 'staging',
+      password: 'synthetic',
+    },
+  });
+  try {
+    await call('list_stories', {});
+    expect(api.requests[0]?.headers).toMatchObject({
+      authorization: `Basic ${Buffer.from('staging:synthetic').toString('base64')}`,
+    });
+    expect(api.requests[0]?.headers.cookie).toContain('paralleax_session=');
+  } finally {
+    await close();
+  }
 });
 
 it('writes one JSON line per tool call', () => {

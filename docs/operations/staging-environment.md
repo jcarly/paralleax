@@ -1,8 +1,8 @@
 # Staging Environment Plan
 
-Status: Proposed. No Railway resource described here exists yet.
+Status: PAR-21 implementation prepared; operational proof is pending.
 
-Last reviewed: 2026-11-27
+Last reviewed: 2026-12-02
 
 Tracking: PAR-21. Decision record: [ADR-051](../decisions/ADR-051-isolated-railway-staging.md).
 
@@ -13,12 +13,14 @@ read, write or delete production data or credentials. It satisfies the "separate
 staging and production projects" gate in the
 [alpha deployment runbook](alpha-deployment.md#provider-gates).
 
-This document is a plan. Do not create a project, service, database or volume
-until the open decisions at the end are answered and recorded in ADR-051.
+The repository changes prepare the isolation, workflows, IaC and Basic Auth
+checks. They do not create or configure Railway resources. Do not provision
+until the operator has reviewed and approved the resource, cost and credential
+plan below.
 
 ## Audit Of The Current Setup
 
-Checked on 2026-11-27 (read-only).
+Checked on 2026-12-01 (read-only).
 
 | Area                | Finding                                                                                                                                                                                                                                                                                                                                                             |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -26,7 +28,7 @@ Checked on 2026-11-27 (read-only).
 | PostgreSQL runtime  | The read-only inventory reports the custom image tag `postgres-ssl:18`. Railway's managed-database inspection actions reject this custom template (`INVALID_ARGUMENT`), and the available deployment logs do not report the server version. The actual `SHOW server_version` result is unverified; the image tag is not proof. No credentials were read or exposed. |
 | Application sources | Both services run immutable `ghcr.io/jcarly/...@sha256:` images. Today the tag workflow builds them and immediately deploys them to production.                                                                                                                                                                                                                     |
 | IaC                 | `.railway/railway.ts` declares `project('fearless-warmth')` and the `paralleax-apps` partial, with `domains: paralleax.app` and a GitHub `main` bootstrap source. It cannot be reused for another project as is.                                                                                                                                                    |
-| Release workflow    | A tag selects full change validation, but `production-images` explicitly skips tags and `release` does not depend on `main-readiness`. It publishes API and web images after its listed checks, then deploys them directly to production. The tag path does not enforce the complete Main readiness image gate, and there is no staging promotion gate.             |
+| Release workflow    | On current `main`, tag run `46638589053` for `0.0.9` published images and deployed both digests directly to production. The PAR-21 branch replaces that path with tested candidate publication and separate manual staging/promotion workflows; the new path is not active until merged and configured.                                                             |
 | Token scope         | The production release currently uses `RAILWAY_API_TOKEN`. Staging should use a project-scoped `RAILWAY_TOKEN` secret in the same workspace; it must never receive the production `RAILWAY_API_TOKEN`. Use a separate workspace only if the project token cannot perform the required image deployment.                                                             |
 | Web image           | PAR-26 now generates `/runtime-config.json` at container startup from validated public runtime variables. The same web digest can use separate Sentry/PostHog settings per environment; the bundle contains no environment-specific DSNs, tokens or hosts. The CSP is derived from that effective configuration.                                                    |
 | Sentry release      | The web image carries the immutable release value used for its source maps. Runtime configuration reads that image value, not a stale runtime override. `SENTRY_AUTH_TOKEN` is only a BuildKit build secret.                                                                                                                                                        |
@@ -36,8 +38,8 @@ Checked on 2026-11-27 (read-only).
 ## Target Topology
 
 ```text
-browser → Railway edge (HTTPS, generated or staging domain)
-        → web service (public, port 8080, optional Nginx Basic Auth, /api proxy)
+browser → Railway edge (HTTPS, generated staging domain)
+        → web service (public, port 8080, required staging Basic Auth, /api proxy)
         → api service (no public domain, railway.internal only)
         → staging-only Postgres (own volume)
 ```
@@ -58,8 +60,9 @@ runbook stay identical.
 2. The API has no public domain. The web proxy reaches it through
    `API_HOST=${{api.RAILWAY_PRIVATE_DOMAIN}}` and `API_PORT=3000`.
 3. Staging secrets are generated for staging. Nothing is copied from production:
-   `DATABASE_URL` references the staging `Postgres`, the Brevo key is a separate
-   key, and no database dump from production is restored.
+   separate Railway database variables form an encoded connection URL at API
+   startup, the Brevo key is separate, and no database dump from production is
+   restored.
 4. Browser configuration is public and environment-specific at runtime. The
    web image generates `/runtime-config.json` at startup from validated
    `VITE_SENTRY_*` and `VITE_POSTHOG_*` values; none are image build arguments
@@ -83,57 +86,98 @@ then manually promote the exact same API and web digests to production. Runtime
 configuration may differ by environment; rebuilding for staging or production
 breaks this guarantee.
 
-### Current release behavior
+### Release path implemented by PAR-21
 
-Today a newly created version tag first runs the release workflow's required CI,
-then builds and publishes both images to GHCR and immediately deploys them to
-production. The workflow is unchanged by this documentation PR. Until PAR-21
-implements the separation below, a version tag is a production deployment and
-cannot be used as a staging-first approval flow.
+Current `main` retains the audited tag behavior until this branch is merged. Do
+not create a production tag to exercise the new workflows. After merge, use
+this path:
 
-### Proposed release path
+1. **Release target and exhaustive validation:** the tag must be semver and
+   point to a commit reachable from `main`. Require `Release target`, every
+   Main-readiness-equivalent check and `Release readiness` to pass on that
+   exact commit. `Production images` runs migrations on synthetic PostgreSQL 18,
+   API/web readiness, Nginx Basic Auth, runtime configuration, upload and proxy
+   checks against the candidate images.
+2. **Publish tested images once:** `Production images` archives the same Docker
+   image IDs it tested. `Publish release` loads those images, validates their
+   commit/version labels, pushes them to public GHCR without rebuilding, then
+   pulls each digest anonymously and compares its image ID with the tested ID.
+   It attaches a run-attempt-specific immutable Actions artifact containing the
+   source commit, tag, publication run id and both full
+   `ghcr.io/...@sha256:...` references. It has no Railway token and does not
+   deploy.
+3. **Manual staging deploy:** an operator dispatches `Manual staging deployment`
+   from `main` with the publication run id. The workflow downloads that run's
+   manifest and verifies the source run, every required CI job, commit/tag and
+   digest pair before it receives staging credentials. It validates the target,
+   starts PostgreSQL from its reviewed image source if D6 removed its deployment
+   (keeping the attached volume), deploys the API digest with pre-deploy
+   migrations, then the web digest after Railway's `/api/ready` gate succeeds.
+   It requires staging Basic Auth configuration before any Railway mutation,
+   checks that only web has the configured public domain, verifies the API and
+   PostgreSQL have none, and probes the public web with no credentials, wrong
+   credentials and correct credentials. It writes the active API/web deployment
+   IDs and runtime image digests into the automated record.
+4. **Manual functional validation:** dispatch `Record manual staging
+validation` with phase `begin` and the successful staging run id before the
+   browser checks. After it captures the active IDs, run registration/email,
+   authoring/reload, simulation and Secure-cookie/origin guard checks. Then
+   dispatch the same workflow with phase `complete`, the begin run id and the
+   check results. Staging deployment and validation workflows share one GitHub
+   concurrency group. The complete phase compares active IDs and digests at
+   both ends and fails if either service redeployed, including a redeploy of the
+   same digest. Complete the window within four hours.
+5. **Manual production promotion:** an operator dispatches `Manual production
+promotion` with that successful manual-validation run id. Before the
+   production job receives the production token, it verifies publication,
+   staging and functional run metadata plus all matching commits, tags and
+   digests. It deploys the same API digest then web digest and runs the
+   production HTTPS/health/readiness smoke check. No manually retyped image is
+   accepted.
 
-1. **Exhaustive validation:** require the tagged commit to pass every
-   Main-readiness-equivalent check before publication, including Production
-   images; do not rely only on tag-specific `release.needs` or a prior green
-   main run. Build the API and web candidate images once and run the production
-   image checks against those exact candidates.
-2. **Publish once:** after the exhaustive checks pass, publish those validated
-   image artifacts to GHCR without rebuilding. Record the source commit, tag,
-   publishing workflow run id, and both full `ghcr.io/...@sha256:...` image
-   references in an immutable release manifest attached to that successful run.
-   Publishing does not deploy either image.
-3. **Manual staging deploy:** an operator dispatches the staging workflow from
-   `main` with the publishing run id. The workflow downloads that run's
-   manifest, validates its source, success state and digest format, then deploys
-   the API digest followed by the web digest. It runs the staging smoke check
-   and records the publishing run id and both digests in a validation artifact.
-4. **Manual production promotion:** an operator dispatches a separate
-   production-promotion workflow with the successful staging run id. Before
-   deployment, it verifies the staging run succeeded and that its validation
-   artifact names the same publishing run id and exact API/web digest pair from
-   the original manifest. It then deploys those references without building,
-   and runs the production smoke check. No manually retyped or independently
-   selected pair is accepted.
+The publication, automated staging, manual functional and production records
+are separate artifacts. The functional artifact carries both deployment
+snapshots and the begin-run metadata. Run ids, deployment IDs and digest pairs
+are checked at each handoff. Neither deployment workflow rebuilds or
+substitutes an image tag.
 
-The two digests are therefore tied together by the release manifest, then
-rechecked against the successful staging validation record before promotion.
-Both environments receive those exact `@sha256:` references; neither workflow
-rebuilds or substitutes a tag.
+### Railway CLI deployment evidence
 
-The staging job runs only through `workflow_dispatch` from `main`, in a
-branch-restricted GitHub Actions `staging` environment. Give it only
-`contents: read` and `actions: read` to verify the source run and download its
-manifest (plus `packages: read` only if GHCR images are private), and a
-project-scoped Railway token in the `RAILWAY_TOKEN` secret. See Railway's
+The workflows pin Railway CLI 5.68.0. In that version, `service list --json`
+distinguishes `source.image` (configured image source) from `deploymentId` (the
+deployment currently serving) and `latestDeployment`. The workflow requires the
+active and latest IDs to match and both statuses to succeed. It then finds that
+exact ID in `deployment list --json` and compares `meta.imageDigest` with the
+release manifest. It never uses the configured source as proof of the running
+image. Missing IDs, a rollout in progress, an absent runtime digest or a
+mismatch fail closed. Railway currently exposes `meta.imageDigest` in this CLI
+response, but does not document it as a stable audit guarantee; operational
+readiness remains gated on a live first-run verification of the returned value.
+A new deployment ID is a different target even if the image digest is unchanged.
+
+The manual window uses two short workflow runs around the operator's tests,
+without a new service: `begin` verifies the target before testing, and
+`complete` checks it again afterward. The shared concurrency group prevents a
+GitHub-triggered staging deployment from overlapping either capture. A
+deployment between the two runs is detected by its changed ID at completion.
+Out-of-band Railway deployments are also detected at the next capture. The
+staging API healthcheck uses `/api/ready`, which checks PostgreSQL and the latest
+migration before the web deployment begins. Production promotion currently
+waits on the API process healthcheck and checks database readiness in its final
+smoke step; the workflow title and runbook reflect that order.
+
+The staging validation job uses `contents: read` and `actions: read` to verify
+run metadata and download artifacts. The deploy job runs from `main` in the
+branch-restricted GitHub Actions `staging` environment and receives only the
+project-scoped `RAILWAY_TOKEN`; the published GHCR images are public, so it does
+not need `packages: read`. See Railway's
 [token scopes](https://docs.railway.com/integrations/api#choosing-a-token-type).
-Production promotion runs separately, with only the read permissions needed for
-the staging run and manifest, and is the only job that receives the existing
-`RAILWAY_API_TOKEN`. The manual dispatch is the deployment control for the
-single operator; no additional GitHub environment approver is required.
-Verify the project token can deploy image digests before provisioning. If its
-scope is insufficient, use a separate Railway workspace rather than sharing
-the production token.
+Production promotion runs separately, and only its deploy job receives the
+existing `RAILWAY_API_TOKEN`. The manual dispatch is the single operator's
+deployment control; no additional GitHub environment approver is required.
+The staging token is restricted to the separate staging project in the same
+workspace (D1). Verify it can list staging deployments and deploy a public GHCR
+digest after provisioning. Never give the staging job the production token.
 
 ### Runtime browser configuration (implemented by PAR-26)
 
@@ -156,56 +200,49 @@ is decided: staging and production can use the same web digest.
 
 ## Railway Configuration
 
-IaC for staging is a second, separate file for a different project, not an
-edit of `.railway/railway.ts`. Keep it outside `.railway/` until the project
-exists, because the CLI resolves that directory for the linked project and a
-second project file there could be planned against production by mistake.
+Staging IaC is implemented separately from `.railway/railway.ts` in
+[`infra/railway/staging.ts`](../../infra/railway/staging.ts). It describes the
+`paralleax-staging` project, `staging` environment, a private PostgreSQL
+service with a separate 500 MB SFO volume, empty API/web services for immutable
+image deployment, private networking, runtime variables, migration command and
+healthchecks. It declares no GitHub source, production domain or production
+resource id. SDK graph tests cover those boundaries. The file has not been
+planned against or applied to Railway because the staging project does not yet
+exist. Keep it outside `.railway/` so the production-linked CLI cannot select it
+implicitly. Review an explicit staging-only plan before applying it.
+Run the plan with the Railway CLI explicitly linked to the staging project and
+the separate file selected, for example:
 
-Proposed shape, to be reviewed with `railway config plan` against the staging
-project only:
-
-```ts
-import { defineRailway, project, service } from 'railway/iac';
-
-export const partial = 'paralleax-staging-apps';
-
-// Source is set by the staging deploy workflow to an image digest.
-// Do not declare a GitHub source: staging never builds from a branch.
-const api = service('@paralleax/api', {
-  build: { builder: 'DOCKERFILE', dockerfilePath: 'Dockerfile', buildEnvironment: 'V3' },
-  networking: { privateNetworkEndpoint: 'paralleaxapi' },
-  preDeploy: 'node apps/api/dist/main.js --migrate',
-  healthcheck: '/api/health',
-  healthcheckTimeout: 300,
-  regions: { sfo: 1 },
-  deploy: { runtime: 'V2', restartPolicyType: 'ON_FAILURE', restartPolicyMaxRetries: 10 },
-});
-
-const web = service('@paralleax/web', {
-  networking: { privateNetworkEndpoint: 'paralleaxweb' },
-  healthcheck: '/healthz',
-  healthcheckTimeout: 300,
-  regions: { sfo: 1 },
-  deploy: { runtime: 'V2', restartPolicyType: 'ON_FAILURE', restartPolicyMaxRetries: 10 },
-});
-
-export default defineRailway(() => project('paralleax-staging', { resources: [api, web] }));
+```bash
+railway config plan --file infra/railway/staging.ts --environment staging --json
 ```
 
-This snippet is not tested against the SDK. Before it becomes a file, extend
-`scripts/deployment-config.test.mjs` the same way the production partial is
-tested, and confirm in a plan that the database and volume stay out of scope as
-in [ADR-044](../decisions/ADR-044-railway-apps-partial-iac.md).
+Confirm the plan targets the staging project id before reviewing or applying it;
+do not use `--show-values` for secret variables. This repository branch has
+only run offline IaC graph tests, not a provider plan, because the project does
+not exist yet.
+
+Railway-provided domains are not represented in Railway IaC. After the approved
+staging plan creates the web service, generate exactly one Railway HTTPS domain
+on that service's Networking settings and route it to port `8080`. Record the resulting
+`https://<name>.up.railway.app` value as the GitHub Actions variable
+`STAGING_DEPLOYMENT_URL`; the web service reference then supplies the matching
+`RAILWAY_PUBLIC_DOMAIN` value to the API's exact `CORS_ORIGIN`.
 
 ### Variables
 
-API service:
+API service (keep these references separate so the API percent-encodes reserved
+characters in database names and credentials when it constructs the URL):
 
 ```dotenv
 RUNTIME_TARGET=api
 PORT=3000
 NODE_ENV=production
-DATABASE_URL=${{Postgres.DATABASE_URL}}
+DATABASE_HOST=${{Postgres.RAILWAY_PRIVATE_DOMAIN}}
+DATABASE_PORT=5432
+DATABASE_NAME=${{Postgres.POSTGRES_DB}}
+DATABASE_USER=${{Postgres.POSTGRES_USER}}
+DATABASE_PASSWORD=${{Postgres.POSTGRES_PASSWORD}}
 POSTGRES_SSL=true
 CORS_ORIGIN=https://${{web.RAILWAY_PUBLIC_DOMAIN}}
 REGISTRATION_MODE=open
@@ -225,9 +262,13 @@ VITE_SENTRY_TRACES_SAMPLE_RATE=0
 VITE_POSTHOG_PROJECT_TOKEN=<staging-public-project-token>
 VITE_POSTHOG_API_HOST=https://<staging-posthog-host>
 VITE_POSTHOG_FEEDBACK_SURVEY_ID=<staging-survey-id>
+# Required in provisioned staging. Store only the hash on Railway, never the
+# plaintext password.
+STAGING_BASIC_AUTH_USER=<staging-proxy-user>
+STAGING_BASIC_AUTH_PASSWORD_HASH=<crypt-hash-generated-from-the-staging-password>
 ```
 
-Leave optional values empty to disable that integration. These are browser-visible
+Leave optional browser monitoring values empty to disable that integration. These are browser-visible
 public values, not secrets. Never set `TEST_EMAIL_OUTBOX`,
 `DEV_SKIP_EMAIL_VERIFICATION`, a production credential, `SENTRY_AUTH_TOKEN`, or
 the API's `SENTRY_DSN` on the web service.
@@ -259,23 +300,26 @@ production dump.
 
 ### Healthchecks
 
-| Probe         | Purpose                                        | Used by             |
-| ------------- | ---------------------------------------------- | ------------------- |
-| `/api/health` | API process listening                          | Railway healthcheck |
-| `/healthz`    | Web process listening                          | Railway healthcheck |
-| `/api/ready`  | PostgreSQL reachable, latest migration present | `smoke:deployment`  |
+| Probe         | Purpose                                    | Used by                           |
+| ------------- | ------------------------------------------ | --------------------------------- |
+| `/api/ready`  | API, PostgreSQL and latest migration ready | Staging API healthcheck; web gate |
+| `/healthz`    | Web process listening                      | Railway healthcheck               |
+| `/api/health` | API process listening                      | `smoke:deployment`                |
 
-`npm run smoke:deployment -- https://<staging-domain>` must pass before any
-browser validation. If D8 Basic Auth is selected, implement an optional
-credential input for this command that does not print or persist the secret.
-Railway's API healthcheck stays on the private API service; `/healthz` remains
-open for the web healthcheck.
+The staging workflow's smoke step must pass before browser validation. It checks
+401 for anonymous and incorrect credentials on `/`, `/runtime-config.json`, API,
+SSE and import routes; correct credentials reach protected web/API routes; only
+exact `/healthz` stays anonymously accessible. Credentials are supplied through
+environment variables, never logged or written to artifacts. The proxy test
+also confirms Basic Auth is removed before requests reach the API while
+Paralleax cookies are preserved. Production and development use the same image
+with Basic Auth unset and disabled.
 
 ## Verification Email And Test Accounts
 
 The API sends verification messages through the Brevo HTTPS API. Production
-mode has no outbox, and the test outbox route is not available there. This is
-the main tension of the design, and the options are in decision D2.
+mode has no outbox, and the test outbox route is not available there. D2 is settled: use a staging-only Brevo key and sender with operator-controlled
+mailboxes; keep this environment in `NODE_ENV=production`.
 
 Recommended default: real Brevo delivery to mailboxes controlled by the
 operator.
@@ -297,10 +341,9 @@ operator.
 
 ## Staging HTTP Protection (D8)
 
-**Proposed:** use Nginx's built-in
+**Accepted and implemented in this branch:** use Nginx's built-in
 [HTTP Basic Auth module](https://nginx.org/en/docs/http/ngx_http_auth_basic_module.html)
-at the public web proxy, if the compatibility checks below pass. Keep TLS
-enabled. Apply auth to the app, static assets, `/runtime-config.json` and all
+at the public web proxy. Keep TLS enabled. Apply auth to the app, static assets, `/runtime-config.json` and all
 same-origin API locations, including the special import and SSE locations.
 Leave only the exact `/healthz` location unauthenticated for Railway's web
 healthcheck. The Railway API healthcheck calls the private API directly.
@@ -310,9 +353,12 @@ generates runtime files in `/tmp/nginx`, which is created writable by `nginx`;
 do not assume `/run` is writable. Store one pre-hashed htpasswd line as a
 staging-only runtime secret. When enabled, write it to `/tmp/nginx/htpasswd`
 during startup with `umask 077` and mode `0600`, then point Nginx at that file.
-Do not bake credentials or hashes into the image or log them. When the secret is
-unset, explicitly disable Basic Auth and remove any stale file. Production and
-local development keep the secret unset and auth disabled.
+Do not bake credentials or hashes into the image or log them. The common image
+keeps Basic Auth optional: when the secret is unset, it explicitly disables
+auth and removes any stale file, so production and local development remain
+unauthenticated. A provisioned staging deploy requires both GitHub Basic Auth
+credentials and a matching Railway web username/hash before it can mutate
+Railway; the plaintext password is never sent to Railway or the API.
 
 ### Compatibility requirements
 
@@ -330,9 +376,10 @@ local development keep the secret unset and auth disabled.
   `/api/stories/imports/native/preview`, `/api/stories/imports/native`,
   `/api/stories/imports/qsp`, and `/api/stories/imports/qsp/admin`. Verify
   representative uploads succeed through the protected proxy.
-- Keep `/api/ready` protected. Add optional staging credentials to
-  `smoke:deployment` and Playwright `httpCredentials`; neither path may print
-  the secret. CI must exercise both protected and unprotected modes.
+- Keep `/api/ready` protected. The staging smoke probes require no credentials,
+  wrong credentials and correct credentials. Neither the smoke command nor the
+  proxy logs print the secret. CI exercises both protected and unprotected
+  image modes.
 - The local MCP API client currently authenticates to Paralleax using a session
   cookie and does not send an `Authorization` header. Its non-browser HTTP
   requests cannot answer a Basic challenge, so add an optional staging-only
@@ -369,9 +416,9 @@ deploying from this plan.
 ## Browser Validation Journeys
 
 Run after the smoke check, in a clean browser profile, on the staging domain.
-When D8 Basic Auth is enabled, supply its staging-only credentials through the
-browser's HTTP-auth mechanism; do not store them in the repository or in browser
-test output. Also exercise the MCP HTTP client with its optional proxy
+When staging Basic Auth is enabled, supply its staging-only credentials through
+the browser's HTTP-auth mechanism; do not store them in the repository or in
+browser test output. Also exercise the MCP HTTP client with its optional proxy
 credentials, without logging either Basic credentials or session cookies.
 
 1. **Transport and headers:** the page loads over HTTPS, HTTP redirects to
@@ -464,18 +511,18 @@ Possible extra spending:
 
 ## Risks
 
-| Risk                                              | Mitigation                                                                                                                 |
-| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Staging token modifies production                 | Project-scoped staging token if it can deploy images, else separate workspace (D1); isolated GitHub `staging` environment. |
-| Browser events reach production Sentry or PostHog | Use only per-environment runtime values; verify effective `/runtime-config.json`, CSP and browser requests (D4).           |
-| Verification emails reach real users              | Dedicated Brevo key and sender; operator-owned mailboxes only; registration closed between campaigns.                      |
-| Test outbox exposes tokens                        | `NODE_ENV=test` only on ephemeral stacks without real mailboxes.                                                           |
-| Staging cookie collides with production           | No cookie `Domain` (host-only); generated Railway domain (D3).                                                             |
-| IaC planned against the wrong project             | Separate partial and file outside `.railway/`; confirm the linked project before every plan.                               |
-| Staging data treated as valuable                  | Disposable notice, no valuable projects, retention decision and reset procedure (D6).                                      |
-| Forward-only migration breaks staging             | Rebuild from an empty database; production rollback is image-only.                                                         |
-| Unauthorized browsing or signup                   | Web-tier Basic Auth (D8), plus closed registration between campaigns.                                                      |
-| Forgotten running stack                           | `railway down` after a campaign, written service order and monthly cost review; volume storage still accrues.              |
+| Risk                                              | Mitigation                                                                                                       |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Staging token modifies production                 | Project-scoped token on the separate staging project; verify scope and image deployment before first use (D1).   |
+| Browser events reach production Sentry or PostHog | Use only per-environment runtime values; verify effective `/runtime-config.json`, CSP and browser requests (D4). |
+| Verification emails reach real users              | Dedicated Brevo key and sender; operator-owned mailboxes only; registration closed between campaigns.            |
+| Test outbox exposes tokens                        | `NODE_ENV=test` only on ephemeral stacks without real mailboxes.                                                 |
+| Staging cookie collides with production           | No cookie `Domain` (host-only); generated Railway domain (D3).                                                   |
+| IaC planned against the wrong project             | Separate partial and file outside `.railway/`; confirm the linked project before every plan.                     |
+| Staging data treated as valuable                  | Disposable notice, no valuable projects, retention decision and reset procedure (D6).                            |
+| Forward-only migration breaks staging             | Rebuild from an empty database; production rollback is image-only.                                               |
+| Unauthorized browsing or signup                   | Web-tier Basic Auth (D8), plus closed registration between campaigns.                                            |
+| Forgotten running stack                           | `railway down` after a campaign, written service order and monthly cost review; volume storage still accrues.    |
 
 ## Teardown
 
@@ -504,93 +551,97 @@ compute does not accrue for removed deployments. Follow the first-cycle
 operational validation above before relying on data retention or the measured
 reactivation time.
 
-## PAR-21 Implementation Still Required
+## PAR-21 Implementation Status
 
-This PR proposes the architecture and records its gates; it does not implement
-or provision staging. The remaining work is:
+The implementation is prepared as two stacked review PRs from `dev` as of
+2026-12-02. The first adds isolated staging infrastructure and optional Basic
+Auth support in the shared image; the staging workflow requires that auth before
+deployment. The second adds the publication gate, immutable candidate archive
+and manifest, and manual staging and production workflows on top of the first.
+These changes are not active on
+`main` until reviewed and merged.
+No Railway project, service, volume, domain, real secret, production tag or
+Railway deployment was created as part of this work.
 
-1. Split the release path in `.github/workflows/ci.yml`: preserve exhaustive CI
-   before publication; build and publish once; write a manifest with commit,
-   tag, publishing run id, and both immutable image digests; do not deploy from
-   the publication job.
-2. Add a manually dispatched staging workflow that downloads and validates the
-   publishing manifest, deploys the API then web digest, runs smoke/browser
-   validation, and records a staging validation artifact containing the exact
-   source run id and digest pair.
-3. Add manual production promotion that accepts a successful staging run id,
-   verifies its record against the original release manifest, then deploys the
-   same API/web digests without rebuilding. Only this job gets production
-   RAILWAY_API_TOKEN; the staging environment gets project-scoped
-   RAILWAY_TOKEN.
-4. Add staging IaC and, after the required decisions and operational gates,
-   create the separate project/services and set least-privilege secrets.
-5. Before the first deployment, migrate public Sentry/PostHog browser values
-   from build configuration to web-service runtime variables. Keep the Sentry
-   release and matching source maps image-bound and SENTRY_AUTH_TOKEN
-   build-only.
-6. If D8 is accepted, generate `/tmp/nginx/htpasswd` at startup with restrictive
-   permissions, disable/remove it when unset, protect the web and proxy routes,
-   exempt only `/healthz`, and strip Basic credentials before forwarding API
-   requests. Add optional credentials to smoke, browser and MCP clients.
-7. Add CI coverage for auth enabled/disabled, healthchecks, cookie flows, SSE,
-   imports, MCP, and the absence of forwarded Basic credentials. Keep production
-   mode without the auth secret as a regression case.
-8. Complete the read-only PostgreSQL version check, the initial staging
-   validation, and the stop/redeploy volume-retention and restoration-time
-   measurement described below.
+D1, D6 and D8 have been confirmed:
 
-## Decisions and Operational Gates
+| Decision               | Accepted choice                                                                    |
+| ---------------------- | ---------------------------------------------------------------------------------- |
+| D1 — Railway isolation | Separate project in the existing workspace, with a project-scoped staging token.   |
+| D6 — Between campaigns | Remove staging deployments and retain the project, services and PostgreSQL volume. |
+| D8 — HTTP protection   | Mandatory for staging; Nginx Basic Auth over HTTPS, with MCP support.              |
 
-ADR-051 remains Proposed. This plan may be reviewed before the operational
-gates below are complete; those gates are prerequisites to provisioning or
-deploying staging, not prerequisites to reviewing this documentation PR.
+D2 remains real Brevo delivery to operator-controlled mailboxes; D3 uses the
+Railway-generated HTTPS domain; D4 uses runtime browser configuration on the
+same promoted web digest; D5 uses a single operator and manual dispatch, without
+an additional approver. D7 is a separate pending operational verification: the
+actual production result of `SHOW server_version` is unknown. The `postgres-ssl:18`
+image tag does not establish the running server version.
 
-### Settled inputs
+### Before the first staging deployment
 
-- D2: use real Brevo delivery with a staging-only key and operator-controlled
-  test mailboxes, under NODE_ENV=production.
-- D3: start with a generated *.up.railway.app domain.
-- D4: PAR-26 implements same-web-digest promotion with public browser
-  configuration generated at runtime and an immutable Sentry release matching
-  the source maps. Runtime public values must be migrated before its first
-  deployment.
+1. Merge and configure the PAR-21 implementation. Protect `main` with PR review
+   and required CI checks; restrict the `staging` and `production` deployment
+   environments to `main`. Keep environment secrets scoped: the project-scoped
+   staging `RAILWAY_TOKEN` only in `staging`, and the production
+   `RAILWAY_API_TOKEN` only in `production`. Workflow `GITHUB_TOKEN` permissions
+   stay at `contents: read`; evidence validation jobs also need `actions: read`.
+   Do not add a production token to staging or publication.
+2. Review and approve a Railway plan explicitly linked to the new
+   `paralleax-staging` project. The IaC graph must contain only its PostgreSQL,
+   separate 500 MB volume, private API and public web services. Confirm no
+   production project id, domain, service reference, database URL or credential
+   appears in that plan. Apply only that reviewed plan. Railway's generated
+   HTTPS domain is a separate operator action: create it on the staging web
+   service at port `8080`, then set the GitHub variables
+   `STAGING_RAILWAY_PROJECT_ID` and `STAGING_DEPLOYMENT_URL` to the staging
+   project id and exact generated URL. Make both GHCR packages public so the
+   workflow can pull immutable digests anonymously. The workflow uses service
+   names from reviewed IaC; it does not need service IDs or a Railway
+   environment ID as GitHub variables.
+3. Configure `STAGING_RAILWAY_PROJECT_ID` and `STAGING_DEPLOYMENT_URL` as
+   `staging` environment variables. Configure `RAILWAY_TOKEN`,
+   `STAGING_BASIC_AUTH_USER` and `STAGING_BASIC_AUTH_PASSWORD` as `staging`
+   environment secrets. On Railway, set only the staged database references,
+   API/session secrets, separate Brevo key and sender, exact generated-domain
+   CORS origin, optional public Sentry/PostHog values, and web
+   `STAGING_BASIC_AUTH_USER` plus `STAGING_BASIC_AUTH_PASSWORD_HASH`. Generate
+   the hash with `openssl passwd -6 -stdin`. Never set the plaintext password
+   on Railway or the API. Preflight compares the username, requires the hash
+   key, and rejects Basic Auth values on the API. Live smoke checks verify the
+   password without logging or persisting it.
+   MCP clients that need the protected API set
+   `PARALLEAX_PROXY_BASIC_USER` and `PARALLEAX_PROXY_BASIC_PASSWORD` in their
+   own environment. Never pass a password as a command argument or copy
+   production secret values or data.
+4. Check the production PostgreSQL version through the authorized read-only
+   `SHOW server_version` query and record only the returned version. This check
+   is separate from the staging implementation and does not block its review.
+5. Review the projected cost and campaign suspension procedure below before
+   provisioning. At the example profile, an active stack uses about
+   $20–$40/month compute plus volume storage and egress. The 500 MB volume is
+   about $0.08/month. Removing all three deployments between campaigns leaves
+   volume storage and the Railway plan minimum; the 5–15 minute restoration
+   estimate is not an SLA. Recheck current Railway pricing and observe actual
+   usage.
 
-### Human choices before provisioning
+After provisioning, verify the project-scoped token can deploy a public GHCR
+image digest. For the first publication, create a version tag only on the
+intended protected `main` commit after required CI succeeds; record the
+successful `Publish release` run id. Dispatch `Manual staging deployment` with
+that id and verify its record contains active API/web deployment IDs and runtime
+digests. Dispatch `Record manual staging validation` with phase `begin` and the
+staging run id. Perform browser/MCP checks only after the begin run succeeds,
+then dispatch phase `complete` with the begin run id and all checklist results.
+A changed deployment ID invalidates the run even when the image digest is the
+same.
 
-| Decision                    | Proposed choice                                                                                                                                                                                                                                                                           | Advantage                                                                                                                               | Limit and estimated cost                                                                                                                                                                                                                                                                                                  |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D1 - Railway isolation      | Separate project in the existing workspace, using project-scoped RAILWAY_TOKEN. Use a separate workspace only if that token cannot perform the required deployment.                                                                                                                       | Keeps services and data isolated without another workspace or subscription; the staging job cannot read production RAILWAY_API_TOKEN.   | Confirm project-token CLI/image-deploy support before the first deploy. A separate workspace can add another plan minimum: currently $5/month on Hobby or $20/month on Pro, subject to included usage and current pricing.                                                                                                |
-| D5 - Deployment control     | Manual dispatch by the single operator from main, branch-restricted staging environment, least-privilege contents/actions permissions; packages read only for private images. No additional GitHub approver. Production promotion is a separate manual dispatch after staging validation. | Deliberate, auditable release hand-off and distinct staging/production credentials; no added hosting cost or approval-role maintenance. | One person can initiate promotion without a second reviewer. The production workflow must validate the exact successful staging run and both digests before it receives RAILWAY_API_TOKEN.                                                                                                                                |
-| D6 - Between-campaign state | Recommend railway down for web, API and PostgreSQL deployments while retaining the project, services and attached 500 MB volume.                                                                                                                                                          | No deployment compute while stopped; keeps test data and avoids a sleep-detection dependency.                                           | About $0.08/month volume storage within the plan usage allowance; the paid plan minimum remains. Estimate 5–15 minutes to restore, not an SLA. Data persists, so account cleanup and retention remain necessary. Validate attachment, integrity and actual time on the first staging cycle.                               |
-| D8 - HTTP access            | Recommend Nginx Basic Auth over HTTPS, with the shared staging secret consumed by the proxy and optional support in the MCP/smoke/browser clients.                                                                                                                                        | Reuses the existing web proxy; no additional service or subscription.                                                                   | One rotating shared credential has no individual audit, SSO or user lifecycle. MCP currently sends only its Paralleax session cookie, so it needs optional Basic credentials to pass the proxy challenge. If that small change is unacceptable, defer public staging access rather than add an identity proxy dependency. |
-
-D5 is the finalized proposal: no second approver is part of this plan. Human
-approval of ADR-051 and the D1, D6 and D8 choices remains necessary before
-provisioning.
-
-### Operational validation gates
-
-- D1: before the first staging image deployment, verify the staging
-  RAILWAY_TOKEN is scoped to the staging project/environment and can deploy a
-  public GHCR digest. RAILWAY_API_TOKEN is the current production release
-  secret and must remain unavailable to staging.
-- D6: on the first staging campaign, remove deployments only in the staging
-  project, confirm the PostgreSQL volume remains attached, redeploy the pinned
-  database/API/web images, perform a read-only data check, and record actual
-  restoration time. Do not enable automatic Serverless sleep on the assumption
-  that API database connections or telemetry are idle.
-- D7: the production image tag postgres-ssl:18 is not evidence of the running
-  server major. Before provisioning, an operator with approved read-only
-  database access must execute SHOW server_version against production and record
-  only the returned version. That query has not been completed; no credential or
-  access restriction is to be bypassed. The 500 MB volume remains a provisional
-  sizing assumption.
-- D8: before enabling auth, verify staging healthchecks, browser cookie flows,
-  all API routes including SSE/imports, and MCP requests. Confirm a Basic header
-  is not forwarded to the API and that production-mode containers with the
-  secret unset have no auth challenge or htpasswd file. These are future
-  implementation checks; no production setting is changed by this plan.
-- Release config: migrate public Sentry/PostHog values to runtime variables
-  before the first deployment of the PAR-26 web image. Confirm the effective
-  runtime JSON/CSP and source-map release in staging, then validate that
-  promotion uses the same manifest and both digests.
+After the first campaign, set registration to closed and remove the web, API
+and PostgreSQL deployments with `railway down`, in that order. Keep the staging
+project, services and attached PostgreSQL volume. Confirm the volume remains
+attached and test rows remain readable. For the next campaign, dispatch staging
+deployment with the last successful publication run: it starts PostgreSQL from
+the saved source if needed, keeps the volume, runs explicit API migrations,
+waits for `/api/ready`, then deploys web. Recheck data and record actual
+restoration time. Until those live checks pass, PAR-21 remains In Progress and
+no staging validation record should be treated as operational proof.

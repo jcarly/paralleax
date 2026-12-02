@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import type { Dispatch, SetStateAction } from 'react';
+import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+
 import type { TFunction } from 'i18next';
 import type { Story } from '@paralleax/shared';
 import { apiErrorMessage } from '../../../apiErrorMessages';
@@ -10,6 +10,111 @@ interface RuntimeOptionsFailure {
   message: string;
 }
 
+type RuntimeSliceOptions = {
+  story: Story | undefined;
+  currentInteractionId: string | null;
+  journeyInteractionIds: string[];
+  routeLoaded: boolean;
+  setStory: Dispatch<SetStateAction<Story | undefined>>;
+  recoverFromStoryAccessError: (caught: unknown) => boolean;
+  t: TFunction;
+};
+
+type RuntimeSliceRequest = RuntimeSliceOptions & {
+  requestedRuntimeSliceKey: string;
+  runtimeSliceMatchesRequest: boolean;
+  markRuntimeSliceLoaded: (
+    loadedStory: Pick<Story, 'revision'>,
+    loadedCurrentInteractionId: string | null,
+    loadedJourneyInteractionIds: readonly string[],
+  ) => void;
+  setRuntimeOptionsFailure: Dispatch<SetStateAction<RuntimeOptionsFailure | undefined>>;
+};
+
+type ReadyRuntimeSliceRequest = Omit<
+  RuntimeSliceRequest,
+  'routeLoaded' | 'runtimeSliceMatchesRequest'
+> & { story: Story };
+
+function startRuntimeSliceRequest({
+  story,
+  currentInteractionId,
+  journeyInteractionIds,
+  requestedRuntimeSliceKey,
+  setStory,
+  setRuntimeOptionsFailure,
+  markRuntimeSliceLoaded,
+  recoverFromStoryAccessError,
+  t,
+}: ReadyRuntimeSliceRequest) {
+  let cancelled = false;
+  void loadStoryRuntimeSlice(story, currentInteractionId, journeyInteractionIds)
+    .then((nextStory) => {
+      if (cancelled) {
+        return;
+      }
+      setStory(nextStory);
+      markRuntimeSliceLoaded(nextStory, currentInteractionId, journeyInteractionIds);
+    })
+    .catch((caught: unknown) => {
+      if (cancelled || recoverFromStoryAccessError(caught)) {
+        return;
+      }
+      setRuntimeOptionsFailure({
+        key: requestedRuntimeSliceKey,
+        message: apiErrorMessage(caught, t, t('player.loadFailed')),
+      });
+    });
+  return () => {
+    cancelled = true;
+  };
+}
+
+function useRuntimeSliceRequest(options: RuntimeSliceRequest) {
+  const {
+    story,
+    currentInteractionId,
+    journeyInteractionIds,
+    routeLoaded,
+    runtimeSliceMatchesRequest,
+    requestedRuntimeSliceKey,
+    markRuntimeSliceLoaded,
+    recoverFromStoryAccessError,
+    setRuntimeOptionsFailure,
+    setStory,
+    t,
+  } = options;
+
+  useEffect(() => {
+    if (!story || !routeLoaded || runtimeSliceMatchesRequest) {
+      return;
+    }
+    return startRuntimeSliceRequest({
+      story,
+      currentInteractionId,
+      journeyInteractionIds,
+      requestedRuntimeSliceKey,
+      markRuntimeSliceLoaded,
+      recoverFromStoryAccessError,
+      setRuntimeOptionsFailure,
+      setStory,
+      t,
+    });
+  }, [
+    currentInteractionId,
+    journeyInteractionIds,
+    markRuntimeSliceLoaded,
+    recoverFromStoryAccessError,
+    requestedRuntimeSliceKey,
+    routeLoaded,
+    runtimeSliceMatchesRequest,
+    setRuntimeOptionsFailure,
+    setStory,
+    story,
+    t,
+  ]);
+}
+
 export function useStoryPlayerRuntimeSlice({
   story,
   currentInteractionId,
@@ -18,15 +123,7 @@ export function useStoryPlayerRuntimeSlice({
   setStory,
   recoverFromStoryAccessError,
   t,
-}: {
-  story: Story | undefined;
-  currentInteractionId: string | null;
-  journeyInteractionIds: string[];
-  routeLoaded: boolean;
-  setStory: Dispatch<SetStateAction<Story | undefined>>;
-  recoverFromStoryAccessError: (caught: unknown) => boolean;
-  t: TFunction;
-}) {
+}: RuntimeSliceOptions) {
   const [runtimeSliceKey, setRuntimeSliceKey] = useState('');
   const [runtimeOptionsFailure, setRuntimeOptionsFailure] = useState<RuntimeOptionsFailure>();
   const requestedRuntimeSliceKey = story
@@ -36,8 +133,38 @@ export function useStoryPlayerRuntimeSlice({
     runtimeOptionsFailure?.key === requestedRuntimeSliceKey ? runtimeOptionsFailure.message : '';
   const runtimeSliceMatchesRequest = Boolean(story && runtimeSliceKey === requestedRuntimeSliceKey);
   const runtimeSliceReady = runtimeSliceMatchesRequest && !runtimeOptionsError;
+  const markRuntimeSliceLoaded = useRuntimeSliceLoadedMarker(
+    setRuntimeSliceKey,
+    setRuntimeOptionsFailure,
+  );
 
-  const markRuntimeSliceLoaded = useCallback(
+  useRuntimeSliceRequest({
+    story,
+    currentInteractionId,
+    journeyInteractionIds,
+    routeLoaded,
+    setStory,
+    recoverFromStoryAccessError,
+    t,
+    requestedRuntimeSliceKey,
+    runtimeSliceMatchesRequest,
+    markRuntimeSliceLoaded,
+    setRuntimeOptionsFailure,
+  });
+
+  return {
+    markRuntimeSliceLoaded,
+    runtimeOptionsError,
+    runtimeSliceMatchesRequest,
+    runtimeSliceReady,
+  };
+}
+
+function useRuntimeSliceLoadedMarker(
+  setRuntimeSliceKey: Dispatch<SetStateAction<string>>,
+  setRuntimeOptionsFailure: Dispatch<SetStateAction<RuntimeOptionsFailure | undefined>>,
+) {
+  return useCallback(
     (
       loadedStory: Pick<Story, 'revision'>,
       loadedCurrentInteractionId: string | null,
@@ -51,53 +178,8 @@ export function useStoryPlayerRuntimeSlice({
         setRuntimeOptionsFailure(undefined);
       }
     },
-    [],
+    [setRuntimeOptionsFailure, setRuntimeSliceKey],
   );
-
-  useEffect(() => {
-    if (!story || !routeLoaded || runtimeSliceMatchesRequest) {
-      return;
-    }
-    let cancelled = false;
-    void loadStoryRuntimeSlice(story, currentInteractionId, journeyInteractionIds)
-      .then((nextStory) => {
-        if (cancelled) {
-          return;
-        }
-        setStory(nextStory);
-        markRuntimeSliceLoaded(nextStory, currentInteractionId, journeyInteractionIds);
-      })
-      .catch((caught: unknown) => {
-        if (cancelled || recoverFromStoryAccessError(caught)) {
-          return;
-        }
-        setRuntimeOptionsFailure({
-          key: requestedRuntimeSliceKey,
-          message: apiErrorMessage(caught, t, t('player.loadFailed')),
-        });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    currentInteractionId,
-    journeyInteractionIds,
-    markRuntimeSliceLoaded,
-    recoverFromStoryAccessError,
-    requestedRuntimeSliceKey,
-    routeLoaded,
-    runtimeSliceMatchesRequest,
-    setStory,
-    story,
-    t,
-  ]);
-
-  return {
-    markRuntimeSliceLoaded,
-    runtimeOptionsError,
-    runtimeSliceMatchesRequest,
-    runtimeSliceReady,
-  };
 }
 
 function runtimeStateKey(

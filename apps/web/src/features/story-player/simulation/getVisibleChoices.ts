@@ -108,18 +108,18 @@ function getReason(interaction: Interaction, context: VisibleChoiceContext) {
   if (!context.story) {
     return undefined;
   }
-  return getUnavailableReason(
-    context.story,
+  return getUnavailableReason({
+    story: context.story,
     interaction,
-    context.currentInteraction?.id ?? null,
-    context.visited,
-    context.currentLocationId,
-    context.currentCharacterIds,
-    context.statValues,
-    context.currentDateTime,
-    context.ownedItemDefinitionIds,
-    context.itemStatValues,
-    context.t,
-    context.evaluationContext,
-  );
+    currentId: context.currentInteraction?.id ?? null,
+    visited: context.visited,
+    currentLocationId: context.currentLocationId,
+    currentCharacterIds: context.currentCharacterIds,
+    statValues: context.statValues,
+    currentDateTime: context.currentDateTime,
+    ownedItemDefinitionIds: context.ownedItemDefinitionIds,
+    itemStatValues: context.itemStatValues,
+    t: context.t,
+    evaluationContext: context.evaluationContext,
+  });
 }

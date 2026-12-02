@@ -1,8 +1,8 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 import { prepareEditorPage } from './editorTestHarness';
 
-async function openRegistrationPage(page: import('@playwright/test').Page) {
+async function openRegistrationPage(page: Page) {
   await page.route('**/api/auth/me', (route) =>
     route.fulfill({ status: 401, json: { message: 'Authentication required' } }),
   );

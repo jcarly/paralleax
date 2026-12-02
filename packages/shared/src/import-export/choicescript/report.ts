@@ -35,13 +35,16 @@ export function addChoiceScriptImportIssue(
   addImportIssue(report, issue);
 }
 
-export function addChoiceScriptSourceIssue(
+type AddChoiceScriptSourceIssueArgs = [
   report: ChoiceScriptImportReport,
   source: SourceLine,
   code: string,
   message: string,
-  severity: ChoiceScriptImportIssue['severity'] = 'warning',
-) {
+  severity?: ChoiceScriptImportIssue['severity'],
+];
+
+export function addChoiceScriptSourceIssue(...args: AddChoiceScriptSourceIssueArgs) {
+  const [report, source, code, message, severity = 'warning'] = args;
   addChoiceScriptImportIssue(report, {
     severity,
     code,

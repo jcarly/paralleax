@@ -1,4 +1,5 @@
 import {
+  isNonEmptyString,
   getStatTargets,
   type StatTarget,
   type Story,
@@ -67,7 +68,7 @@ function InteractionLinkDialog(props: RichTextEditorDialogsProps) {
   if (!shouldShowLinkDialog(props)) {
     return null;
   }
-  const editing = props.editingLink && props.editingLink !== null ? props.editingLink : undefined;
+  const editing = props.editingLink;
   const initialValue =
     editing?.value ??
     (props.linkSelectionText ? { targetId: '', text: props.linkSelectionText } : undefined);
@@ -84,7 +85,7 @@ function InteractionLinkDialog(props: RichTextEditorDialogsProps) {
 }
 
 function ConditionalDialog(props: RichTextEditorDialogsProps) {
-  if (!props.story || !props.interactionId || !props.conditionalEdit) {
+  if (!props.story || !isNonEmptyString(props.interactionId) || !props.conditionalEdit) {
     return null;
   }
   const edit = props.conditionalEdit;
@@ -106,7 +107,7 @@ function shouldShowVariableDialog(props: RichTextEditorDialogsProps) {
 }
 
 function shouldShowLinkDialog(props: RichTextEditorDialogsProps) {
-  return Boolean(props.editingLink || props.editingLink === null || props.linkSelectionText);
+  return props.editingLink !== undefined || Boolean(props.linkSelectionText);
 }
 
 function findVariableTarget(story: Story, editing: NonNullable<EditingVariable>) {

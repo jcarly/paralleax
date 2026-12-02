@@ -164,7 +164,7 @@ function getMoveOutPlan(tree: GroupTreeProjection, group: Group) {
     return {};
   }
   const uncles = tree.children.get(parent.parentGroupId) ?? [];
-  const nextUncle = uncles[uncles.findIndex(({ id }) => id === parent.id) + 1];
+  const nextUncle = uncles.at(uncles.findIndex(({ id }) => id === parent.id) + 1);
   return {
     input: { parentGroupId: parent.parentGroupId ?? null, beforeGroupId: nextUncle?.id ?? null },
   };

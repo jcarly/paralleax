@@ -1,4 +1,4 @@
-import type { StatValue } from '@paralleax/shared';
+import { isNonEmptyString, type StatValue } from '@paralleax/shared';
 import { sanitizeRichTextForDisplay } from '../rich-text';
 
 export type ConditionalTextState = Readonly<
@@ -12,115 +12,167 @@ export type ConditionalTextState = Readonly<
   >
 >;
 
-export function renderReaderRichText(
-  html: string,
-  conditionalTextState: ConditionalTextState | undefined,
-  conditionalTextBlockState: ConditionalTextState | undefined,
-  unavailableMessage: string,
-  statValues: Readonly<Record<string, StatValue>> | undefined,
-  itemStatValues: Readonly<Record<string, Readonly<Record<string, StatValue>>>> | undefined,
+export type ReaderRichTextOptions = {
+  html: string;
+  conditionalTextState?: ConditionalTextState;
+  conditionalTextBlockState?: ConditionalTextState;
+  unavailableMessage: string;
+  statValues?: Readonly<Record<string, StatValue>>;
+  itemStatValues?: Readonly<Record<string, Readonly<Record<string, StatValue>>>>;
+  interactionLinksInteractive?: boolean;
+};
+
+export function renderReaderRichText({
+  html,
+  conditionalTextState,
+  conditionalTextBlockState,
+  unavailableMessage,
+  statValues,
+  itemStatValues,
   interactionLinksInteractive = true,
-) {
+}: ReaderRichTextOptions) {
   const sanitized = sanitizeRichTextForDisplay(html);
   const template = document.createElement('template');
   template.innerHTML = sanitized;
   if (conditionalTextState) {
-    template.content
-      .querySelectorAll<HTMLElement>('[data-conditional-text-target]')
-      .forEach((frame) => {
-        const targetId = frame.dataset.conditionalTextTarget ?? '';
-        const state = conditionalTextState[targetId];
-        if (!state?.visible) {
-          frame.remove();
-          return;
-        }
-        frame.classList.add('conditional-text');
-        if (!state.available) {
-          frame.classList.add('conditional-text-unavailable');
-          frame.title = state.reason ?? unavailableMessage;
-          const explanation = document.createElement('small');
-          explanation.className = 'conditional-text-reason';
-          explanation.textContent = frame.title;
-          frame.append(explanation);
-        }
-      });
+    renderConditionalTextFrames(
+      template.content,
+      conditionalTextState,
+      'data-conditional-text-target',
+      unavailableMessage,
+    );
   }
   if (conditionalTextBlockState) {
-    template.content
-      .querySelectorAll<HTMLElement>('[data-conditional-text-block]')
-      .forEach((frame) => {
-        const blockId = frame.dataset.conditionalTextBlock ?? '';
-        const state = conditionalTextBlockState[blockId];
-        if (!state?.visible) {
-          frame.remove();
-          return;
-        }
-        frame.classList.add('conditional-text');
-        if (!state.available) {
-          frame.classList.add('conditional-text-unavailable');
-          frame.title = state.reason ?? unavailableMessage;
-          const explanation = document.createElement('small');
-          explanation.className = 'conditional-text-reason';
-          explanation.textContent = frame.title;
-          frame.append(explanation);
-        }
-      });
+    renderConditionalTextFrames(
+      template.content,
+      conditionalTextBlockState,
+      'data-conditional-text-block',
+      unavailableMessage,
+    );
   }
-  template.content
+  renderConditionalTextLinks(template.content, {
+    conditionalTextState,
+    unavailableMessage,
+    interactionLinksInteractive,
+  });
+  renderInteractionLinkMarkers(template.content, {
+    conditionalTextState,
+    unavailableMessage,
+    interactionLinksInteractive,
+  });
+  removeUnresolvedStatReferences(template.content);
+  renderStatValues(template.content, statValues, itemStatValues);
+  return template.innerHTML;
+}
+
+function renderConditionalTextFrames(
+  content: DocumentFragment,
+  states: ConditionalTextState,
+  attribute: 'data-conditional-text-target' | 'data-conditional-text-block',
+  unavailableMessage: string,
+) {
+  content.querySelectorAll<HTMLElement>(`[${attribute}]`).forEach((frame) => {
+    const targetId = frame.getAttribute(attribute) ?? '';
+    if (!Object.hasOwn(states, targetId)) {
+      frame.remove();
+      return;
+    }
+    const state = states[targetId];
+    if (!state.visible) {
+      frame.remove();
+      return;
+    }
+    frame.classList.add('conditional-text');
+    if (state.available) {
+      return;
+    }
+    frame.classList.add('conditional-text-unavailable');
+    frame.title = state.reason ?? unavailableMessage;
+    const explanation = document.createElement('small');
+    explanation.className = 'conditional-text-reason';
+    explanation.textContent = frame.title;
+    frame.append(explanation);
+  });
+}
+
+function renderConditionalTextLinks(
+  content: DocumentFragment,
+  options: Pick<
+    ReaderRichTextOptions,
+    'conditionalTextState' | 'unavailableMessage' | 'interactionLinksInteractive'
+  >,
+) {
+  content
     .querySelectorAll<HTMLButtonElement>('button[data-conditional-text-link]')
     .forEach((link) => {
-      if (!interactionLinksInteractive) {
+      if (options.interactionLinksInteractive === false) {
         const preview = document.createElement('span');
         preview.className = 'interaction-link';
         preview.append(...Array.from(link.childNodes));
         link.replaceWith(preview);
         return;
       }
-      const targetId = link.dataset.conditionalTextLink ?? '';
-      const state = conditionalTextState?.[targetId];
-      if (conditionalTextState && !state?.available) {
+      const state = options.conditionalTextState?.[link.dataset.conditionalTextLink ?? ''];
+      if (options.conditionalTextState && state?.available !== true) {
         link.disabled = true;
-        link.title = state?.reason ?? unavailableMessage;
+        link.title = state?.reason ?? options.unavailableMessage;
       }
     });
-  template.content
-    .querySelectorAll<HTMLElement>('[data-interaction-link-target]')
-    .forEach((marker) => {
-      const targetId = marker.dataset.interactionLinkTarget ?? '';
-      const state = conditionalTextState?.[targetId];
-      if (!interactionLinksInteractive) {
-        const preview = document.createElement('span');
-        preview.className = 'interaction-link';
-        preview.textContent = marker.textContent;
-        marker.replaceWith(preview);
-        return;
-      }
-      const link = document.createElement('button');
-      link.type = 'button';
-      link.className = 'interaction-link';
-      link.dataset.interactionLinkTarget = targetId;
-      link.textContent = marker.textContent;
-      if (conditionalTextState && !state?.available) {
-        link.disabled = true;
-        link.title = state?.reason ?? unavailableMessage;
-      }
-      marker.replaceWith(link);
-    });
-  removeUnresolvedStatReferences(template.content);
-  template.content.querySelectorAll<HTMLElement>('[data-stat-value]').forEach((node) => {
+}
+
+function renderInteractionLinkMarkers(
+  content: DocumentFragment,
+  options: Pick<
+    ReaderRichTextOptions,
+    'conditionalTextState' | 'unavailableMessage' | 'interactionLinksInteractive'
+  >,
+) {
+  content.querySelectorAll<HTMLElement>('[data-interaction-link-target]').forEach((marker) => {
+    const targetId = marker.dataset.interactionLinkTarget ?? '';
+    const state = options.conditionalTextState?.[targetId];
+    if (options.interactionLinksInteractive === false) {
+      const preview = document.createElement('span');
+      preview.className = 'interaction-link';
+      preview.textContent = marker.textContent;
+      marker.replaceWith(preview);
+      return;
+    }
+    const link = document.createElement('button');
+    link.type = 'button';
+    link.className = 'interaction-link';
+    link.dataset.interactionLinkTarget = targetId;
+    link.textContent = marker.textContent;
+    if (options.conditionalTextState && state?.available !== true) {
+      link.disabled = true;
+      link.title = state?.reason ?? options.unavailableMessage;
+    }
+    marker.replaceWith(link);
+  });
+}
+
+function renderStatValues(
+  content: DocumentFragment,
+  statValues: ReaderRichTextOptions['statValues'],
+  itemStatValues: ReaderRichTextOptions['itemStatValues'],
+) {
+  content.querySelectorAll<HTMLElement>('[data-stat-value]').forEach((node) => {
     const statId = node.dataset.statValue ?? '';
     const itemId = node.dataset.statItem;
-    const value = itemId ? itemStatValues?.[itemId]?.[statId] : statValues?.[statId];
+    const value = isNonEmptyString(itemId)
+      ? itemStatValues?.[itemId]?.[statId]
+      : statValues?.[statId];
     node.textContent = value === undefined ? '' : String(value);
   });
-  return template.innerHTML;
 }
 
 function removeUnresolvedStatReferences(content: DocumentFragment) {
   const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
   const textNodes: Text[] = [];
   while (walker.nextNode()) {
-    textNodes.push(walker.currentNode as Text);
+    const currentNode = walker.currentNode;
+    if (currentNode instanceof Text) {
+      textNodes.push(currentNode);
+    }
   }
   textNodes.forEach((node) => {
     if (node.parentElement?.closest('[data-stat-value]')) {
@@ -131,23 +183,12 @@ function removeUnresolvedStatReferences(content: DocumentFragment) {
 }
 
 export function hasVisibleRichTextContent(
-  html: string,
-  conditionalTextState?: ConditionalTextState,
-  conditionalTextBlockState?: ConditionalTextState,
-  statValues?: Readonly<Record<string, StatValue>>,
-  itemStatValues?: Readonly<Record<string, Readonly<Record<string, StatValue>>>>,
+  options: Omit<ReaderRichTextOptions, 'unavailableMessage'>,
 ): boolean {
-  const rendered = renderReaderRichText(
-    html,
-    conditionalTextState,
-    conditionalTextBlockState,
-    '',
-    statValues,
-    itemStatValues,
-  );
+  const rendered = renderReaderRichText({ ...options, unavailableMessage: '' });
   const template = document.createElement('template');
   template.innerHTML = rendered;
-  if ((template.content.textContent ?? '').replace(/[\s\u200B\uFEFF]/gu, '')) {
+  if (template.content.textContent.replace(/[\s\u200B\uFEFF]/gu, '')) {
     return true;
   }
   return Boolean(
@@ -158,7 +199,7 @@ export function hasVisibleRichTextContent(
 export function hasAuthoredRichTextContent(html: string): boolean {
   const template = document.createElement('template');
   template.innerHTML = sanitizeRichTextForDisplay(html);
-  if ((template.content.textContent ?? '').replace(/[\s\u200B\uFEFF]/gu, '')) {
+  if (template.content.textContent.replace(/[\s\u200B\uFEFF]/gu, '')) {
     return true;
   }
   return Boolean(

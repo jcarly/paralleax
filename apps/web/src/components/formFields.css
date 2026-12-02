@@ -16,37 +16,10 @@
   --form-field-control-height: var(--form-control-height-compact);
 }
 
-.form-field > :is(label, .form-field-label) {
-  margin: 0;
-  color: var(--color-muted);
-  font-size: var(--type-size-compact);
-  font-weight: 650;
-  line-height: 1.3;
-}
-
-.form-field > .field-label-with-help {
-  min-width: 0;
-}
-
 .form-density-caption {
   color: var(--color-muted);
   font-size: var(--type-size-compact);
   font-weight: 600;
-}
-
-.form-field > small,
-.form-field-error {
-  margin: 0;
-  color: var(--color-muted);
-  font-size: var(--type-size-compact);
-  font-weight: 450;
-  line-height: 1.4;
-}
-
-.form-field--error > small,
-.form-field-error,
-.field-error {
-  color: var(--color-error);
 }
 
 .form-control {
@@ -74,47 +47,6 @@
   padding-block: 0.35rem;
 }
 
-.form-control:is(input, select, textarea):hover:not(:disabled):not([readonly]):not(
-    [aria-invalid='true']
-  ) {
-  border-color: var(--color-muted);
-}
-
-.form-control::placeholder {
-  color: var(--color-muted);
-  opacity: 1;
-}
-
-.form-control:is(input, select, textarea):focus {
-  border-color: var(--color-primary);
-  outline: 0;
-}
-
-.form-control:is(input, select, textarea):focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 1px;
-}
-
-.form-control:is(input, select, textarea):disabled {
-  background: var(--color-surface-secondary);
-  color: var(--color-muted);
-  cursor: not-allowed;
-}
-
-.form-control:is(input, textarea)[readonly] {
-  background: var(--color-surface-secondary);
-}
-
-.form-control:is(input, select, textarea)[aria-invalid='true'],
-.form-field--error .form-control {
-  border-color: var(--color-error);
-}
-
-.form-control:is(input, select, textarea)[aria-invalid='true']:focus-visible,
-.form-field--error .form-control:focus-visible {
-  outline-color: var(--color-error);
-}
-
 .form-control--multiline {
   min-height: 7rem;
   padding-block: 0.65rem;
@@ -138,27 +70,95 @@
   --form-field-control-height: var(--form-control-height-compact);
 }
 
-.form-control-group:focus-within {
-  border-color: var(--color-primary);
-  outline: 2px solid var(--color-primary);
-  outline-offset: 1px;
-}
-
-.form-control-group > .form-control {
-  min-height: inherit;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-
-.form-control-group > .form-control:focus-visible {
-  outline: 0;
-}
-
 .form-control-suffix {
   align-self: center;
   padding: 0 var(--form-control-padding-inline);
   color: var(--color-muted);
   font-size: var(--type-size-compact);
   font-weight: 450;
+}
+
+.form-field > small,
+.form-field-error {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--type-size-compact);
+  font-weight: 450;
+  line-height: 1.4;
+}
+
+.form-field--error > small,
+.form-field-error,
+.field-error {
+  color: var(--color-error);
+}
+
+.form-control::placeholder {
+  color: var(--color-muted);
+  opacity: 1;
+}
+
+.form-field > :is(label, .form-field-label) {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--type-size-compact);
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.form-field > .field-label-with-help {
+  min-width: 0;
+}
+
+.form-control-group:focus-within {
+  border-color: var(--color-primary);
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+.form-control-group > :where(.form-control) {
+  min-height: inherit;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.form-control:where(:is(input, select, textarea):focus) {
+  border-color: var(--color-primary);
+  outline: 0;
+}
+
+.form-control:where(:is(input, select, textarea):focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+.form-control:where(:is(input, select, textarea):disabled) {
+  background: var(--color-surface-secondary);
+  color: var(--color-muted);
+  cursor: not-allowed;
+}
+
+.form-control:is(input, textarea)[readonly] {
+  background: var(--color-surface-secondary);
+}
+
+.form-control:is(input, select, textarea)[aria-invalid='true'],
+.form-field--error .form-control {
+  border-color: var(--color-error);
+}
+
+.form-control-group > .form-control:focus-visible {
+  outline: 0;
+}
+
+.form-control:is(input, select, textarea)[aria-invalid='true']:focus-visible,
+.form-field--error .form-control:focus-visible {
+  outline-color: var(--color-error);
+}
+
+.form-control:is(input, select, textarea):hover:not(:disabled):not([readonly]):not(
+    [aria-invalid='true']
+  ) {
+  border-color: var(--color-muted);
 }

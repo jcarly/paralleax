@@ -26,7 +26,9 @@ function focusPortal(portal: HTMLElement) {
   const focusTargets = getModalDialogFocusTargets(portal);
   const preferredTarget = portal.querySelector<HTMLElement>('[data-modal-autofocus]');
   const initialTarget =
-    preferredTarget && focusTargets.includes(preferredTarget) ? preferredTarget : focusTargets[0];
+    preferredTarget && focusTargets.includes(preferredTarget)
+      ? preferredTarget
+      : focusTargets.at(0);
   (initialTarget ?? portal).focus({ preventScroll: true });
 }
 
@@ -94,7 +96,7 @@ export function isolateModalDialog(portal: HTMLElement, opener: Element | null) 
   }
   portals.push(portal);
   updateIsolation();
-  if (initialFocus?.isConnected) {
+  if (initialFocus?.isConnected === true) {
     initialFocus.focus({ preventScroll: true });
   } else {
     focusPortal(portal);

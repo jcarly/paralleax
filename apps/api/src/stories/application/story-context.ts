@@ -1,12 +1,11 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import {
+  isNonEmptyString,
   deleteItemInstanceFromStory,
   deleteStatAssignmentsFromStory,
   getItemDescendantIds,
-  getStatValueType,
   getStoryItemEntries,
-  isStatValueOfType,
   storyHistoryOperations,
   type CharacterItemMutationResult,
   type CharacterItemDeletionResult,
@@ -40,8 +39,21 @@ import {
   applyCharacterUpdate,
   applyLocationUpdate,
   findCharacter,
-  findLocation,
 } from './story-context-edits';
+import {
+  characterItemMutationResult,
+  characterMutationResult,
+  characterStatMutationResult,
+  findCharacterItem,
+  findCharacterStat,
+  findStoryItemDefinition,
+  itemDefinitionMutationResult,
+  itemDefinitionStats,
+  locationMutationResult,
+  statDefinitionMutationResult,
+  updateItemDefinitionFields,
+  updateItemDefinitionStats,
+} from './story-context.helpers';
 import { moveStoryItemInstance } from './story-items';
 import { storyMutationMetadata } from './story-mutation-results';
 import { StoryMutationService } from './story-mutations';
@@ -72,7 +84,7 @@ export class StoryContextService {
       userId,
       storyHistoryOperations.locationCreated,
     );
-    return this.locationResult(updatedStory, locationId);
+    return locationMutationResult(updatedStory, locationId);
   }
 
   async updateLocation(
@@ -87,7 +99,7 @@ export class StoryContextService {
       userId,
       storyHistoryOperations.locationUpdated,
     );
-    return this.locationResult(updatedStory, locationId);
+    return locationMutationResult(updatedStory, locationId);
   }
 
   async createCharacter(
@@ -102,7 +114,7 @@ export class StoryContextService {
       userId,
       storyHistoryOperations.characterCreated,
     );
-    return this.characterResult(updatedStory, characterId);
+    return characterMutationResult(updatedStory, characterId);
   }
 
   async updateCharacter(
@@ -117,7 +129,7 @@ export class StoryContextService {
       userId,
       storyHistoryOperations.characterUpdated,
     );
-    return this.characterResult(updatedStory, characterId);
+    return characterMutationResult(updatedStory, characterId);
   }
 
   async createStatDefinition(
@@ -138,7 +150,7 @@ export class StoryContextService {
       userId,
       storyHistoryOperations.statDefinitionCreated,
     );
-    return this.statDefinitionResult(updatedStory, statDefinitionId);
+    return statDefinitionMutationResult(updatedStory, statDefinitionId);
   }
 
   async updateStatDefinition(
@@ -156,7 +168,7 @@ export class StoryContextService {
       userId,
       storyHistoryOperations.statDefinitionUpdated,
     );
-    return this.statDefinitionResult(updatedStory, statDefinitionId);
+    return statDefinitionMutationResult(updatedStory, statDefinitionId);
   }
 
   async deleteStatDefinition(
@@ -234,16 +246,16 @@ export class StoryContextService {
           id: itemDefinitionId,
           name: input.name.trim(),
           description: input.description ?? '',
-          ...(input.category?.trim() ? { category: input.category.trim() } : {}),
+          ...(isNonEmptyString(input.category?.trim()) ? { category: input.category.trim() } : {}),
           imageUrl: input.imageUrl?.trim() ?? '',
-          stats: this.itemDefinitionStats(story, input.stats ?? []),
+          stats: itemDefinitionStats(story, input.stats ?? []),
         });
         return story;
       },
       userId,
       storyHistoryOperations.itemDefinitionCreated,
     );
-    return this.itemDefinitionResult(updatedStory, itemDefinitionId);
+    return itemDefinitionMutationResult(updatedStory, itemDefinitionId);
   }
 
   async updateItemDefinition(
@@ -255,17 +267,17 @@ export class StoryContextService {
     const updatedStory = await this.mutations.update(
       storyId,
       (story) => {
-        const definition = this.itemDefinition(story, itemDefinitionId);
-        this.updateItemDefinitionFields(definition, input);
+        const definition = findStoryItemDefinition(story, itemDefinitionId);
+        updateItemDefinitionFields(definition, input);
         if (input.stats !== undefined) {
-          this.updateItemDefinitionStats(story, definition, input.stats);
+          updateItemDefinitionStats(story, definition, input.stats);
         }
         return story;
       },
       userId,
       storyHistoryOperations.itemDefinitionUpdated,
     );
-    return this.itemDefinitionResult(updatedStory, itemDefinitionId);
+    return itemDefinitionMutationResult(updatedStory, itemDefinitionId);
   }
 
   async createCharacterStat(
@@ -288,7 +300,7 @@ export class StoryContextService {
       userId,
       storyHistoryOperations.statAssignmentCreated,
     );
-    return this.statResult(updatedStory, characterId, statId);
+    return characterStatMutationResult(updatedStory, characterId, statId);
   }
 
   async updateCharacterStat(
@@ -301,14 +313,14 @@ export class StoryContextService {
     const updatedStory = await this.mutations.update(
       storyId,
       (story) => {
-        const stat = this.stat(story, characterId, statId);
+        const stat = findCharacterStat(story, characterId, statId);
         updateStatAssignment(story, stat.id, input.initialValue);
         return story;
       },
       userId,
       storyHistoryOperations.statAssignmentUpdated,
     );
-    return this.statResult(updatedStory, characterId, statId);
+    return characterStatMutationResult(updatedStory, characterId, statId);
   }
 
   async deleteCharacterStat(
@@ -320,7 +332,7 @@ export class StoryContextService {
     const updatedStory = await this.mutations.update(
       storyId,
       (story) => {
-        this.stat(story, characterId, statId);
+        findCharacterStat(story, characterId, statId);
         return deleteStatAssignmentsFromStory(story, new Set([statId]));
       },
       userId,
@@ -339,8 +351,8 @@ export class StoryContextService {
     const updatedStory = await this.mutations.update(
       storyId,
       (story) => {
-        const character = this.character(story, characterId);
-        this.itemDefinition(story, input.itemDefinitionId);
+        const character = findCharacter(story, characterId);
+        findStoryItemDefinition(story, input.itemDefinitionId);
         (character.items ??= []).push({
           id: itemId,
           itemDefinitionId: input.itemDefinitionId,
@@ -350,7 +362,7 @@ export class StoryContextService {
       userId,
       storyHistoryOperations.itemInstanceCreated,
     );
-    return this.itemResult(updatedStory, characterId, itemId);
+    return characterItemMutationResult(updatedStory, characterId, itemId);
   }
 
   async moveItemInstance(
@@ -376,8 +388,8 @@ export class StoryContextService {
     const updatedStory = await this.mutations.update(
       storyId,
       (story) => {
-        this.character(story, characterId);
-        this.item(story, characterId, itemId);
+        findCharacter(story, characterId);
+        findCharacterItem(story, characterId, itemId);
         if (
           getItemDescendantIds(
             getStoryItemEntries(story).map(({ item }) => item),
@@ -395,186 +407,4 @@ export class StoryContextService {
     );
     return { ...storyMutationMetadata(updatedStory), characterId, itemId };
   }
-
-  private character(story: Story, id: string) {
-    return findCharacter(story, id);
-  }
-
-  private location(story: Story, id: string) {
-    return findLocation(story, id);
-  }
-
-  private stat(story: Story, characterId: string, statId: string) {
-    const stat = this.character(story, characterId).stats?.find(({ id }) => id === statId);
-    if (!stat) {
-      throw new NotFoundException('Character stat not found');
-    }
-    return stat;
-  }
-
-  private statDefinition(story: Story, id: string) {
-    const definition = (story.statDefinitions ?? []).find((item) => item.id === id);
-    if (!definition) {
-      throw new NotFoundException('Stat definition not found');
-    }
-    return definition;
-  }
-
-  private itemDefinition(story: Story, id: string) {
-    const definition = (story.itemDefinitions ?? []).find((item) => item.id === id);
-    if (!definition) {
-      throw new NotFoundException('Item definition not found');
-    }
-    return definition;
-  }
-
-  private item(story: Story, characterId: string, itemId: string) {
-    const item = this.character(story, characterId).items?.find(({ id }) => id === itemId);
-    if (!item) {
-      throw new NotFoundException('Character item not found');
-    }
-    return item;
-  }
-
-  private updateItemDefinitionFields(
-    definition: NonNullable<Story['itemDefinitions']>[number],
-    input: UpdateItemDefinitionDto,
-  ): void {
-    if (input.name !== undefined) {
-      definition.name = input.name.trim();
-    }
-    if (input.description !== undefined) {
-      definition.description = input.description;
-    }
-    if (input.category !== undefined) {
-      const category = input.category.trim();
-      if (category) {
-        definition.category = category;
-      } else {
-        delete definition.category;
-      }
-    }
-    if (input.imageUrl !== undefined) {
-      definition.imageUrl = input.imageUrl.trim();
-    }
-  }
-
-  private updateItemDefinitionStats(
-    story: Story,
-    definition: NonNullable<Story['itemDefinitions']>[number],
-    stats: NonNullable<UpdateItemDefinitionDto['stats']>,
-  ): void {
-    const nextStats = this.itemDefinitionStats(story, stats, definition.stats ?? []);
-    const nextIds = new Set(nextStats.map(({ id }) => id));
-    for (const current of definition.stats ?? []) {
-      if (!nextIds.has(current.id)) {
-        deleteStatAssignment(story, current.id);
-      }
-    }
-    definition.stats = nextStats;
-  }
-
-  private itemDefinitionStats(
-    story: Story,
-    stats: Array<{ id?: string; statDefinitionId: string; initialValue: unknown }>,
-    existing: Array<{ id: string; statDefinitionId: string; initialValue: unknown }> = [],
-  ) {
-    const definitions = new Map(
-      (story.statDefinitions ?? []).map((definition) => [definition.id, definition]),
-    );
-    if (stats.some(({ statDefinitionId }) => !definitions.has(statDefinitionId))) {
-      throw new BadRequestException('Item stats must belong to the same story');
-    }
-    if (new Set(stats.map(({ statDefinitionId }) => statDefinitionId)).size !== stats.length) {
-      throw new BadRequestException('An item definition can only assign a stat once');
-    }
-    return stats.map((stat) => {
-      const definition = requireStatDefinition(definitions, stat.statDefinitionId);
-      const existingAssignment = existing.find(
-        ({ statDefinitionId }) => statDefinitionId === stat.statDefinitionId,
-      );
-      if (
-        (typeof stat.initialValue !== 'number' &&
-          typeof stat.initialValue !== 'boolean' &&
-          typeof stat.initialValue !== 'string') ||
-        !isStatValueOfType(stat.initialValue, getStatValueType(definition))
-      ) {
-        throw new BadRequestException(`Stat value must be a ${getStatValueType(definition)}`);
-      }
-      return {
-        id: existingAssignment?.id ?? randomUUID(),
-        statDefinitionId: stat.statDefinitionId,
-        initialValue: stat.initialValue,
-      };
-    });
-  }
-
-  private locationResult(story: Story, locationId: string): LocationMutationResult {
-    return {
-      location: structuredClone(this.location(story, locationId)),
-      ...storyMutationMetadata(story),
-    };
-  }
-
-  private characterResult(story: Story, characterId: string): CharacterMutationResult {
-    return {
-      character: structuredClone(this.character(story, characterId)),
-      ...storyMutationMetadata(story),
-    };
-  }
-
-  private statDefinitionResult(
-    story: Story,
-    statDefinitionId: string,
-  ): StatDefinitionMutationResult {
-    return {
-      statDefinition: structuredClone(this.statDefinition(story, statDefinitionId)),
-      ...storyMutationMetadata(story),
-    };
-  }
-
-  private itemDefinitionResult(
-    story: Story,
-    itemDefinitionId: string,
-  ): ItemDefinitionMutationResult {
-    return {
-      itemDefinition: structuredClone(this.itemDefinition(story, itemDefinitionId)),
-      ...storyMutationMetadata(story),
-    };
-  }
-
-  private itemResult(
-    story: Story,
-    characterId: string,
-    itemId: string,
-  ): CharacterItemMutationResult {
-    return {
-      characterId,
-      item: structuredClone(this.item(story, characterId, itemId)),
-      ...storyMutationMetadata(story),
-    };
-  }
-
-  private statResult(
-    story: Story,
-    characterId: string,
-    statId: string,
-  ): CharacterStatMutationResult {
-    return {
-      characterId,
-      stat: structuredClone(this.stat(story, characterId, statId)),
-      ...storyMutationMetadata(story),
-    };
-  }
-}
-
-function requireStatDefinition(
-  definitions: ReadonlyMap<string, NonNullable<Story['statDefinitions']>[number]>,
-  statDefinitionId: string,
-) {
-  const definition = definitions.get(statDefinitionId);
-  if (definition === undefined) {
-    throw new BadRequestException('Item stats must belong to the same story');
-  }
-  return definition;
 }

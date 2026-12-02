@@ -5,6 +5,7 @@ import { RichTextEditorDialogs } from './RichTextEditorDialogs';
 import { RichTextEditorToolbar } from './RichTextEditorToolbar';
 import { useRichTextEditor } from './useRichTextEditor';
 import '../../components/richTextEditor.css';
+import { isNonEmptyString } from '@paralleax/shared';
 
 export function RichTextEditor(props: RichTextEditorProps) {
   const editor = useRichTextEditor(props);
@@ -16,13 +17,12 @@ export function RichTextEditor(props: RichTextEditorProps) {
       <EditorContent className="rich-text-surface" editor={editor.editor} />
       <RichTextEditorToolbar
         editor={editor.editor}
-        canAddConditionalText={Boolean(
-          props.story && props.interactionId && !editor.compatibilityError,
+        canAddConditionalText={hasConditionalTextInputs(props, editor.compatibilityError)}
+        canAddInteractionLink={hasCompatibleInteractionLinkTargets(
+          props.interactionLinkTargets,
+          editor.compatibilityError,
         )}
-        canAddInteractionLink={Boolean(
-          props.interactionLinkTargets?.length && !editor.compatibilityError,
-        )}
-        canAddVariable={editor.hasVariables && !editor.compatibilityError}
+        canAddVariable={editor.hasVariables && !isNonEmptyString(editor.compatibilityError)}
         onAddImage={editor.insertImage}
         onAddVideo={editor.insertVideo}
         onAddConditionalText={editor.openConditionalFrame}
@@ -52,6 +52,24 @@ export function RichTextEditor(props: RichTextEditorProps) {
         onConfirmCondition={editor.confirmCondition}
       />
     </div>
+  );
+}
+
+function hasCompatibleInteractionLinkTargets(
+  targets: RichTextEditorProps['interactionLinkTargets'],
+  compatibilityError: string | undefined,
+): boolean {
+  return (targets?.length ?? 0) > 0 && !isNonEmptyString(compatibilityError);
+}
+
+function hasConditionalTextInputs(
+  props: RichTextEditorProps,
+  compatibilityError: string | undefined,
+): boolean {
+  return (
+    Boolean(props.story) &&
+    isNonEmptyString(props.interactionId) &&
+    !isNonEmptyString(compatibilityError)
   );
 }
 

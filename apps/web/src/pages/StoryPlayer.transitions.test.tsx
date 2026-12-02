@@ -104,7 +104,7 @@ function recordVisibleCards(): string[] {
     value: (update: () => void) => {
       update();
       const card = document.querySelector('.player-card');
-      if (card?.classList.contains('player-card-passing')) {
+      if (card?.classList.contains('player-card-passing') === true) {
         return {};
       }
       const titleText =

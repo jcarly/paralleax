@@ -1,20 +1,25 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  mergeServerStory,
-  type InteractionContentPatch,
-  type Story,
-  type StoryEditorLoadingProjection,
-} from '@paralleax/shared';
-import { useStoryRealtime } from '../../../hooks/useStoryRealtime';
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from 'react';
+import { mergeServerStory, type InteractionContentPatch, type Story } from '@paralleax/shared';
 import { apiErrorMessage } from '../../../apiErrorMessages';
 import { i18n } from '../../../i18n';
 import { useStoryRouteAccessRecovery } from '../../story/useStoryRouteAccessRecovery';
+import type { StoryRealtimeInvalidation } from '../../realtime/storyRealtime';
+import { useRealtimePersistenceController } from './storyPersistenceLifecycleRealtime';
 import {
-  prioritizeStoryRealtimeInvalidation,
-  type StoryRealtimeInvalidation,
-} from '../../realtime/storyRealtime';
+  type StoryLoadProgress,
+  type StoryPersistenceFeedback,
+  type StoryPersistenceRefs,
+} from './storyPersistenceLifecycle.types';
+import { useStoryLoadController } from './storyPersistenceLifecycleLoading';
 import type { MergeIncomingStory, StoryStateSetter, TrackStorySave } from './storyPersistenceTypes';
-import { loadStoryEditorProjection } from './storyEditorLoader';
 
 interface StoryPersistenceLifecycleDependencies {
   storyId: string;
@@ -22,12 +27,11 @@ interface StoryPersistenceLifecycleDependencies {
   setStory: StoryStateSetter;
 }
 
-type StorySaveStatus = 'idle' | 'saving' | 'saved' | 'error';
-
-interface StoryPersistenceFeedback {
-  storyId: string;
-  error: string;
-  saveStatus: StorySaveStatus;
+interface StoryPersistenceTombstones {
+  deletedTriggerIdsRef: { current: Set<string> };
+  deletedTriggerInputKeysRef: { current: Set<string> };
+  clear: () => void;
+  mergeIncomingStory: MergeIncomingStory;
 }
 
 export function useStoryPersistenceLifecycle({
@@ -35,8 +39,66 @@ export function useStoryPersistenceLifecycle({
   story,
   setStory,
 }: StoryPersistenceLifecycleDependencies) {
-  const { storyRouteInaccessible, markStoryInaccessible, recoverFromStoryAccessError } =
-    useStoryRouteAccessRecovery(storyId);
+  const access = useStoryRouteAccessRecovery(storyId);
+  const refs = useStoryPersistenceRefs(storyId);
+  const tombstones = useStoryPersistenceTombstones();
+  const feedback = useStoryPersistenceFeedback(storyId, refs);
+  const progress = useStoryLoadProgress(storyId);
+  const replaceStory = useStoryReplacement(setStory, tombstones.clear);
+  const controllers = useStoryPersistenceControllers({
+    storyId,
+    story,
+    setStory,
+    refs,
+    loadPhase: progress.loadPhase,
+    replaceStory,
+    markStoryInaccessible: access.markStoryInaccessible,
+    recoverFromStoryAccessError: access.recoverFromStoryAccessError,
+    updateFeedback: feedback.updateFeedback,
+    setLoadProgress: progress.setLoadProgress,
+  });
+  return {
+    storyRouteInaccessible: access.storyRouteInaccessible,
+    error: feedback.error,
+    loadPhase: progress.loadPhase,
+    saveStatus: feedback.saveStatus,
+    realtimeStatus: controllers.realtime.realtimeStatus,
+    beginLocalEdit: controllers.realtime.beginLocalEdit,
+    endLocalEdit: controllers.realtime.endLocalEdit,
+    retry: controllers.loading.retry,
+    reportSaveError: feedback.reportSaveError,
+    trackSave: controllers.saveTracking.trackSave,
+    mergeIncomingStory: tombstones.mergeIncomingStory,
+    replaceStory,
+    deletedTriggerIdsRef: tombstones.deletedTriggerIdsRef,
+    deletedTriggerInputKeysRef: tombstones.deletedTriggerInputKeysRef,
+  };
+}
+
+function useStoryPersistenceControllers(dependencies: {
+  storyId: string;
+  story: Story | undefined;
+  setStory: StoryStateSetter;
+  refs: StoryPersistenceRefs;
+  loadPhase: StoryLoadProgress['phase'];
+  replaceStory: (story: Story) => void;
+  markStoryInaccessible: () => void;
+  recoverFromStoryAccessError: (caught: unknown) => boolean;
+  updateFeedback: (patch: Partial<Omit<StoryPersistenceFeedback, 'storyId'>>) => void;
+  setLoadProgress: Dispatch<SetStateAction<StoryLoadProgress>>;
+}) {
+  const realtime = useRealtimePersistenceController(dependencies);
+  const saveTracking = useStorySaveTracking(
+    dependencies.refs,
+    dependencies.updateFeedback,
+    realtime.flushPendingRealtimeRefresh,
+  );
+  const loading = useStoryLoadController(dependencies);
+  return { realtime, saveTracking, loading };
+}
+
+function useStoryPersistenceFeedback(storyId: string, refs: StoryPersistenceRefs) {
+  const { saveBatchErrorRef } = refs;
   const [feedback, setFeedback] = useState<StoryPersistenceFeedback>({
     storyId,
     error: '',
@@ -44,21 +106,6 @@ export function useStoryPersistenceLifecycle({
   });
   const error = feedback.storyId === storyId ? feedback.error : '';
   const saveStatus = feedback.storyId === storyId ? feedback.saveStatus : 'idle';
-  const [loadProgress, setLoadProgress] = useState<{
-    storyId: string;
-    phase: StoryEditorLoadingProjection['phase'] | 'bootstrap';
-  }>({ storyId, phase: 'bootstrap' });
-  const loadPhase = loadProgress.storyId === storyId ? loadProgress.phase : 'bootstrap';
-  const saveBatchErrorRef = useRef('');
-  const deletedTriggerIdsRef = useRef(new Set<string>());
-  const deletedTriggerInputKeysRef = useRef(new Set<string>());
-  const loadAttemptRef = useRef(0);
-  const activeSaveCountRef = useRef(0);
-  const localEditDepthRef = useRef(0);
-  const lifecycleVersionRef = useRef(0);
-  const pendingRealtimeInvalidationRef = useRef<StoryRealtimeInvalidation | undefined>(undefined);
-  const realtimeRefreshRef = useRef<(invalidation: StoryRealtimeInvalidation) => void>(() => {});
-
   const updateFeedback = useCallback(
     (patch: Partial<Omit<StoryPersistenceFeedback, 'storyId'>>) => {
       setFeedback((current) => ({
@@ -71,7 +118,66 @@ export function useStoryPersistenceLifecycle({
     },
     [storyId],
   );
+  const reportSaveError = useCallback(
+    (caught: unknown) => {
+      const message = apiErrorMessage(caught, i18n.t, i18n.t('editor.saveFailed'));
+      saveBatchErrorRef.current = message;
+      updateFeedback({ error: message, saveStatus: 'error' });
+    },
+    [saveBatchErrorRef, updateFeedback],
+  );
+  return { error, saveStatus, updateFeedback, reportSaveError };
+}
 
+function useStoryLoadProgress(storyId: string) {
+  const [loadProgress, setLoadProgress] = useState<StoryLoadProgress>({
+    storyId,
+    phase: 'bootstrap',
+  });
+  const loadPhase = loadProgress.storyId === storyId ? loadProgress.phase : 'bootstrap';
+  return { loadPhase, setLoadProgress };
+}
+
+function useStoryPersistenceRefs(storyId: string): StoryPersistenceRefs {
+  const saveBatchErrorRef = useRef('');
+  const loadAttemptRef = useRef(0);
+  const activeSaveCountRef = useRef(0);
+  const localEditDepthRef = useRef(0);
+  const lifecycleVersionRef = useRef(0);
+  const pendingRealtimeInvalidationRef = useRef<StoryRealtimeInvalidation | undefined>(undefined);
+  const realtimeRefreshRef = useRef<(invalidation: StoryRealtimeInvalidation) => void>(() => {});
+  const refs = useMemo(
+    () => ({
+      saveBatchErrorRef,
+      loadAttemptRef,
+      activeSaveCountRef,
+      localEditDepthRef,
+      lifecycleVersionRef,
+      pendingRealtimeInvalidationRef,
+      realtimeRefreshRef,
+    }),
+    [
+      activeSaveCountRef,
+      lifecycleVersionRef,
+      loadAttemptRef,
+      localEditDepthRef,
+      pendingRealtimeInvalidationRef,
+      realtimeRefreshRef,
+      saveBatchErrorRef,
+    ],
+  );
+  useResetStoryLifecycleRefs(refs, storyId);
+  return refs;
+}
+
+function useResetStoryLifecycleRefs(refs: StoryPersistenceRefs, storyId: string) {
+  const {
+    lifecycleVersionRef,
+    activeSaveCountRef,
+    saveBatchErrorRef,
+    localEditDepthRef,
+    pendingRealtimeInvalidationRef,
+  } = refs;
   useEffect(() => {
     lifecycleVersionRef.current += 1;
     activeSaveCountRef.current = 0;
@@ -81,9 +187,42 @@ export function useStoryPersistenceLifecycle({
     return () => {
       lifecycleVersionRef.current += 1;
     };
-  }, [storyId]);
+  }, [
+    activeSaveCountRef,
+    lifecycleVersionRef,
+    localEditDepthRef,
+    pendingRealtimeInvalidationRef,
+    saveBatchErrorRef,
+    storyId,
+  ]);
+}
 
-  const replaceStory = useCallback(
+function useStoryPersistenceTombstones(): StoryPersistenceTombstones {
+  const deletedTriggerIdsRef = useRef(new Set<string>());
+  const deletedTriggerInputKeysRef = useRef(new Set<string>());
+  const clear = useCallback(() => {
+    deletedTriggerIdsRef.current.clear();
+    deletedTriggerInputKeysRef.current.clear();
+  }, []);
+  const mergeIncomingStory: MergeIncomingStory = useCallback(
+    (
+      current: Story,
+      incoming: Story,
+      edited?: { interactionId: string; patch: InteractionContentPatch },
+      options: { preserveCurrentTriggers?: boolean } = {},
+    ) =>
+      mergeServerStory(current, incoming, edited, {
+        ...options,
+        deletedTriggerIds: deletedTriggerIdsRef.current,
+        deletedTriggerInputKeys: deletedTriggerInputKeysRef.current,
+      }),
+    [],
+  );
+  return { deletedTriggerIdsRef, deletedTriggerInputKeysRef, clear, mergeIncomingStory };
+}
+
+function useStoryReplacement(setStory: StoryStateSetter, clearTombstones: () => void) {
+  return useCallback(
     (next: Story) => {
       setStory((current) => {
         if (
@@ -94,40 +233,24 @@ export function useStoryPersistenceLifecycle({
         ) {
           return current;
         }
-        deletedTriggerIdsRef.current.clear();
-        deletedTriggerInputKeysRef.current.clear();
+        clearTombstones();
         return next;
       });
     },
-    [setStory],
+    [clearTombstones, setStory],
   );
+}
 
-  const flushPendingRealtimeRefresh = useCallback(() => {
-    if (activeSaveCountRef.current > 0 || localEditDepthRef.current > 0) {
-      return;
-    }
-    const pending = pendingRealtimeInvalidationRef.current;
-    if (!pending) {
-      return;
-    }
-    pendingRealtimeInvalidationRef.current = undefined;
-    realtimeRefreshRef.current(pending);
-  }, []);
-
-  const reportSaveError = useCallback(
-    (caught: unknown) => {
-      const message = apiErrorMessage(caught, i18n.t, i18n.t('editor.saveFailed'));
-      saveBatchErrorRef.current = message;
-      updateFeedback({ error: message, saveStatus: 'error' });
-    },
-    [updateFeedback],
-  );
-
+function useStorySaveTracking(
+  refs: StoryPersistenceRefs,
+  updateFeedback: (patch: Partial<Omit<StoryPersistenceFeedback, 'storyId'>>) => void,
+  flushPendingRealtimeRefresh: () => void,
+) {
+  const { lifecycleVersionRef, activeSaveCountRef, saveBatchErrorRef } = refs;
   const trackSave: TrackStorySave = useCallback(
     async <T>(operation: () => Promise<T>): Promise<T | undefined> => {
-      const lifecycleVersion = lifecycleVersionRef.current;
-      const startsBatch = activeSaveCountRef.current === 0;
-      if (startsBatch) {
+      const version = lifecycleVersionRef.current;
+      if (activeSaveCountRef.current === 0) {
         saveBatchErrorRef.current = '';
         updateFeedback({ error: '' });
       }
@@ -135,172 +258,48 @@ export function useStoryPersistenceLifecycle({
       updateFeedback({ saveStatus: 'saving' });
       try {
         const result = await operation();
-        return lifecycleVersion === lifecycleVersionRef.current ? result : undefined;
+        return version === lifecycleVersionRef.current ? result : undefined;
       } catch (caught) {
-        if (lifecycleVersion !== lifecycleVersionRef.current) {
+        if (version !== lifecycleVersionRef.current) {
           return undefined;
         }
-        reportSaveError(caught);
+        const message = apiErrorMessage(caught, i18n.t, i18n.t('editor.saveFailed'));
+        saveBatchErrorRef.current = message;
+        updateFeedback({ error: message, saveStatus: 'error' });
         return undefined;
       } finally {
-        if (lifecycleVersion === lifecycleVersionRef.current) {
-          activeSaveCountRef.current = Math.max(0, activeSaveCountRef.current - 1);
-          if (activeSaveCountRef.current === 0) {
-            updateFeedback({ saveStatus: saveBatchErrorRef.current ? 'error' : 'saved' });
-          } else if (!saveBatchErrorRef.current) {
-            updateFeedback({ saveStatus: 'saving' });
-          }
-          flushPendingRealtimeRefresh();
+        if (version === lifecycleVersionRef.current) {
+          finishTrackedSave(
+            activeSaveCountRef,
+            saveBatchErrorRef,
+            updateFeedback,
+            flushPendingRealtimeRefresh,
+          );
         }
       }
-    },
-    [flushPendingRealtimeRefresh, reportSaveError, updateFeedback],
-  );
-
-  const mergeIncomingStory: MergeIncomingStory = useCallback(
-    (
-      current: Story,
-      incoming: Story,
-      edited?: { interactionId: string; patch: InteractionContentPatch },
-      options: { preserveCurrentTriggers?: boolean } = {},
-    ): Story =>
-      mergeServerStory(current, incoming, edited, {
-        ...options,
-        deletedTriggerIds: deletedTriggerIdsRef.current,
-        deletedTriggerInputKeys: deletedTriggerInputKeysRef.current,
-      }),
-    [],
-  );
-
-  const load = useCallback(() => {
-    const attempt = ++loadAttemptRef.current;
-    return loadStoryEditorProjection(storyId, (projection) => {
-      if (attempt !== loadAttemptRef.current) {
-        return;
-      }
-      setStory(projection.story);
-      setLoadProgress({ storyId, phase: projection.phase });
-    })
-      .then((next) => {
-        if (attempt !== loadAttemptRef.current) {
-          return;
-        }
-        replaceStory(next);
-        setLoadProgress({ storyId, phase: 'ready' });
-        updateFeedback({ error: '', saveStatus: 'idle' });
-      })
-      .catch((caught: unknown) => {
-        if (attempt !== loadAttemptRef.current) {
-          return;
-        }
-        if (recoverFromStoryAccessError(caught)) {
-          return;
-        }
-        updateFeedback({
-          error: apiErrorMessage(caught, i18n.t, i18n.t('player.loadFailed')),
-          saveStatus: 'error',
-        });
-      });
-  }, [recoverFromStoryAccessError, replaceStory, setStory, storyId, updateFeedback]);
-
-  const retry = useCallback(() => {
-    setLoadProgress({ storyId, phase: 'bootstrap' });
-    return load();
-  }, [load, storyId]);
-
-  const refreshFromRealtime = useCallback(
-    (invalidation: StoryRealtimeInvalidation) => {
-      if (activeSaveCountRef.current > 0 || localEditDepthRef.current > 0) {
-        pendingRealtimeInvalidationRef.current = prioritizeStoryRealtimeInvalidation(
-          pendingRealtimeInvalidationRef.current,
-          invalidation,
-        );
-        return;
-      }
-
-      const attempt = ++loadAttemptRef.current;
-      void loadStoryEditorProjection(storyId)
-        .then((next) => {
-          if (attempt !== loadAttemptRef.current) {
-            return;
-          }
-          if (activeSaveCountRef.current > 0 || localEditDepthRef.current > 0) {
-            pendingRealtimeInvalidationRef.current = prioritizeStoryRealtimeInvalidation(
-              pendingRealtimeInvalidationRef.current,
-              invalidation,
-            );
-            return;
-          }
-          replaceStory(next);
-          setLoadProgress({ storyId, phase: 'ready' });
-          updateFeedback({ error: '' });
-        })
-        .catch((caught: unknown) => {
-          if (attempt !== loadAttemptRef.current) {
-            return;
-          }
-          if (invalidation === 'deleted') {
-            setStory(undefined);
-            markStoryInaccessible();
-            return;
-          }
-          if (recoverFromStoryAccessError(caught)) {
-            setStory(undefined);
-          }
-        });
     },
     [
-      markStoryInaccessible,
-      recoverFromStoryAccessError,
-      replaceStory,
-      setStory,
-      storyId,
+      activeSaveCountRef,
+      flushPendingRealtimeRefresh,
+      lifecycleVersionRef,
+      saveBatchErrorRef,
       updateFeedback,
     ],
   );
+  return { trackSave };
+}
 
-  useEffect(() => {
-    realtimeRefreshRef.current = refreshFromRealtime;
-  }, [refreshFromRealtime]);
-
-  const realtimeStatus = useStoryRealtime(
-    storyId,
-    loadPhase === 'ready' && story?.capabilities?.canEdit === true,
-    refreshFromRealtime,
-    story?.revision,
-  );
-
-  const beginLocalEdit = useCallback(() => {
-    localEditDepthRef.current += 1;
-  }, []);
-
-  const endLocalEdit = useCallback(() => {
-    localEditDepthRef.current = Math.max(0, localEditDepthRef.current - 1);
-    setTimeout(flushPendingRealtimeRefresh, 0);
-  }, [flushPendingRealtimeRefresh]);
-
-  useEffect(() => {
-    const pendingLoad = window.setTimeout(() => void load(), 0);
-    return () => {
-      window.clearTimeout(pendingLoad);
-      loadAttemptRef.current += 1;
-    };
-  }, [load]);
-
-  return {
-    storyRouteInaccessible,
-    error,
-    loadPhase,
-    saveStatus,
-    realtimeStatus,
-    beginLocalEdit,
-    endLocalEdit,
-    retry,
-    reportSaveError,
-    trackSave,
-    mergeIncomingStory,
-    replaceStory,
-    deletedTriggerIdsRef,
-    deletedTriggerInputKeysRef,
-  };
+function finishTrackedSave(
+  activeSaveCountRef: StoryPersistenceRefs['activeSaveCountRef'],
+  saveBatchErrorRef: StoryPersistenceRefs['saveBatchErrorRef'],
+  updateFeedback: (patch: Partial<Omit<StoryPersistenceFeedback, 'storyId'>>) => void,
+  flushPendingRealtimeRefresh: () => void,
+) {
+  activeSaveCountRef.current = Math.max(0, activeSaveCountRef.current - 1);
+  if (activeSaveCountRef.current === 0) {
+    updateFeedback({ saveStatus: saveBatchErrorRef.current ? 'error' : 'saved' });
+  } else if (!saveBatchErrorRef.current) {
+    updateFeedback({ saveStatus: 'saving' });
+  }
+  flushPendingRealtimeRefresh();
 }

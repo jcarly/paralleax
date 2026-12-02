@@ -1,6 +1,7 @@
 import { getBrowserConfig } from './browserConfig';
 import * as Sentry from '@sentry/react';
 import packageMetadata from '../../../../package.json';
+import { isNonEmptyString } from '@paralleax/shared';
 
 export interface BrowserSentryConfig {
   dsn: string;
@@ -14,7 +15,7 @@ export function parseBrowserSentryConfig(
   tracesSampleRateValue: unknown,
 ): BrowserSentryConfig | null {
   const dsn = parseSentryDsn(dsnValue);
-  if (!dsn) {
+  if (!isNonEmptyString(dsn)) {
     return null;
   }
   const tracesSampleRate = parseSampleRate(tracesSampleRateValue);
@@ -93,7 +94,7 @@ function redactSensitiveEventData(event: Record<string, unknown>) {
 
 function parseSentryDsn(value: unknown): string | null {
   const normalized = trimmedString(value);
-  if (!normalized) {
+  if (!isNonEmptyString(normalized)) {
     return null;
   }
   try {
@@ -123,7 +124,7 @@ function isValidSentryDsnUrl(url: URL): boolean {
 
 function parseRelease(value: unknown): string | undefined {
   const normalized = trimmedString(value);
-  if (!normalized || /[\r\n]/.test(normalized) || normalized.length > 200) {
+  if (!isNonEmptyString(normalized) || /[\r\n]/.test(normalized) || normalized.length > 200) {
     return undefined;
   }
   return normalized;
@@ -131,7 +132,7 @@ function parseRelease(value: unknown): string | undefined {
 
 function parseSampleRate(value: unknown): number | undefined {
   const normalized = trimmedString(value);
-  if (!normalized) {
+  if (!isNonEmptyString(normalized)) {
     return undefined;
   }
   const parsed = Number(normalized);

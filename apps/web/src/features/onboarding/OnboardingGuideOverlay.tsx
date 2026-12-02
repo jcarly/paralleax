@@ -1,8 +1,15 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import type { Dispatch, ReactNode, RefObject, SetStateAction } from 'react';
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type RefObject,
+  type SetStateAction,
+} from 'react';
+
 import { createPortal } from 'react-dom';
-import { getGuideCardPosition } from './guidePlacement';
-import type { GuideCardPosition, GuideRect } from './guidePlacement';
+import { getGuideCardPosition, type GuideCardPosition, type GuideRect } from './guidePlacement';
 
 export type OnboardingGuideFocus =
   'create-story' | 'write-scene' | 'create-branch' | 'test-story-editor' | null;

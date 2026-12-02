@@ -16,6 +16,7 @@ const localizedErrorKeys: Record<string, string> = {
   RATE_LIMITED: 'apiErrors.rateLimited',
   SERVICE_UNAVAILABLE: 'apiErrors.serviceUnavailable',
   INVALID_SERVER_RESPONSE: 'apiErrors.invalidServerResponse',
+  RESPONSE_SCHEMA_UNAVAILABLE: 'apiErrors.responseSchemaUnavailable',
   NETWORK_UNAVAILABLE: 'apiErrors.networkUnavailable',
   DISPLAY_NAME_INVALID: 'apiErrors.displayNameInvalid',
   EMAIL_ALREADY_REGISTERED: 'apiErrors.emailAlreadyRegistered',

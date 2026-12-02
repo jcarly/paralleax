@@ -1,12 +1,17 @@
 import type { TFunction } from 'i18next';
-import type { Interaction, StatValue, Story, TriggerEvaluationContext } from '@paralleax/shared';
 import {
+  isNonEmptyString,
+  type Interaction,
+  type StatValue,
+  type Story,
+  type TriggerEvaluationContext,
   getTriggerConditionFailures,
   getTriggerConditionGroups,
   getTriggerConditions,
   getTriggerProbabilityFailures,
   getTriggerTimerFailures,
 } from '@paralleax/shared';
+
 import { describeTriggerCondition } from '../../triggerConditionPresentation';
 import { getStatTargets, statTargetLabel } from '../../storyStats';
 import { interactionTitleForDisplay } from '../story/interactionTitlePresentation';
@@ -16,6 +21,21 @@ function getInteractionTitle(story: Story, interactionId: string, t: TFunction) 
   return interaction ? interactionTitleForDisplay(interaction, t) : interactionId;
 }
 
+export interface UnavailableReasonContext {
+  story: Story;
+  interaction: Interaction;
+  currentId: string | null;
+  visited: string[];
+  currentLocationId: string | null;
+  currentCharacterIds: string[];
+  statValues: Readonly<Record<string, StatValue>>;
+  currentDateTime: string;
+  ownedItemDefinitionIds: readonly string[];
+  itemStatValues: Readonly<Record<string, Readonly<Record<string, StatValue>>>>;
+  t: TFunction;
+  evaluationContext?: TriggerEvaluationContext;
+}
+
 export function getConditionSummary(
   story: Story,
   interaction: Interaction,
@@ -23,7 +43,7 @@ export function getConditionSummary(
   t: TFunction,
 ) {
   const triggers = interaction.triggers.filter((trigger) =>
-    currentId
+    isNonEmptyString(currentId)
       ? trigger.inputInteractionIds.includes(currentId) ||
         (trigger.inputInteractionIds.length === 0 && getTriggerConditions(trigger).length > 0)
       : trigger.inputInteractionIds.length === 0,
@@ -42,20 +62,21 @@ export function getConditionSummary(
     : (variants[0] ?? t('player.condition.noMatching'));
 }
 
-export function getUnavailableReason(
-  story: Story,
-  interaction: Interaction,
-  currentId: string | null,
-  visited: string[],
-  currentLocationId: string | null,
-  currentCharacterIds: string[],
-  statValues: Readonly<Record<string, StatValue>>,
-  currentDateTime: string,
-  ownedItemDefinitionIds: readonly string[],
-  itemStatValues: Readonly<Record<string, Readonly<Record<string, StatValue>>>>,
-  t: TFunction,
-  evaluationContext?: TriggerEvaluationContext,
-) {
+export function getUnavailableReason(context: UnavailableReasonContext) {
+  const {
+    story,
+    interaction,
+    currentId,
+    visited,
+    currentLocationId,
+    currentCharacterIds,
+    statValues,
+    currentDateTime,
+    ownedItemDefinitionIds,
+    itemStatValues,
+    evaluationContext,
+    t,
+  } = context;
   const failures = getTriggerConditionFailures(
     interaction,
     currentId,
@@ -67,105 +88,168 @@ export function getUnavailableReason(
     ownedItemDefinitionIds,
     itemStatValues,
   );
-  if (failures.length === 0 && evaluationContext) {
-    const probabilityFailures = getTriggerProbabilityFailures(
-      interaction,
-      currentId,
-      visited,
-      evaluationContext,
-      currentLocationId,
-      currentCharacterIds,
-      statValues,
-      currentDateTime,
-      ownedItemDefinitionIds,
-      itemStatValues,
-    );
-    if (probabilityFailures.length > 0) {
-      return t('player.requirement.probabilityFailed', {
-        probability: probabilityFailures[0].appearanceProbability,
-        roll: probabilityFailures[0].roll.toFixed(2),
-      });
-    }
-    const timerFailures = getTriggerTimerFailures(
-      interaction,
-      currentId,
-      visited,
-      evaluationContext,
-      currentLocationId,
-      currentCharacterIds,
-      statValues,
-      currentDateTime,
-      ownedItemDefinitionIds,
-      itemStatValues,
-    );
-    if (timerFailures.length > 0) {
-      return t('player.requirement.timerExpired', {
-        count: timerFailures[0].timerSeconds,
-      });
-    }
-  }
   if (failures.length === 0) {
-    return undefined;
+    return evaluationContext ? getGateFailureReason(context, evaluationContext) : undefined;
   }
+  return describeConditionFailure(story, failures[0].condition, currentDateTime, t);
+}
 
-  const firstFailure = failures[0].condition;
+function getGateFailureReason(
+  context: UnavailableReasonContext,
+  evaluationContext: TriggerEvaluationContext,
+): string | undefined {
+  const probabilityFailures = getTriggerProbabilityFailures(
+    context.interaction,
+    context.currentId,
+    context.visited,
+    evaluationContext,
+    context.currentLocationId,
+    context.currentCharacterIds,
+    context.statValues,
+    context.currentDateTime,
+    context.ownedItemDefinitionIds,
+    context.itemStatValues,
+  );
+  if (probabilityFailures.length > 0) {
+    return context.t('player.requirement.probabilityFailed', {
+      probability: probabilityFailures[0].appearanceProbability,
+      roll: probabilityFailures[0].roll.toFixed(2),
+    });
+  }
+  const timerFailures = getTriggerTimerFailures(
+    context.interaction,
+    context.currentId,
+    context.visited,
+    evaluationContext,
+    context.currentLocationId,
+    context.currentCharacterIds,
+    context.statValues,
+    context.currentDateTime,
+    context.ownedItemDefinitionIds,
+    context.itemStatValues,
+  );
+  return timerFailures.length > 0
+    ? context.t('player.requirement.timerExpired', { count: timerFailures[0].timerSeconds })
+    : undefined;
+}
+
+function describeConditionFailure(
+  story: Story,
+  firstFailure: ReturnType<typeof getTriggerConditionFailures>[number]['condition'],
+  currentDateTime: string,
+  t: TFunction,
+): string {
   if ('locationId' in firstFailure) {
-    const name =
-      story.locations?.find((location) => location.id === firstFailure.locationId)?.name ??
-      firstFailure.locationId;
-    return t(
-      firstFailure.isCurrentLocation
-        ? 'player.requirement.locationIs'
-        : 'player.requirement.locationIsNot',
-      { name },
-    );
+    return describeLocationFailure(story, firstFailure, t);
   }
   if ('interactionId' in firstFailure) {
-    const title = getInteractionTitle(story, firstFailure.interactionId, t);
-    return t(
-      firstFailure.hasBeenVisited ? 'player.requirement.visited' : 'player.requirement.notVisited',
-      { title },
-    );
+    return describeInteractionFailure(story, firstFailure, t);
   }
   if ('statId' in firstFailure) {
-    const target = getStatTargets(story).find(
-      (candidate) =>
-        candidate.assignment.id === firstFailure.statId && candidate.itemId === firstFailure.itemId,
-    );
-    const comparisonTarget =
-      'comparisonStatId' in firstFailure
-        ? getStatTargets(story).find(
-            (candidate) =>
-              candidate.assignment.id === firstFailure.comparisonStatId &&
-              candidate.itemId === firstFailure.comparisonItemId,
-          )
-        : undefined;
-    return t('player.requirement.stat', {
-      label: target ? statTargetLabel(target, t('attributes.owner.story')) : firstFailure.statId,
-      operator: t(`player.requirement.operator.${firstFailure.operator}`),
-      value:
-        'comparisonStatId' in firstFailure
-          ? comparisonTarget
-            ? statTargetLabel(comparisonTarget, t('attributes.owner.story'))
-            : firstFailure.comparisonStatId
-          : firstFailure.value,
-    });
+    return describeStatFailure(story, firstFailure, t);
   }
   if ('itemDefinitionId' in firstFailure) {
-    const name =
-      story.itemDefinitions?.find(({ id }) => id === firstFailure.itemDefinitionId)?.name ??
-      firstFailure.itemDefinitionId;
-    return t(firstFailure.isOwned ? 'player.requirement.owns' : 'player.requirement.doesNotOwn', {
-      name,
-    });
+    return describeItemFailure(story, firstFailure, t);
   }
   if ('temporal' in firstFailure) {
-    return t('player.requirement.temporal', { time: currentDateTime.replace('T', ' ') });
+    return t('player.requirement.temporal', {
+      time: currentDateTime.replace('T', ' '),
+    });
   }
   const name =
     story.characters?.find((character) => character.id === firstFailure.characterId)?.name ??
     firstFailure.characterId;
   return t(firstFailure.isPresent ? 'player.requirement.present' : 'player.requirement.absent', {
+    name,
+  });
+}
+
+function describeLocationFailure(
+  story: Story,
+  condition: Extract<
+    ReturnType<typeof getTriggerConditionFailures>[number]['condition'],
+    { locationId: string }
+  >,
+  t: TFunction,
+): string {
+  const name =
+    story.locations?.find((location) => location.id === condition.locationId)?.name ??
+    condition.locationId;
+  return t(
+    condition.isCurrentLocation
+      ? 'player.requirement.locationIs'
+      : 'player.requirement.locationIsNot',
+    { name },
+  );
+}
+
+function describeInteractionFailure(
+  story: Story,
+  condition: Extract<
+    ReturnType<typeof getTriggerConditionFailures>[number]['condition'],
+    { interactionId: string }
+  >,
+  t: TFunction,
+): string {
+  const title = getInteractionTitle(story, condition.interactionId, t);
+  return t(
+    condition.hasBeenVisited ? 'player.requirement.visited' : 'player.requirement.notVisited',
+    { title },
+  );
+}
+
+function describeStatFailure(
+  story: Story,
+  condition: Extract<
+    ReturnType<typeof getTriggerConditionFailures>[number]['condition'],
+    { statId: string }
+  >,
+  t: TFunction,
+): string {
+  const target = getStatTargets(story).find(
+    (candidate) =>
+      candidate.assignment.id === condition.statId && candidate.itemId === condition.itemId,
+  );
+  return t('player.requirement.stat', {
+    label: target ? statTargetLabel(target, t('attributes.owner.story')) : condition.statId,
+    operator: t(`player.requirement.operator.${condition.operator}`),
+    value: getStatComparisonValue(story, condition, t),
+  });
+}
+
+function getStatComparisonValue(
+  story: Story,
+  condition: Extract<
+    ReturnType<typeof getTriggerConditionFailures>[number]['condition'],
+    { statId: string }
+  >,
+  t: TFunction,
+): string | StatValue | undefined {
+  if (!('comparisonStatId' in condition)) {
+    return condition.value;
+  }
+  const comparisonTarget = getStatTargets(story).find(
+    (candidate) =>
+      candidate.assignment.id === condition.comparisonStatId &&
+      candidate.itemId === condition.comparisonItemId,
+  );
+  return comparisonTarget
+    ? statTargetLabel(comparisonTarget, t('attributes.owner.story'))
+    : condition.comparisonStatId;
+}
+
+function describeItemFailure(
+  story: Story,
+  condition: Extract<
+    ReturnType<typeof getTriggerConditionFailures>[number]['condition'],
+    { itemDefinitionId: string }
+  >,
+  t: TFunction,
+): string {
+  const name =
+    story.itemDefinitions?.find(({ id }) => id === condition.itemDefinitionId)?.name ??
+    condition.itemDefinitionId;
+  return t(condition.isOwned ? 'player.requirement.owns' : 'player.requirement.doesNotOwn', {
     name,
   });
 }
