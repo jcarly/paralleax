@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 
 export function printContainerStartupDiagnostics(name) {
   try {
@@ -13,11 +13,14 @@ export function printContainerStartupDiagnostics(name) {
       { encoding: 'utf8' },
     ).trim();
     process.stderr.write(`Container ${name}: ${state}\n`);
-    const logs = execFileSync('docker', ['logs', '--tail', '80', name], {
+    const logs = spawnSync('docker', ['logs', '--tail', '80', name], {
       encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
     });
-    const diagnostics = logs
+    if (logs.error || logs.status !== 0) {
+      process.stderr.write(`Container ${name} logs were unavailable.\n`);
+      return;
+    }
+    const diagnostics = `${logs.stdout ?? ''}\n${logs.stderr ?? ''}`
       .split('\n')
       .filter((line) =>
         /docker-entrypoint|\[(?:emerg|alert|crit|error)\]|Permission denied|not found|must be|are required/i.test(
