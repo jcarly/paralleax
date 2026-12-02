@@ -8,13 +8,23 @@ import {
   type ParalleaxApiClient,
 } from './api-client.js';
 import { publicUserSchema } from './api-contract.js';
-import { apiEndpoint } from './config.js';
+import {
+  apiEndpoint,
+  ConfigurationError,
+  proxyBasicAuthHeader,
+  type ProxyBasicAuth,
+} from './config.js';
 import { sessionCookieHeader, sessionTokenFromSetCookie } from './session-cookie.js';
 import { deleteStoredSession, readStoredSession, writeStoredSession } from './session-store.js';
 
 export interface Credentials {
   email: string;
   password: string;
+}
+
+export interface LoginOptions {
+  fetch?: FetchLike;
+  proxyBasicAuth?: ProxyBasicAuth;
 }
 
 interface PublicUser {
@@ -30,13 +40,25 @@ export async function login(
   apiUrl: URL,
   credentials: Credentials,
   sessionFile: string,
-  fetchImpl: FetchLike = defaultFetch,
+  options: LoginOptions = {},
 ): Promise<PublicUser> {
+  const fetchImpl = options.fetch ?? defaultFetch;
+  const proxyBasicAuth = options.proxyBasicAuth;
+  if (proxyBasicAuth && proxyBasicAuth.origin !== apiUrl.origin) {
+    throw new ConfigurationError('Paralleax proxy Basic credentials do not match the API origin');
+  }
   let response: Response;
   try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    };
+    if (proxyBasicAuth) {
+      headers.Authorization = proxyBasicAuthHeader(proxyBasicAuth);
+    }
     response = await fetchImpl(apiEndpoint(apiUrl, '/auth/login'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers,
       body: JSON.stringify(credentials),
       redirect: 'error',
       signal: AbortSignal.timeout(15_000),
@@ -69,14 +91,27 @@ export interface LogoutOptions {
   /** Delete the local file even if the API cannot revoke the session. */
   localOnly?: boolean;
   fetch?: FetchLike;
+  proxyBasicAuth?: ProxyBasicAuth;
 }
 
-async function revoke(stored: { apiUrl: string; token: string }, fetchImpl: FetchLike) {
+async function revoke(
+  stored: { apiUrl: string; token: string },
+  fetchImpl: FetchLike,
+  proxyBasicAuth?: ProxyBasicAuth,
+) {
+  const apiUrl = new URL(stored.apiUrl);
+  if (proxyBasicAuth && proxyBasicAuth.origin !== apiUrl.origin) {
+    throw new ConfigurationError('Paralleax proxy Basic credentials do not match the API origin');
+  }
   let response: Response;
   try {
+    const headers: Record<string, string> = { ...sessionCookieHeader(stored.token) };
+    if (proxyBasicAuth) {
+      headers.Authorization = proxyBasicAuthHeader(proxyBasicAuth);
+    }
     response = await fetchImpl(apiEndpoint(new URL(stored.apiUrl), '/auth/logout'), {
       method: 'POST',
-      headers: sessionCookieHeader(stored.token),
+      headers,
       redirect: 'error',
       signal: AbortSignal.timeout(15_000),
     });
@@ -102,7 +137,7 @@ export async function logout(sessionFile: string, options: LogoutOptions = {}): 
   // Logging out must work even when the file permissions are wrong.
   const stored = await readStoredSession(sessionFile, { checkPermissions: false });
   if (stored && options.localOnly !== true) {
-    await revoke(stored, options.fetch ?? defaultFetch);
+    await revoke(stored, options.fetch ?? defaultFetch, options.proxyBasicAuth);
   }
   await deleteStoredSession(sessionFile);
   return stored !== undefined && options.localOnly !== true;

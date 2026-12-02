@@ -1,4 +1,4 @@
-import { loadAppConfig } from './app-config.service';
+import { createPostgresDatabaseUrl, loadAppConfig } from './app-config.service';
 
 describe('AppConfigService local defaults', () => {
   it('provides validated local defaults', () => {
@@ -117,6 +117,50 @@ describe('AppConfigService configuration normalization', () => {
   });
 });
 
+it('percent-encodes reserved characters in PostgreSQL URL components', () => {
+  const username = 'ops:team@example.com';
+  const password = "pa:ss@word/with?#[]%$&'()*+,;=!";
+  const database = 'story/db?name#part';
+  const databaseUrl = createPostgresDatabaseUrl({
+    host: 'postgres.internal',
+    port: '5432',
+    name: database,
+    username,
+    password,
+  });
+  const parsed = new URL(databaseUrl);
+
+  expect(parsed.protocol).toBe('postgresql:');
+  expect(parsed.hostname).toBe('postgres.internal');
+  expect(parsed.port).toBe('5432');
+  expect(decodeURIComponent(parsed.username)).toBe(username);
+  expect(decodeURIComponent(parsed.password)).toBe(password);
+  expect(decodeURIComponent(parsed.pathname.slice(1))).toBe(database);
+  expect(parsed.search).toBe('');
+  expect(parsed.hash).toBe('');
+});
+
+it('builds a production database URL from separate Railway connection variables', () => {
+  const config = loadAppConfig({
+    NODE_ENV: 'production',
+    DATABASE_HOST: 'postgres.internal',
+    DATABASE_NAME: 'paralleax',
+    DATABASE_USER: 'paralleax-user',
+    DATABASE_PASSWORD: 'password@with:reserved/chars',
+    DATABASE_PORT: '5432',
+    CORS_ORIGIN: 'https://staging.example.com',
+    REGISTRATION_MODE: 'open',
+  });
+
+  expect(config.databaseUrl).toContain('password%40with%3Areserved%2Fchars');
+});
+
+it('rejects partial database connection variables instead of using a malformed URL', () => {
+  expect(() =>
+    loadAppConfig({ NODE_ENV: 'production', DATABASE_HOST: 'postgres.internal' }),
+  ).toThrow(/must be configured together/);
+});
+
 it.each([
   [{ DATABASE_URL: 'invalid' }, 'DATABASE_URL must be a valid URL'],
   [{ DATABASE_URL: 'https://example.com' }, 'DATABASE_URL must use postgres: or postgresql:'],
@@ -175,7 +219,7 @@ it.each([
 describe('AppConfigService production requirements', () => {
   it('requires explicit external endpoints in production', () => {
     expect(() => loadAppConfig({ NODE_ENV: 'production' })).toThrow(
-      'DATABASE_URL is required in production',
+      'DATABASE_URL or complete DATABASE_* settings is required in production',
     );
     expect(() =>
       loadAppConfig({ NODE_ENV: 'production', DATABASE_URL: 'postgres://db/app' }),

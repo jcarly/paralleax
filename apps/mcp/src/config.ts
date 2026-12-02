@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -8,6 +9,12 @@ const loopbackHosts = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 
 export class ConfigurationError extends Error {
   override readonly name = 'ConfigurationError';
+}
+
+export interface ProxyBasicAuth {
+  origin: string;
+  username: string;
+  password: string;
 }
 
 /**
@@ -50,6 +57,54 @@ export function sessionFilePath(env: NodeJS.ProcessEnv = process.env): string {
 export function apiUrlFromEnvironment(env: NodeJS.ProcessEnv = process.env): URL {
   const raw = env.PARALLEAX_API_URL;
   return parseApiUrl(raw === undefined || raw === '' ? DEFAULT_API_URL : raw);
+}
+
+/**
+ * Optional HTTP Basic credentials for a protected web proxy in front of the
+ * API. The origin binding prevents credentials from being sent to a different
+ * API if a stored MCP session belongs to another host.
+ */
+export function proxyBasicAuthFromEnvironment(
+  env: NodeJS.ProcessEnv = process.env,
+): ProxyBasicAuth | undefined {
+  const credentials = proxyBasicCredentialsFromEnvironment(env);
+  if (!credentials) {
+    return undefined;
+  }
+  const apiUrl = apiUrlFromEnvironment(env);
+  return { origin: apiUrl.origin, ...credentials };
+}
+
+function proxyBasicCredentialsFromEnvironment(
+  env: NodeJS.ProcessEnv,
+): Pick<ProxyBasicAuth, 'username' | 'password'> | undefined {
+  const username = env.PARALLEAX_PROXY_BASIC_USER;
+  const password = env.PARALLEAX_PROXY_BASIC_PASSWORD;
+  const hasUsername = username !== undefined && username !== '';
+  const hasPassword = password !== undefined && password !== '';
+  if (!hasUsername && !hasPassword) {
+    return undefined;
+  }
+  if (!hasUsername || !hasPassword) {
+    throw new ConfigurationError(
+      'PARALLEAX_PROXY_BASIC_USER and PARALLEAX_PROXY_BASIC_PASSWORD must both be set',
+    );
+  }
+  if (username.includes(':') || hasControlCharacter(username + password)) {
+    throw new ConfigurationError('Paralleax proxy Basic credentials contain invalid characters');
+  }
+  return { username, password };
+}
+
+function hasControlCharacter(value: string): boolean {
+  return [...value].some((character) => {
+    const code = character.codePointAt(0) ?? 0;
+    return code < 0x20 || code === 0x7f;
+  });
+}
+
+export function proxyBasicAuthHeader(credentials: ProxyBasicAuth): string {
+  return `Basic ${Buffer.from(`${credentials.username}:${credentials.password}`).toString('base64')}`;
 }
 
 /** Joins the API base URL and an endpoint path such as `/stories`. */

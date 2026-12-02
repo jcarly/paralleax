@@ -55,7 +55,11 @@ test('Dockerfile targets share the common build while compiling only their own a
   );
   assert.match(
     dockerfile,
-    /^COPY deploy\/sentry-csp\.envsh \/docker-entrypoint\.d\/15-sentry-csp\.envsh$/m,
+    /^COPY --chmod=755 deploy\/sentry-csp\.envsh \/docker-entrypoint\.d\/15-sentry-csp\.envsh$/m,
+  );
+  assert.match(
+    dockerfile,
+    /^COPY --chmod=755 deploy\/staging-basic-auth\.envsh \/docker-entrypoint\.d\/20-staging-basic-auth\.envsh$/m,
   );
   assert.match(dockerfile, /^FROM node:\d+-alpine AS api$/m);
   assert.match(dockerfile, /^FROM nginx:alpine AS web$/m);
@@ -205,6 +209,7 @@ test('Railway web IaC uses Docker and preserves its release, region, and network
     '/scripts/check-web-bundle.mjs',
     '/deploy/nginx.conf.template',
     '/deploy/sentry-csp.envsh',
+    '/deploy/staging-basic-auth.envsh',
     '/deploy/runtime-config.jq',
   ]);
   assert.equal(configuration.deploy.healthcheckPath, '/healthz');
