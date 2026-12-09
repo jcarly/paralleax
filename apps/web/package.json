@@ -32,7 +32,7 @@
     "codemirror": "6.0.2",
     "dompurify": "^3.5.0",
     "i18next": "^26.7.1",
-    "posthog-js": "1.456.2",
+    "posthog-js": "1.450.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-i18next": "^17.1.11",

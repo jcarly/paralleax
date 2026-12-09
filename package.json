@@ -66,11 +66,11 @@
     "@sentry/node-cpu-profiler@2.4.4": true
   },
   "overrides": {
-    "@nestjs/common": "12.5.1",
-    "@nestjs/core": "12.5.1",
+    "@nestjs/common": "12.6.3",
+    "@nestjs/core": "12.6.3",
     "multer": "2.5.0",
     "proxy-addr": "2.0.8",
-    "qs": "6.16.0",
+    "qs": "6.16.1",
     "source-map-js": "1.2.2"
   },
   "dependencies": {
