@@ -322,6 +322,9 @@ objectives.
     tokens, the user row) is deleted; copies leave `pg_dump` backups when their
     retention window expires, as the privacy policy states;
   - is rehearsed once on staging before the alpha opens.
+    The current implementation gaps and staging checklist are recorded in the
+    [Account Data Requests runbook](operations/account-data-requests.md); it is
+    not yet executable for real requests and does not close this gate.
 
 ## Accessibility and Device Support
 
