@@ -853,7 +853,7 @@ jobs:
           node-version: 26
 
       - name: Download the exact candidate images that passed Production images
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: release-candidate-${{ github.run_attempt }}
           path: ${{ runner.temp }}/release-candidate

@@ -46,7 +46,7 @@ jobs:
           echo "attempt=$(jq -er '.run_attempt | numbers | select(. >= 1)' "$RUNNER_TEMP/functional-run.json")" >> "$GITHUB_OUTPUT"
 
       - name: Download the manual author journey record
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: functional-validation-${{ steps.functional.outputs.attempt }}
           run-id: ${{ inputs.validation_run_id }}
@@ -68,7 +68,7 @@ jobs:
           echo "attempt=$(jq -er '.run_attempt | numbers | select(. >= 1)' "$RUNNER_TEMP/staging-run.json")" >> "$GITHUB_OUTPUT"
 
       - name: Download automated staging evidence
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: staging-validation-${{ steps.staging.outputs.attempt }}
           run-id: ${{ steps.staging-id.outputs.run_id }}
@@ -90,7 +90,7 @@ jobs:
           echo "attempt=$(jq -er '.run_attempt | numbers | select(. >= 1)' "$RUNNER_TEMP/publication-run.json")" >> "$GITHUB_OUTPUT"
 
       - name: Download the original immutable release manifest
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: release-manifest-${{ steps.publication.outputs.attempt }}
           run-id: ${{ steps.publication-id.outputs.run_id }}
@@ -164,7 +164,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Download the verified immutable release manifest
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: verified-production-release-${{ github.run_attempt }}
           path: ${{ runner.temp }}/verified-release

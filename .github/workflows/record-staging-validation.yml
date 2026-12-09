@@ -101,7 +101,7 @@ jobs:
           echo "attempt=$(jq -er '.run_attempt | numbers | select(. >= 1)' "$RUNNER_TEMP/staging-run.json")" >> "$GITHUB_OUTPUT"
 
       - name: Download automated staging evidence
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: staging-validation-${{ steps.staging.outputs.attempt }}
           run-id: ${{ inputs.staging_run_id }}
@@ -125,7 +125,7 @@ jobs:
           echo "attempt=$(jq -er '.run_attempt | numbers | select(. >= 1)' "$RUNNER_TEMP/publication-run.json")" >> "$GITHUB_OUTPUT"
 
       - name: Download the immutable release manifest
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: release-manifest-${{ steps.publication.outputs.attempt }}
           run-id: ${{ steps.publication-id.outputs.run_id }}
@@ -223,7 +223,7 @@ jobs:
 
       - name: Download the deployment snapshot from the begin phase
         if: inputs.phase == 'complete'
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: staging-validation-start-${{ steps.validation-start.outputs.attempt }}
           run-id: ${{ inputs.validation_start_run_id }}
