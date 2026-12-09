@@ -1,6 +1,11 @@
 import type { z } from 'zod';
 import { errorBodySchema } from './api-contract.js';
-import { apiEndpoint } from './config.js';
+import {
+  apiEndpoint,
+  ConfigurationError,
+  proxyBasicAuthHeader,
+  type ProxyBasicAuth,
+} from './config.js';
 import { sessionCookieHeader } from './session-cookie.js';
 
 export interface ApiErrorInit {
@@ -33,6 +38,7 @@ export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 export interface ApiClientOptions {
   apiUrl: URL;
   sessionToken: string | undefined;
+  proxyBasicAuth?: ProxyBasicAuth;
   fetch?: FetchLike;
   timeoutMs?: number;
 }
@@ -99,6 +105,9 @@ export class ParalleaxApiClient {
   private readonly timeoutMs: number;
 
   constructor(private readonly options: ApiClientOptions) {
+    if (options.proxyBasicAuth && options.proxyBasicAuth.origin !== options.apiUrl.origin) {
+      throw new ConfigurationError('Paralleax proxy Basic credentials do not match the API origin');
+    }
     this.fetchImpl = options.fetch ?? defaultFetch;
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   }
@@ -132,6 +141,9 @@ export class ParalleaxApiClient {
       Accept: 'application/json',
       'User-Agent': USER_AGENT,
     };
+    if (this.options.proxyBasicAuth) {
+      headers.Authorization = proxyBasicAuthHeader(this.options.proxyBasicAuth);
+    }
     if (body !== undefined) {
       headers['Content-Type'] = 'application/json';
     }

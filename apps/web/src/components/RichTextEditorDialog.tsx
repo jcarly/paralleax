@@ -16,7 +16,7 @@ export function RichTextEditorDialog({
   return (
     <ModalDialog
       {...props}
-      className={`rich-text-editor-dialog${className ? ` ${className}` : ''}`}
+      className={`rich-text-editor-dialog${className !== undefined && className !== '' ? ` ${className}` : ''}`}
     />
   );
 }

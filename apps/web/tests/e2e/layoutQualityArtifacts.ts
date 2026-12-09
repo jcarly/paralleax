@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { requireValue } from '../../src/test/assertions';
 import type {
   LayoutEdgePath,
   LayoutGeometryReport,
@@ -12,96 +13,214 @@ export interface RenderedLayout {
 
 export const pathApproximationTolerance = 0.1;
 
+interface ViewportGeometry {
+  origin: { x: number; y: number };
+  scale: number;
+}
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+interface EdgeMetadata {
+  id: string;
+  connection: { id: string; source: string; target: string };
+  length: number;
+}
+
+interface PathSegment {
+  edgeId: string;
+  from: number;
+  to: number;
+  start: Point;
+  end: Point;
+  depth: number;
+}
+
+interface PathSampleRequest {
+  edgeId: string;
+  distance: number;
+}
+
 /** Read the actual renderer, independent of the algorithm used to position its nodes. */
 export async function readRenderedLayout(
   page: Page,
   connections: Array<{ id: string; source: string; target: string }>,
 ): Promise<RenderedLayout> {
-  return page.evaluate(
-    ({ connections, tolerance }) => {
-      const requireValue = <T>(value: T | null | undefined, description: string): T => {
-        if (value === null || value === undefined) {
-          throw new Error(`Expected ${description} to exist while reading the rendered layout.`);
+  const geometry = await readViewportGeometry(page);
+  const nodes = await readRenderedNodes(page, geometry);
+  const edges = await readRenderedEdges(page, connections, geometry);
+  return { nodes, edges };
+}
+
+async function readViewportGeometry(page: Page): Promise<ViewportGeometry> {
+  return page.locator('.react-flow__viewport').evaluate((viewport) => {
+    const box = viewport.getBoundingClientRect();
+    const scale = new DOMMatrix(getComputedStyle(viewport).transform).a;
+    if (!Number.isFinite(scale) || scale <= 0) {
+      throw new Error('Invalid graph viewport scale');
+    }
+    return { origin: { x: box.x, y: box.y }, scale };
+  });
+}
+
+async function readRenderedNodes(page: Page, geometry: ViewportGeometry) {
+  return page.locator('.react-flow__node').evaluateAll(
+    (elements, position) =>
+      elements.map((element) => {
+        const box = element.getBoundingClientRect();
+        const id = element.getAttribute('data-id');
+        if (id === null || id.length === 0) {
+          throw new Error('Expected rendered node identifier');
         }
-        return value;
-      };
-      const viewport = requireValue(
-        document.querySelector<HTMLElement>('.react-flow__viewport'),
-        'graph viewport',
-      );
-      const origin = viewport.getBoundingClientRect();
-      const scale = new DOMMatrix(getComputedStyle(viewport).transform).a;
-      if (!Number.isFinite(scale) || scale <= 0) {
-        throw new Error('Invalid graph viewport scale');
-      }
-      const nodes = [...document.querySelectorAll<HTMLElement>('.react-flow__node')].map(
-        (element) => {
-          const box = element.getBoundingClientRect();
-          return {
-            id: requireValue(element.dataset.id, 'rendered node identifier'),
-            x: (box.x - origin.x) / scale,
-            y: (box.y - origin.y) / scale,
-            width: box.width / scale,
-            height: box.height / scale,
-          };
-        },
-      );
-      const byId = new Map(connections.map((edge) => [edge.id, edge]));
-      const edges = [...document.querySelectorAll<SVGGElement>('.react-flow__edge')].map(
-        (element) => {
-          const id = requireValue(element.dataset.id, 'rendered edge identifier');
-          const connection = byId.get(id);
-          const path = element.querySelector<SVGPathElement>('.react-flow__edge-path');
-          if (!connection || !path) {
-            throw new Error(`Missing rendered edge metadata: ${id}`);
-          }
-          const length = path.getTotalLength();
-          const matrix = path.getScreenCTM();
-          if (!matrix || !Number.isFinite(length) || length <= 0) {
-            throw new Error(`Invalid rendered edge path: ${id}`);
-          }
-          const pointAt = (distance: number) => {
-            const point = path.getPointAtLength(distance);
-            const screen = new DOMPoint(point.x, point.y).matrixTransform(matrix);
-            return { x: (screen.x - origin.x) / scale, y: (screen.y - origin.y) / scale };
-          };
-          const first = pointAt(0);
-          const points = [first];
-          const append = (
-            from: number,
-            to: number,
-            start: { x: number; y: number },
-            end: { x: number; y: number },
-            depth: number,
-          ) => {
-            const middle = pointAt((from + to) / 2);
-            const chord = Math.hypot(end.x - start.x, end.y - start.y);
-            const deviation = chord
-              ? Math.abs(
-                  (end.x - start.x) * (start.y - middle.y) -
-                    (start.x - middle.x) * (end.y - start.y),
-                ) / chord
-              : Math.hypot(middle.x - start.x, middle.y - start.y);
-            // Arc length detects return bends even if their midpoint lies on the chord.
-            if (to - from - chord > tolerance || deviation > tolerance) {
-              if (depth >= 24) {
-                throw new Error(`Path approximation did not converge: ${id}`);
-              }
-              const half = (from + to) / 2;
-              append(from, half, start, middle, depth + 1);
-              append(half, to, middle, end, depth + 1);
-            } else {
-              points.push(end);
-            }
-          };
-          append(0, length, first, pointAt(length), 0);
-          return { ...connection, points };
-        },
-      );
-      return { nodes, edges };
-    },
-    { connections, tolerance: pathApproximationTolerance },
+        return {
+          id,
+          x: (box.x - position.origin.x) / position.scale,
+          y: (box.y - position.origin.y) / position.scale,
+          width: box.width / position.scale,
+          height: box.height / position.scale,
+        };
+      }),
+    geometry,
   );
+}
+
+async function readRenderedEdges(
+  page: Page,
+  connections: Array<{ id: string; source: string; target: string }>,
+  geometry: ViewportGeometry,
+) {
+  const metadata = await listRenderedEdges(page, connections);
+  const endpoints = await samplePathPoints(
+    page,
+    metadata.flatMap(({ id, length }) => [
+      { edgeId: id, distance: 0 },
+      { edgeId: id, distance: length },
+    ]),
+    geometry,
+  );
+  const samplesByEdge = new Map<string, Array<{ distance: number; point: Point }>>();
+  const segments = metadata.map((edge, index) => {
+    const start = requireValue(endpoints[index * 2], `start point for edge ${edge.id}`);
+    const end = requireValue(endpoints[index * 2 + 1], `end point for edge ${edge.id}`);
+    samplesByEdge.set(edge.id, [{ distance: 0, point: start }]);
+    return { edgeId: edge.id, from: 0, to: edge.length, start, end, depth: 0 };
+  });
+  let pending = segments;
+  while (pending.length > 0) {
+    const middlePoints = await samplePathPoints(
+      page,
+      pending.map(({ edgeId, from, to }) => ({ edgeId, distance: (from + to) / 2 })),
+      geometry,
+    );
+    pending = refinePathSegments(pending, middlePoints, samplesByEdge);
+  }
+  return metadata.map(({ id, connection }) => ({
+    ...connection,
+    points: requireValue(samplesByEdge.get(id), `sampled points for edge ${id}`)
+      .sort((first, second) => first.distance - second.distance)
+      .map(({ point }) => point),
+  }));
+}
+
+async function listRenderedEdges(
+  page: Page,
+  connections: Array<{ id: string; source: string; target: string }>,
+): Promise<EdgeMetadata[]> {
+  return page.locator('.react-flow__edge').evaluateAll((elements, requestedConnections) => {
+    const byId = new Map(requestedConnections.map((connection) => [connection.id, connection]));
+    const rendered: EdgeMetadata[] = [];
+    for (const element of elements) {
+      const id = element.getAttribute('data-id');
+      if (id === null || id.length === 0) {
+        throw new Error('Expected rendered edge identifier');
+      }
+      const connection = byId.get(id);
+      const path = element.querySelector('.react-flow__edge-path');
+      if (!connection || !(path instanceof SVGPathElement)) {
+        throw new Error(`Missing rendered edge metadata: ${id}`);
+      }
+      const length = path.getTotalLength();
+      if (!Number.isFinite(length) || length <= 0) {
+        throw new Error(`Invalid rendered edge path: ${id}`);
+      }
+      rendered.push({ id, connection, length });
+    }
+    return rendered;
+  }, connections);
+}
+
+async function samplePathPoints(
+  page: Page,
+  requests: PathSampleRequest[],
+  geometry: ViewportGeometry,
+): Promise<Point[]> {
+  return page.locator('.react-flow__edge').evaluateAll(
+    (elements, input) => {
+      const paths = new Map(
+        elements.map((element) => [
+          element.getAttribute('data-id'),
+          element.querySelector('.react-flow__edge-path'),
+        ]),
+      );
+      return input.requests.map(({ edgeId, distance }) => {
+        const path = paths.get(edgeId);
+        if (!(path instanceof SVGPathElement)) {
+          throw new Error(`Missing rendered edge path: ${edgeId}`);
+        }
+        const matrix = path.getScreenCTM();
+        if (!matrix) {
+          throw new Error(`Invalid rendered edge path: ${edgeId}`);
+        }
+        const local = path.getPointAtLength(distance);
+        const screen = new DOMPoint(local.x, local.y).matrixTransform(matrix);
+        return {
+          x: (screen.x - input.geometry.origin.x) / input.geometry.scale,
+          y: (screen.y - input.geometry.origin.y) / input.geometry.scale,
+        };
+      });
+    },
+    { requests, geometry },
+  );
+}
+
+function refinePathSegments(
+  segments: PathSegment[],
+  midpoints: Point[],
+  samplesByEdge: Map<string, Array<{ distance: number; point: Point }>>,
+) {
+  const pending: PathSegment[] = [];
+  for (const [index, segment] of segments.entries()) {
+    const midpoint = requireValue(midpoints[index], `midpoint for edge ${segment.edgeId}`);
+    if (shouldSplitPathSegment(segment, midpoint)) {
+      if (segment.depth >= 24) {
+        throw new Error(`Path approximation did not converge: ${segment.edgeId}`);
+      }
+      const half = (segment.from + segment.to) / 2;
+      pending.push(
+        { ...segment, from: half, start: midpoint, depth: segment.depth + 1 },
+        { ...segment, to: half, end: midpoint, depth: segment.depth + 1 },
+      );
+    } else {
+      const samples = requireValue(
+        samplesByEdge.get(segment.edgeId),
+        `samples for ${segment.edgeId}`,
+      );
+      samples.push({ distance: segment.to, point: segment.end });
+    }
+  }
+  return pending;
+}
+
+function shouldSplitPathSegment({ from, to, start, end }: PathSegment, middle: Point) {
+  const chord = Math.hypot(end.x - start.x, end.y - start.y);
+  const deviation = chord
+    ? Math.abs(
+        (end.x - start.x) * (start.y - middle.y) - (start.x - middle.x) * (end.y - start.y),
+      ) / chord
+    : Math.hypot(middle.x - start.x, middle.y - start.y);
+  return to - from - chord > pathApproximationTolerance || deviation > pathApproximationTolerance;
 }
 
 export function summarizeLayout(report: LayoutGeometryReport) {

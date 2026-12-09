@@ -1,5 +1,5 @@
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { MouseEvent } from 'react';
 import type { StatValue } from '@paralleax/shared';
 import { renderReaderRichText, type ConditionalTextState } from './richTextProjection';
 
@@ -12,8 +12,11 @@ function getInteractionLinkClickHandler(
   if (!interactionLinksInteractive) {
     return undefined;
   }
-  return (event: MouseEvent<HTMLDivElement>) => {
-    const link = (event.target as HTMLElement).closest<HTMLButtonElement>(
+  return (event: globalThis.MouseEvent) => {
+    if (!(event.target instanceof Element)) {
+      return;
+    }
+    const link = event.target.closest<HTMLButtonElement>(
       'button[data-interaction-link-target], button[data-conditional-text-link]',
     );
     if (!link || link.disabled) {
@@ -23,6 +26,26 @@ function getInteractionLinkClickHandler(
       link.dataset.interactionLinkTarget ?? link.dataset.conditionalTextLink ?? '',
     );
   };
+}
+
+function useInteractionLinkClick(
+  contentRef: React.RefObject<HTMLDivElement | null>,
+  onInteractionLinkClick: ((interactionId: string) => void) | undefined,
+  interactionLinksInteractive: boolean,
+) {
+  const handleClick = getInteractionLinkClickHandler(
+    onInteractionLinkClick,
+    interactionLinksInteractive,
+  );
+  useEffect(() => {
+    const content = contentRef.current;
+    if (content && handleClick) {
+      content.addEventListener('click', handleClick);
+      return () => {
+        content.removeEventListener('click', handleClick);
+      };
+    }
+  }, [contentRef, handleClick]);
 }
 
 export function RichTextContent({
@@ -45,22 +68,26 @@ export function RichTextContent({
   interactionLinksInteractive?: boolean;
 }) {
   const { t } = useTranslation();
+  const contentRef = useRef<HTMLDivElement>(null);
+  useInteractionLinkClick(contentRef, onInteractionLinkClick, interactionLinksInteractive);
+
+  /* eslint-disable @eslint-react/dom-no-dangerously-set-innerhtml -- This single rich-text sink receives DOMPurify-sanitized markup with an iframe host allow-list; React has no equivalent renderer for the supported rich-text/media markup. */
   return (
     <div
+      ref={contentRef}
       className={className}
-      // Content is sanitized immediately above and again by the API before persistence.
       dangerouslySetInnerHTML={{
-        __html: renderReaderRichText(
+        __html: renderReaderRichText({
           html,
           conditionalTextState,
           conditionalTextBlockState,
-          t('player.unavailable'),
+          unavailableMessage: t('player.unavailable'),
           statValues,
           itemStatValues,
           interactionLinksInteractive,
-        ),
+        }),
       }}
-      onClick={getInteractionLinkClickHandler(onInteractionLinkClick, interactionLinksInteractive)}
     />
   );
+  /* eslint-enable @eslint-react/dom-no-dangerously-set-innerhtml */
 }

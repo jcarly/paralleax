@@ -32,15 +32,12 @@ export function ModalDialog({
   const hasClassName = className !== undefined && className !== '';
 
   return (
-    <ModalPortal>
-      <div
-        className="modal-dialog-backdrop"
-        role="presentation"
-        onKeyDown={(event) => {
-          handleModalDialogKeyDown(event, onCancel);
-        }}
-        onMouseDown={cancelOnBackdrop}
-      >
+    <ModalPortal
+      onDialogKeyDown={(event) => {
+        handleModalDialogKeyDown(event, onCancel);
+      }}
+    >
+      <div className="modal-dialog-backdrop" role="presentation" onMouseDown={cancelOnBackdrop}>
         <section
           aria-describedby={descriptionId}
           aria-labelledby={titleId}

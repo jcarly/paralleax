@@ -33,7 +33,7 @@ export function getGroupDropInput(
   const siblings = groups.filter(
     (candidate) => candidate.parentGroupId === group.parentGroupId && candidate.id !== sourceId,
   );
-  const nextSibling = siblings[siblings.indexOf(group) + 1];
+  const nextSibling = siblings.slice(siblings.indexOf(group) + 1).at(0);
   return {
     parentGroupId: group.parentGroupId ?? null,
     beforeGroupId: target.position === 'before' ? group.id : (nextSibling?.id ?? null),

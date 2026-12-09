@@ -17,7 +17,7 @@ export function captureActiveTextSelection():
 }
 
 function captureRangeSelection(selection: Selection | null) {
-  if (!selection || selection.rangeCount !== 1 || selection.isCollapsed) {
+  if (selection?.rangeCount !== 1 || selection.isCollapsed) {
     return undefined;
   }
   return captureDomRange(selection.getRangeAt(0));
@@ -65,7 +65,7 @@ function captureEditableSelection(
   selection: Selection | null,
   field: CommentTextField,
 ) {
-  if (!selection || selection.rangeCount !== 1 || selection.isCollapsed) {
+  if (selection?.rangeCount !== 1 || selection.isCollapsed) {
     return undefined;
   }
   const range = selection.getRangeAt(0);
@@ -120,18 +120,30 @@ function scanCommentableOffset(node: Node, scan: OffsetScan): boolean {
     scan.result = localCommentableOffset(node, scan.offset, scan.length);
     return true;
   }
+  return scanCommentableNode(node, scan);
+}
+
+function scanCommentableNode(node: Node, scan: OffsetScan): boolean {
   if (isCommentValue(node)) {
-    if (node.contains(scan.container)) {
-      scan.result = scan.length + (scan.offset > 0 ? commentableText(node).length : 0);
-      return true;
-    }
-    scan.length += commentableText(node).length;
-    return false;
+    return scanCommentValue(node, scan);
   }
   if (node.nodeType === Node.TEXT_NODE) {
     scan.length += node.textContent?.length ?? 0;
     return false;
   }
+  return scanCommentableChildren(node, scan);
+}
+
+function scanCommentValue(node: HTMLElement, scan: OffsetScan): boolean {
+  if (node.contains(scan.container)) {
+    scan.result = scan.length + (scan.offset > 0 ? commentableText(node).length : 0);
+    return true;
+  }
+  scan.length += commentableText(node).length;
+  return false;
+}
+
+function scanCommentableChildren(node: Node, scan: OffsetScan): boolean {
   for (const child of Array.from(node.childNodes)) {
     if (scanCommentableOffset(child, scan)) {
       return true;

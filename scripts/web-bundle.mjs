@@ -47,32 +47,7 @@ export function analyzeWebBundle(manifest, compressedAssetBytes) {
   const editor = collectStaticBundleAssets(manifest, editorKey);
   const player = collectStaticBundleAssets(manifest, playerKey);
 
-  assert.equal(
-    manifest[editorKey].isDynamicEntry,
-    true,
-    'Story Editor must remain a dynamic entry.',
-  );
-  assert.equal(
-    manifest[playerKey].isDynamicEntry,
-    true,
-    'Story Player must remain a dynamic entry.',
-  );
-  assert.ok(
-    entry.dynamicImports?.includes(editorKey),
-    'The application entry must dynamically import Story Editor.',
-  );
-  assert.ok(
-    entry.dynamicImports?.includes(playerKey),
-    'The application entry must dynamically import Story Player.',
-  );
-  assert.ok(
-    !initial.chunkKeys.has(editorKey),
-    'Story Editor was pulled into the initial chunk graph.',
-  );
-  assert.ok(
-    !initial.chunkKeys.has(playerKey),
-    'Story Player was pulled into the initial chunk graph.',
-  );
+  assertRouteChunksRemainLazy({ manifest, entry, editorKey, playerKey, initial });
 
   const editorIncrementalAssets = difference(editor.assets, initial.assets);
   const playerIncrementalAssets = difference(player.assets, initial.assets);
@@ -92,6 +67,20 @@ export function analyzeWebBundle(manifest, compressedAssetBytes) {
       playerIncremental: [...playerIncrementalAssets].sort(),
     },
   };
+}
+
+function assertRouteChunksRemainLazy({ manifest, entry, editorKey, playerKey, initial }) {
+  for (const [route, key] of [
+    ['Story Editor', editorKey],
+    ['Story Player', playerKey],
+  ]) {
+    assert.equal(manifest[key].isDynamicEntry, true, route + ' must remain a dynamic entry.');
+    assert.ok(
+      entry.dynamicImports?.includes(key),
+      'The application entry must dynamically import ' + route + '.',
+    );
+    assert.ok(!initial.chunkKeys.has(key), route + ' was pulled into the initial chunk graph.');
+  }
 }
 
 export function assertWebBundleBudgets(metrics, budgets = WEB_BUNDLE_BUDGETS) {

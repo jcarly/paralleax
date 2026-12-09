@@ -17,23 +17,9 @@ type VisibleChoice = {
 };
 
 type InteractionTitlePatch = Pick<Interaction, 'title'>;
+type ChoiceLabel = ReturnType<typeof choiceLabelForDisplay>;
 
-export function PlayerChoices({
-  choices,
-  editingChoiceId,
-  editingChoiceInputRef,
-  isSimulationMode,
-  forceUnavailableOptions,
-  journeyLength,
-  currentStepStartedAt,
-  story,
-  currentInteractionId,
-  showEnding,
-  onChoose,
-  onPatchInteraction,
-  onSaveChoiceTitle,
-  onAddOption,
-}: {
+type PlayerChoicesProps = {
   choices: VisibleChoice[];
   editingChoiceId?: string;
   editingChoiceInputRef: Ref<HTMLInputElement>;
@@ -48,107 +34,282 @@ export function PlayerChoices({
   onPatchInteraction: (interactionId: string, patch: InteractionTitlePatch) => void;
   onSaveChoiceTitle: (interaction: Interaction, title: string) => void | Promise<void>;
   onAddOption: () => void | Promise<void>;
-}) {
-  const { t } = useTranslation();
+};
 
+export function PlayerChoices(props: PlayerChoicesProps) {
+  const { choices, isSimulationMode, onAddOption, showEnding } = props;
   return (
     <div className="choices">
-      {choices.map(({ interaction, available, timerState, unavailableReason }, index) => {
-        const choiceLabel = choiceLabelForDisplay(
-          interaction,
-          { index, count: choices.length, start: currentInteractionId === undefined },
-          t,
-          isSimulationMode ? 'author' : 'reader',
-        );
-        return (
-          <div className="choice-row" key={interaction.id}>
-            {timerState ? (
-              <ChoiceTimerBar
-                key={`${journeyLength}:${interaction.id}:${timerState.triggerId}:${currentStepStartedAt ?? ''}`}
-                timer={timerState}
-              />
-            ) : null}
-            {editingChoiceId === interaction.id ? (
-              <>
-                {/* eslint-disable-next-line design-system/require-shared-form-control -- Simulation choice-title editing keeps its narrative control styling */}
-                <input
-                  ref={editingChoiceInputRef}
-                  className="choice-title-input"
-                  aria-label={t('player.newOptionTitle')}
-                  placeholder={
-                    choiceLabel.needsLabel ? '' : interactionTitlePlaceholder(interaction, t)
-                  }
-                  aria-invalid={choiceLabel.needsLabel ? true : undefined}
-                  value={interaction.title}
-                  onChange={(event) => {
-                    onPatchInteraction(interaction.id, { title: event.target.value });
-                  }}
-                  onBlur={(event) => void onSaveChoiceTitle(interaction, event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault();
-                      event.currentTarget.blur();
-                    }
-                  }}
-                />
-              </>
-            ) : (
-              <button
-                className={`choice ${available ? 'available' : 'unavailable'} ${isSimulationMode && !available && forceUnavailableOptions ? 'forced' : ''}${choiceLabel.needsLabel ? ' choice-label-error' : ''}`}
-                disabled={isSimulationMode && !available && !forceUnavailableOptions}
-                onClick={() => {
-                  onChoose(interaction);
-                }}
-                title={
-                  available
-                    ? getConditionSummary(story, interaction, currentInteractionId ?? null, t)
-                    : (unavailableReason ?? t('player.unavailable'))
-                }
-              >
-                <span className="choice-copy">
-                  <strong className={choiceLabel.authored ? undefined : 'choice-label-fallback'}>
-                    {choiceLabel.label}
-                  </strong>
-                  {isSimulationMode && !available ? (
-                    <small>
-                      {unavailableReason ?? t('player.unavailable')}
-                      {forceUnavailableOptions ? t('player.forced') : ''}
-                    </small>
-                  ) : null}
-                </span>
-                {choiceLabel.needsLabel ? <ChoiceLabelErrorIcon /> : null}
-                <span className="choice-arrow" aria-hidden="true">
-                  →
-                </span>
-              </button>
-            )}
-          </div>
-        );
+      {choices.map((choice, index) => (
+        <PlayerChoiceRow key={choice.interaction.id} {...props} choice={choice} index={index} />
+      ))}
+      {isSimulationMode ? <AddOptionButton onAddOption={onAddOption} /> : null}
+      {showEnding ? <ChoiceEnding /> : null}
+    </div>
+  );
+}
+
+type PlayerChoiceRowProps = PlayerChoicesProps & { choice: VisibleChoice; index: number };
+
+function PlayerChoiceRow(props: PlayerChoiceRowProps) {
+  const { choice, index } = props;
+  const { t } = useTranslation();
+  const { interaction, available, timerState, unavailableReason } = choice;
+  const choiceLabel = choiceLabelForDisplay(
+    interaction,
+    { index, count: props.choices.length, start: props.currentInteractionId === undefined },
+    t,
+    props.isSimulationMode ? 'author' : 'reader',
+  );
+  return (
+    <div className="choice-row">
+      {timerState ? (
+        <ChoiceCountdownTimer
+          timer={timerState}
+          journeyLength={props.journeyLength}
+          interactionId={interaction.id}
+          currentStepStartedAt={props.currentStepStartedAt}
+        />
+      ) : null}
+      {props.editingChoiceId === interaction.id ? (
+        <ChoiceTitleInput
+          inputRef={props.editingChoiceInputRef}
+          interaction={interaction}
+          choiceLabel={choiceLabel}
+          onPatchInteraction={props.onPatchInteraction}
+          onSaveChoiceTitle={props.onSaveChoiceTitle}
+        />
+      ) : (
+        <ChoiceButton
+          interaction={interaction}
+          choiceLabel={choiceLabel}
+          available={available}
+          unavailableReason={unavailableReason}
+          isSimulationMode={props.isSimulationMode}
+          forceUnavailableOptions={props.forceUnavailableOptions}
+          story={props.story}
+          currentInteractionId={props.currentInteractionId}
+          onChoose={props.onChoose}
+        />
+      )}
+    </div>
+  );
+}
+
+function ChoiceCountdownTimer({
+  timer,
+  journeyLength,
+  interactionId,
+  currentStepStartedAt,
+}: {
+  timer: TriggerTimerResult;
+  journeyLength: number;
+  interactionId: string;
+  currentStepStartedAt?: string;
+}) {
+  return (
+    <ChoiceTimerBar
+      key={`${journeyLength}:${interactionId}:${timer.triggerId}:${currentStepStartedAt ?? ''}`}
+      timer={timer}
+    />
+  );
+}
+
+function ChoiceTitleInput({
+  inputRef,
+  interaction,
+  choiceLabel,
+  onPatchInteraction,
+  onSaveChoiceTitle,
+}: {
+  inputRef: Ref<HTMLInputElement>;
+  interaction: Interaction;
+  choiceLabel: ChoiceLabel;
+  onPatchInteraction: PlayerChoicesProps['onPatchInteraction'];
+  onSaveChoiceTitle: PlayerChoicesProps['onSaveChoiceTitle'];
+}) {
+  const { t } = useTranslation();
+  return (
+    // eslint-disable-next-line design-system/require-shared-form-control -- Simulation choice-title editing keeps its narrative control styling
+    <input
+      ref={inputRef}
+      className="choice-title-input"
+      aria-label={t('player.newOptionTitle')}
+      placeholder={choiceLabel.needsLabel ? '' : interactionTitlePlaceholder(interaction, t)}
+      aria-invalid={choiceLabel.needsLabel ? true : undefined}
+      value={interaction.title}
+      onChange={(event) => {
+        onPatchInteraction(interaction.id, { title: event.target.value });
+      }}
+      onBlur={(event) => void onSaveChoiceTitle(interaction, event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          event.currentTarget.blur();
+        }
+      }}
+    />
+  );
+}
+
+type ChoiceButtonProps = {
+  interaction: Interaction;
+  choiceLabel: ChoiceLabel;
+  available: boolean;
+  unavailableReason?: string;
+  isSimulationMode: boolean;
+  forceUnavailableOptions: boolean;
+  story: Story;
+  currentInteractionId?: string;
+  onChoose: PlayerChoicesProps['onChoose'];
+};
+
+function ChoiceButton(props: ChoiceButtonProps) {
+  const {
+    interaction,
+    choiceLabel,
+    available,
+    unavailableReason,
+    isSimulationMode,
+    forceUnavailableOptions,
+    story,
+    currentInteractionId,
+    onChoose,
+  } = props;
+  const { t } = useTranslation();
+  return (
+    <button
+      className={getChoiceButtonClassName(
+        available,
+        isSimulationMode,
+        forceUnavailableOptions,
+        choiceLabel,
+      )}
+      disabled={isChoiceButtonDisabled(available, isSimulationMode, forceUnavailableOptions)}
+      onClick={() => {
+        onChoose(interaction);
+      }}
+      title={getChoiceButtonTitle({
+        available,
+        story,
+        interaction,
+        currentInteractionId,
+        unavailableReason,
+        translate: t,
       })}
-      {isSimulationMode ? (
-        <button
-          className="choice add-option"
-          aria-label={t('player.addOption')}
-          onClick={() => void onAddOption()}
-        >
-          <span className="choice-copy">
-            <strong>{t('player.addOption')}</strong>
-            <small>{t('player.addOptionHelp')}</small>
-          </span>
-          <span className="choice-arrow" aria-hidden="true">
-            ＋
-          </span>
-        </button>
+    >
+      <ChoiceButtonCopy
+        choiceLabel={choiceLabel}
+        isSimulationMode={isSimulationMode}
+        available={available}
+        forceUnavailableOptions={forceUnavailableOptions}
+        unavailableReason={unavailableReason}
+      />
+      {choiceLabel.needsLabel ? <ChoiceLabelErrorIcon /> : null}
+      <span className="choice-arrow" aria-hidden="true">
+        →
+      </span>
+    </button>
+  );
+}
+
+function getChoiceButtonClassName(
+  available: boolean,
+  isSimulationMode: boolean,
+  forceUnavailableOptions: boolean,
+  choiceLabel: ChoiceLabel,
+) {
+  const availabilityClass = available ? 'available' : 'unavailable';
+  const forcedClass = isSimulationMode && !available && forceUnavailableOptions ? 'forced' : '';
+  const labelClass = choiceLabel.needsLabel ? ' choice-label-error' : '';
+  return `choice ${availabilityClass} ${forcedClass}${labelClass}`;
+}
+
+function isChoiceButtonDisabled(
+  available: boolean,
+  isSimulationMode: boolean,
+  forceUnavailableOptions: boolean,
+) {
+  return isSimulationMode && !available && !forceUnavailableOptions;
+}
+
+function getChoiceButtonTitle({
+  available,
+  story,
+  interaction,
+  currentInteractionId,
+  unavailableReason,
+  translate,
+}: {
+  available: boolean;
+  story: Story;
+  interaction: Interaction;
+  currentInteractionId?: string;
+  unavailableReason?: string;
+  translate: ReturnType<typeof useTranslation>['t'];
+}) {
+  return available
+    ? getConditionSummary(story, interaction, currentInteractionId ?? null, translate)
+    : (unavailableReason ?? translate('player.unavailable'));
+}
+
+function ChoiceButtonCopy({
+  choiceLabel,
+  isSimulationMode,
+  available,
+  forceUnavailableOptions,
+  unavailableReason,
+}: {
+  choiceLabel: ChoiceLabel;
+  isSimulationMode: boolean;
+  available: boolean;
+  forceUnavailableOptions: boolean;
+  unavailableReason?: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <span className="choice-copy">
+      <strong className={choiceLabel.authored ? undefined : 'choice-label-fallback'}>
+        {choiceLabel.label}
+      </strong>
+      {isSimulationMode && !available ? (
+        <small>
+          {unavailableReason ?? t('player.unavailable')}
+          {forceUnavailableOptions ? t('player.forced') : ''}
+        </small>
       ) : null}
-      {showEnding ? (
-        <div className="ending">
-          <span aria-hidden="true">◇</span>
-          <div>
-            <b>{t('player.branchEnd')}</b>
-            <p>{t('player.branchEndHelp')}</p>
-          </div>
-        </div>
-      ) : null}
+    </span>
+  );
+}
+
+function AddOptionButton({ onAddOption }: { onAddOption: PlayerChoicesProps['onAddOption'] }) {
+  const { t } = useTranslation();
+  return (
+    <button
+      className="choice add-option"
+      aria-label={t('player.addOption')}
+      onClick={() => void onAddOption()}
+    >
+      <span className="choice-copy">
+        <strong>{t('player.addOption')}</strong>
+        <small>{t('player.addOptionHelp')}</small>
+      </span>
+      <span className="choice-arrow" aria-hidden="true">
+        ＋
+      </span>
+    </button>
+  );
+}
+
+function ChoiceEnding() {
+  const { t } = useTranslation();
+  return (
+    <div className="ending">
+      <span aria-hidden="true">◇</span>
+      <div>
+        <b>{t('player.branchEnd')}</b>
+        <p>{t('player.branchEndHelp')}</p>
+      </div>
     </div>
   );
 }

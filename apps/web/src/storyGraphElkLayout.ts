@@ -67,7 +67,7 @@ export async function computeStoryGraphElkLayout(
   }
 
   const scope: StoryGraphLayoutScope = options.scope ?? { kind: 'all' };
-  if (scope.kind === 'selection' && scope.targets.length === 0) {
+  if (isEmptyLayoutScope(scope)) {
     return {
       interactionUpdates: [],
       triggerUpdates: [],
@@ -75,69 +75,7 @@ export async function computeStoryGraphElkLayout(
     };
   }
 
-  const vertices: ElkLayoutVertex[] = [];
-  const edges: ElkExtendedEdge[] = [];
-
-  const knownInteractionIds = new Set(story.interactions.map(({ id }) => id));
-
-  for (const interaction of story.interactions) {
-    const measured = options.interactionSizes?.get(interaction.id);
-
-    const width =
-      measured?.width && measured.width > 0 ? Math.ceil(measured.width) : interactionNodeWidth;
-
-    const height =
-      measured?.height && measured.height > 0 ? Math.ceil(measured.height) : interactionNodeHeight;
-
-    vertices.push({
-      key: interactionKey(interaction.id),
-      nodeId: interaction.id,
-      kind: 'interaction',
-      interactionId: interaction.id,
-      width,
-      height,
-      layoutWidth: width,
-      layoutHeight: height,
-    });
-  }
-
-  for (const target of story.interactions) {
-    for (const group of getLinkedTriggerGroups(target)) {
-      const triggerKey = getTriggerKey(target.id, group.primaryTrigger.id);
-
-      const triggerNodeId = getTriggerNodeId(target.id, group.primaryTrigger.id);
-
-      vertices.push({
-        key: triggerKey,
-        nodeId: getTriggerNodeId(target.id, group.primaryTrigger.id),
-        kind: 'trigger',
-        interactionId: target.id,
-        triggerIds: group.triggers.map(({ id }) => id),
-        width: triggerNodeSize,
-        height: triggerNodeSize,
-        layoutWidth: triggerNodeSize,
-        layoutHeight: triggerNodeSize,
-      });
-
-      for (const inputId of group.inputInteractionIds) {
-        if (!knownInteractionIds.has(inputId)) {
-          continue;
-        }
-
-        edges.push({
-          id: `${triggerNodeId}-${inputId}`,
-          sources: [`${interactionKey(inputId)}:output`],
-          targets: [triggerKey],
-        });
-      }
-
-      edges.push({
-        id: `${triggerNodeId}-output`,
-        sources: [triggerKey],
-        targets: [`${interactionKey(target.id)}:input`],
-      });
-    }
-  }
+  const { vertices, edges } = createElkLayoutInput(story, options);
 
   // elkjs' bundled synchronous engine recursively traverses layered graphs. At
   // this size a simple 2,000-interaction chain can both exceed the editor budget
@@ -146,77 +84,10 @@ export async function computeStoryGraphElkLayout(
     return computeLegacyStoryGraphLayout(story, scope, options);
   }
 
-  const elk = await getElk();
-
   let result: ElkNode;
-
   try {
-    result = await elk.layout({
-      id: 'root',
-
-      layoutOptions: {
-        'elk.algorithm': 'layered',
-
-        // IMPORTANT : ton interface actuelle est verticale.
-        'elk.direction': 'DOWN',
-
-        'elk.edgeRouting': 'ORTHOGONAL',
-
-        // Équivalents approximatifs de tes constantes actuelles.
-        'elk.spacing.nodeNode': '140',
-        'elk.layered.spacing.nodeNodeBetweenLayers': '120',
-
-        'elk.separateConnectedComponents': 'true',
-        'elk.spacing.componentComponent': '260',
-
-        'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
-        'elk.layered.nodePlacement.favorStraightEdges': 'true',
-      },
-
-      children: vertices.map((vertex): ElkNode => {
-        const width = vertex.layoutWidth;
-        const height = vertex.layoutHeight;
-
-        const node: ElkNode = {
-          id: vertex.key,
-          width,
-          height,
-        };
-
-        if (vertex.kind === 'interaction') {
-          node.layoutOptions = {
-            'elk.portConstraints': 'FIXED_POS',
-          };
-
-          node.ports = [
-            {
-              id: `${vertex.key}:input`,
-              x: width / 2,
-              y: 0,
-              width: 0,
-              height: 0,
-              layoutOptions: {
-                'elk.port.side': 'NORTH',
-              },
-            },
-            {
-              id: `${vertex.key}:output`,
-              x: width / 2,
-              y: height,
-              width: 0,
-              height: 0,
-              layoutOptions: {
-                'elk.port.side': 'SOUTH',
-              },
-            },
-          ];
-        }
-
-        return node;
-      }),
-
-      edges,
-    });
+    const elk = await getElk();
+    result = await layoutWithElk(elk, vertices, edges);
   } catch (error) {
     if (!isElkStackOverflow(error)) {
       throw error;
@@ -225,36 +96,9 @@ export async function computeStoryGraphElkLayout(
     return computeLegacyStoryGraphLayout(story, scope, options);
   }
 
-  const verticesByKey = new Map(vertices.map((vertex) => [vertex.key, vertex]));
-  const elkPositions = new Map<string, Position>();
-
-  for (const child of result.children ?? []) {
-    if (typeof child.x !== 'number' || typeof child.y !== 'number') {
-      continue;
-    }
-
-    const vertex = verticesByKey.get(child.id);
-    if (!vertex) {
-      continue;
-    }
-
-    elkPositions.set(vertex.key, {
-      x: child.x,
-      y: child.y,
-    });
-  }
-
-  // L'ancien layout conserve globalement l'origine du graphe.
-  // On reproduit ce comportement pour éviter que "Organize"
-  // fasse sauter tout le scénario vers (0, 0).
-  const interactionVertices = vertices.filter((vertex) => vertex.kind === 'interaction');
-
-  const layoutInteractionPositions = interactionVertices.flatMap((vertex) => {
-    const position = elkPositions.get(vertex.key);
-    return position ? [position] : [];
-  });
-
-  if (layoutInteractionPositions.length === 0) {
+  const elkPositions = readElkPositions(vertices, result);
+  const offset = getStoryLayoutOffset(story, vertices, elkPositions);
+  if (offset === null) {
     return {
       interactionUpdates: [],
       triggerUpdates: [],
@@ -262,56 +106,241 @@ export async function computeStoryGraphElkLayout(
     };
   }
 
-  const currentOrigin = {
-    x: Math.min(...story.interactions.map(({ position }) => position.x)),
-    y: Math.min(...story.interactions.map(({ position }) => position.y)),
-  };
-
-  const elkOrigin = {
-    x: Math.min(...layoutInteractionPositions.map(({ x }) => x)),
-    y: Math.min(...layoutInteractionPositions.map(({ y }) => y)),
-  };
-
-  const offset = {
-    x: currentOrigin.x - elkOrigin.x,
-    y: currentOrigin.y - elkOrigin.y,
-  };
-
-  const edgeRoutes = new Map<string, readonly { x: number; y: number }[]>();
-
-  for (const edge of result.edges ?? []) {
-    const section = edge.sections?.[0];
-
-    if (!section?.startPoint || !section.endPoint) {
-      continue;
-    }
-
-    const points = [section.startPoint, ...(section.bendPoints ?? []), section.endPoint].map(
-      (point) => ({
-        x: Math.round(point.x + offset.x),
-        y: Math.round(point.y + offset.y),
-      }),
-    );
-
-    if (points.length >= 2) {
-      edgeRoutes.set(edge.id, points);
-    }
-  }
-
-  const positions = new Map(
-    [...elkPositions].map(([key, position]) => [
-      key,
-      {
-        x: Math.round(position.x + offset.x),
-        y: Math.round(position.y + offset.y),
-      },
-    ]),
-  );
+  const edgeRoutes = getElkEdgeRoutes(result, offset);
+  const positions = translatePositions(elkPositions, offset);
 
   return {
     ...projectStoryGraphLayoutScope(story, scope, positions, options),
     ...(scope.kind === 'all' ? { edgeRoutes } : {}),
   };
+}
+
+function isEmptyLayoutScope(scope: StoryGraphLayoutScope) {
+  return scope.kind === 'selection' && scope.targets.length === 0;
+}
+
+function createElkLayoutInput(story: Story, options: StoryGraphElkLayoutOptions) {
+  const knownInteractionIds = new Set(story.interactions.map(({ id }) => id));
+  const vertices = story.interactions.map((interaction) => {
+    const measured = options.interactionSizes?.get(interaction.id);
+    const width =
+      measured?.width !== undefined && measured.width > 0
+        ? Math.ceil(measured.width)
+        : interactionNodeWidth;
+    const height =
+      measured?.height !== undefined && measured.height > 0
+        ? Math.ceil(measured.height)
+        : interactionNodeHeight;
+    return {
+      key: interactionKey(interaction.id),
+      nodeId: interaction.id,
+      kind: 'interaction' as const,
+      interactionId: interaction.id,
+      width,
+      height,
+      layoutWidth: width,
+      layoutHeight: height,
+    };
+  });
+  const triggerInput = createTriggerLayoutInput(story, knownInteractionIds);
+  return { vertices: [...vertices, ...triggerInput.vertices], edges: triggerInput.edges };
+}
+
+function createTriggerLayoutInput(story: Story, knownInteractionIds: ReadonlySet<string>) {
+  const vertices: ElkLayoutVertex[] = [];
+  const edges: ElkExtendedEdge[] = [];
+  for (const target of story.interactions) {
+    for (const group of getLinkedTriggerGroups(target)) {
+      const triggerKey = getTriggerKey(target.id, group.primaryTrigger.id);
+      const triggerNodeId = getTriggerNodeId(target.id, group.primaryTrigger.id);
+      vertices.push(
+        createTriggerVertex(
+          target.id,
+          group.triggers.map(({ id }) => id),
+          triggerKey,
+          triggerNodeId,
+        ),
+      );
+      edges.push(
+        ...createTriggerInputEdges(
+          triggerNodeId,
+          triggerKey,
+          group.inputInteractionIds,
+          knownInteractionIds,
+        ),
+      );
+      edges.push({
+        id: `${triggerNodeId}-output`,
+        sources: [triggerKey],
+        targets: [`${interactionKey(target.id)}:input`],
+      });
+    }
+  }
+  return { vertices, edges };
+}
+
+function createTriggerVertex(
+  interactionId: string,
+  triggerIds: string[],
+  key: string,
+  nodeId: string,
+): ElkLayoutVertex {
+  return {
+    key,
+    nodeId,
+    kind: 'trigger',
+    interactionId,
+    triggerIds,
+    width: triggerNodeSize,
+    height: triggerNodeSize,
+    layoutWidth: triggerNodeSize,
+    layoutHeight: triggerNodeSize,
+  };
+}
+
+function createTriggerInputEdges(
+  triggerNodeId: string,
+  triggerKey: string,
+  inputInteractionIds: readonly string[],
+  knownInteractionIds: ReadonlySet<string>,
+): ElkExtendedEdge[] {
+  return inputInteractionIds.flatMap((inputId) => {
+    if (!knownInteractionIds.has(inputId)) {
+      return [];
+    }
+    return [
+      {
+        id: `${triggerNodeId}-${inputId}`,
+        sources: [`${interactionKey(inputId)}:output`],
+        targets: [triggerKey],
+      },
+    ];
+  });
+}
+
+function layoutWithElk(
+  elk: Awaited<ReturnType<typeof getElk>>,
+  vertices: ElkLayoutVertex[],
+  edges: ElkExtendedEdge[],
+) {
+  return elk.layout({
+    id: 'root',
+    layoutOptions: {
+      'elk.algorithm': 'layered',
+      'elk.direction': 'DOWN',
+      'elk.edgeRouting': 'ORTHOGONAL',
+      'elk.spacing.nodeNode': '140',
+      'elk.layered.spacing.nodeNodeBetweenLayers': '120',
+      'elk.separateConnectedComponents': 'true',
+      'elk.spacing.componentComponent': '260',
+      'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
+      'elk.layered.nodePlacement.favorStraightEdges': 'true',
+    },
+    children: vertices.map(createElkNode),
+    edges,
+  });
+}
+
+function createElkNode(vertex: ElkLayoutVertex): ElkNode {
+  const node: ElkNode = {
+    id: vertex.key,
+    width: vertex.layoutWidth,
+    height: vertex.layoutHeight,
+  };
+  if (vertex.kind === 'interaction') {
+    node.layoutOptions = { 'elk.portConstraints': 'FIXED_POS' };
+    node.ports = createInteractionPorts(vertex);
+  }
+  return node;
+}
+
+function createInteractionPorts(vertex: ElkLayoutVertex) {
+  return [
+    createInteractionPort(`${vertex.key}:input`, vertex.layoutWidth / 2, 0, 'NORTH'),
+    createInteractionPort(
+      `${vertex.key}:output`,
+      vertex.layoutWidth / 2,
+      vertex.layoutHeight,
+      'SOUTH',
+    ),
+  ];
+}
+
+function createInteractionPort(id: string, x: number, y: number, side: 'NORTH' | 'SOUTH') {
+  return {
+    id,
+    x,
+    y,
+    width: 0,
+    height: 0,
+    layoutOptions: { 'elk.port.side': side },
+  };
+}
+
+function readElkPositions(vertices: ElkLayoutVertex[], result: ElkNode) {
+  const verticesByKey = new Map(vertices.map((vertex) => [vertex.key, vertex]));
+  const positions = new Map<string, Position>();
+  for (const child of result.children ?? []) {
+    if (typeof child.x !== 'number' || typeof child.y !== 'number') {
+      continue;
+    }
+    const vertex = verticesByKey.get(child.id);
+    if (vertex) {
+      positions.set(vertex.key, { x: child.x, y: child.y });
+    }
+  }
+  return positions;
+}
+
+function getStoryLayoutOffset(
+  story: Story,
+  vertices: ElkLayoutVertex[],
+  positions: ReadonlyMap<string, Position>,
+): Position | null {
+  const interactionPositions = vertices
+    .filter((vertex) => vertex.kind === 'interaction')
+    .flatMap((vertex) => {
+      const position = positions.get(vertex.key);
+      return position ? [position] : [];
+    });
+  if (interactionPositions.length === 0) {
+    return null;
+  }
+  const currentOrigin = {
+    x: Math.min(...story.interactions.map(({ position }) => position.x)),
+    y: Math.min(...story.interactions.map(({ position }) => position.y)),
+  };
+  const elkOrigin = {
+    x: Math.min(...interactionPositions.map(({ x }) => x)),
+    y: Math.min(...interactionPositions.map(({ y }) => y)),
+  };
+  return { x: currentOrigin.x - elkOrigin.x, y: currentOrigin.y - elkOrigin.y };
+}
+
+function getElkEdgeRoutes(result: ElkNode, offset: Position) {
+  const routes = new Map<string, readonly { x: number; y: number }[]>();
+  for (const edge of result.edges ?? []) {
+    const section = edge.sections?.at(0);
+    if (section === undefined) {
+      continue;
+    }
+    const points = [section.startPoint, ...(section.bendPoints ?? []), section.endPoint].map(
+      (point) => ({ x: Math.round(point.x + offset.x), y: Math.round(point.y + offset.y) }),
+    );
+    if (points.length >= 2) {
+      routes.set(edge.id, points);
+    }
+  }
+  return routes;
+}
+
+function translatePositions(positions: ReadonlyMap<string, Position>, offset: Position) {
+  return new Map(
+    [...positions].map(([key, position]) => [
+      key,
+      { x: Math.round(position.x + offset.x), y: Math.round(position.y + offset.y) },
+    ]),
+  );
 }
 
 function isElkStackOverflow(error: unknown): boolean {

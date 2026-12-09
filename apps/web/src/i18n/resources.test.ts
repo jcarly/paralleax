@@ -9,10 +9,16 @@ function collectStrings(value: unknown, path = '', result = new Map<string, stri
     return result;
   }
 
-  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-    collectStrings(child, path ? `${path}.${key}` : key, result);
+  if (isRecord(value)) {
+    for (const [key, child] of Object.entries(value)) {
+      collectStrings(child, path ? `${path}.${key}` : key, result);
+    }
   }
   return result;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function placeholders(value: string) {

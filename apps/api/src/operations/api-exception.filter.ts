@@ -93,14 +93,35 @@ function resolveApiException(exception: unknown): ResolvedApiException {
   }
   const { isHttpException, statusError, status } = resolveExceptionStatus(exception);
   const source = exception instanceof HttpException ? exception.getResponse() : undefined;
-  const body = typeof source === 'object' && source !== null ? (source as HttpExceptionBody) : {};
+  const body = readHttpExceptionBody(source);
+  const statusCode = Object.hasOwn(statusCodes, status) ? statusCodes[status] : `HTTP_${status}`;
   return {
     isHttpException,
     statusError,
     status,
-    code: body.code ?? statusCodes[status] ?? `HTTP_${status}`,
+    code: body.code ?? statusCode,
     message: resolveExceptionMessage(exception, source, body, status),
     details: body.details,
+  };
+}
+
+function readHttpExceptionBody(source: unknown): HttpExceptionBody {
+  if (typeof source !== 'object' || source === null) {
+    return {};
+  }
+  const code: unknown = Reflect.get(source, 'code');
+  const message: unknown = Reflect.get(source, 'message');
+  const details: unknown = Reflect.get(source, 'details');
+  const validMessage =
+    typeof message === 'string'
+      ? message
+      : Array.isArray(message) && message.every((part: unknown) => typeof part === 'string')
+        ? message.map((part: unknown) => String(part))
+        : undefined;
+  return {
+    ...(typeof code === 'string' ? { code } : {}),
+    ...(validMessage === undefined ? {} : { message: validMessage }),
+    ...(Object.hasOwn(source, 'details') ? { details } : {}),
   };
 }
 
@@ -155,7 +176,9 @@ function resolveExceptionMessage(
 }
 
 function shouldCaptureException(exception: ResolvedApiException) {
-  return (!exception.isHttpException && !exception.statusError) || exception.status >= 500;
+  return (
+    (!exception.isHttpException && exception.statusError === undefined) || exception.status >= 500
+  );
 }
 
 function logApiException({

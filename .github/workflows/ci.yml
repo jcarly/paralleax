@@ -92,9 +92,12 @@ jobs:
               - 'scripts/backup-postgres.mjs'
               - 'scripts/restore-postgres.mjs'
               - 'scripts/verify-postgres-restore.mjs'
+              - 'scripts/postgres-backup-*.mjs'
+              - 'scripts/verify-postgres-backup-integration.mjs'
             tooling:
               - 'scripts/**'
               - '.railway/**'
+              - 'infra/railway/**'
               - 'eslint.config.mjs'
               - 'stylelint.config.mjs'
               - '.dependency-cruiser*'
@@ -117,11 +120,19 @@ jobs:
               - 'packages/*/package.json'
             docker:
               - 'Dockerfile'
+              - 'Dockerfile.postgres-backup'
               - 'Dockerfile.dev'
               - '.dockerignore'
               - 'compose.production.yaml'
               - 'deploy/**'
               - 'scripts/check-web-bundle.mjs'
+              - 'scripts/test-production-images.mjs'
+              - 'scripts/test-production-native-import-proxy.mjs'
+              - 'scripts/deployment-smoke.mjs'
+              - 'scripts/backup-postgres.mjs'
+              - 'scripts/postgres-operations.mjs'
+              - 'scripts/postgres-backup-*.mjs'
+              - 'scripts/verify-postgres-backup-integration.mjs'
               - 'scripts/smoke-qsp-worker.mjs'
               - 'scripts/smoke-choicescript-worker.mjs'
               - 'package.json'
@@ -513,22 +524,74 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  release-target:
+    name: Release target
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created == true && github.event.deleted != true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Require a semver tag on the current main history
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG_NAME" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Release tags must use x.y.z without a prefix."
+            exit 1
+          fi
+          git fetch --force origin '+refs/heads/main:refs/remotes/origin/main'
+          tag_commit="$(git rev-parse "$GITHUB_REF^{commit}")"
+          if [[ "$tag_commit" != "$GITHUB_SHA" ]]; then
+            echo "::error::The release tag does not resolve to the checked-out commit."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Release tags must point to a commit reachable from main."
+            exit 1
+          fi
+
   production-images:
     name: Production images
-    needs: [changes, quality, workflow-validation, postgres, mcp, browser]
+    needs: [changes, quality, workflow-validation, postgres, mcp, browser, release-target]
     if: >-
       always() &&
-      github.ref_type != 'tag' &&
       needs.changes.outputs.docker == 'true' &&
+      (needs.release-target.result == 'success' || (github.ref_type != 'tag' && needs.release-target.result == 'skipped')) &&
       needs.quality.result == 'success' &&
       (needs.workflow-validation.result == 'success' || needs.workflow-validation.result == 'skipped') &&
       (needs.postgres.result == 'success' || needs.postgres.result == 'skipped') &&
       (needs.mcp.result == 'success' || needs.mcp.result == 'skipped') &&
       (needs.browser.result == 'success' || needs.browser.result == 'skipped')
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Prepare release image metadata
+        id: release
+        env:
+          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          set -euo pipefail
+          version="$TAG_NAME"
+          if [[ -z "$version" ]]; then version='ci-image-release'; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare Buildx
+        run: |
+          docker buildx create --name paralleax-candidate --driver docker-container --use
+          docker buildx inspect --bootstrap
 
       - name: Validate production Compose configuration
         env:
@@ -537,16 +600,113 @@ jobs:
           REGISTRATION_MODE: open
         run: docker compose -f compose.production.yaml config --quiet
 
-      - name: Build production API image
-        run: docker build --target api --tag paralleax-api:ci .
-
-      - name: Build production web image
-        run: docker build --target web --build-arg VITE_SENTRY_RELEASE=ci-image-release --tag paralleax-web:ci .
-
-      - name: Verify native Story uploads and runtime configuration through production Nginx
+      - name: Build API candidate image once
         env:
-          EXPECTED_WEB_RELEASE: ci-image-release
-        run: npm run test:production-proxy -- paralleax-web:ci
+          IMAGE_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          docker buildx build \
+            --platform linux/amd64 \
+            --load \
+            --target api \
+            --tag paralleax-api:release-candidate \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$IMAGE_VERSION" \
+            --build-arg "SENTRY_RELEASE=$IMAGE_VERSION" \
+            .
+
+      - name: Build web candidate image once
+        env:
+          IMAGE_VERSION: ${{ steps.release.outputs.version }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+          SENTRY_URL: ${{ vars.SENTRY_URL }}
+        run: |
+          set -euo pipefail
+          docker buildx build \
+            --platform linux/amd64 \
+            --load \
+            --target web \
+            --tag paralleax-web:release-candidate \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$IMAGE_VERSION" \
+            --build-arg "VITE_SENTRY_RELEASE=$IMAGE_VERSION" \
+            --build-arg "SENTRY_ORG=$SENTRY_ORG" \
+            --build-arg "SENTRY_PROJECT=$SENTRY_PROJECT" \
+            --build-arg "SENTRY_URL=$SENTRY_URL" \
+            --secret id=sentry_auth_token,env=SENTRY_AUTH_TOKEN \
+            .
+
+      # PAR-22 backup integration runs when its separately reviewed image and
+      # scripts are present; keep these checks alongside the release image gate.
+      - name: Build standalone PostgreSQL backup image
+        if: hashFiles('Dockerfile.postgres-backup') != ''
+        run: docker build --file Dockerfile.postgres-backup --tag paralleax-postgres-backup:ci .
+
+      - name: Verify age encryption round-trip with synthetic data
+        if: hashFiles('Dockerfile.postgres-backup') != ''
+        run: |
+          docker run --rm --entrypoint /bin/sh paralleax-postgres-backup:ci -eu -c '
+            temporary_directory="$(mktemp -d)"
+            trap "rm -rf \"$temporary_directory\"" EXIT
+            age-keygen --output "$temporary_directory/identity" 2>/dev/null
+            recipient="$(age-keygen -y "$temporary_directory/identity")"
+            printf "%s\n" "synthetic PostgreSQL archive" > "$temporary_directory/source"
+            age --encrypt --recipient "$recipient" --output "$temporary_directory/archive.age" "$temporary_directory/source"
+            age --decrypt --identity "$temporary_directory/identity" --output "$temporary_directory/restored" "$temporary_directory/archive.age"
+            cmp "$temporary_directory/source" "$temporary_directory/restored"
+          '
+
+      - name: Verify PostgreSQL backup, S3 transfer, integrity, and restore end to end
+        if: hashFiles('Dockerfile.postgres-backup') != ''
+        env:
+          BACKUP_TEST_IMAGE: paralleax-postgres-backup:ci
+        run: npm run test:postgres-backup-integration
+
+      - name: Validate API migrations, API readiness, and web health on candidate images
+        env:
+          EXPECTED_IMAGE_VERSION: ${{ steps.release.outputs.version }}
+        run: node scripts/test-production-images.mjs paralleax-api:release-candidate paralleax-web:release-candidate
+
+      - name: Verify Basic Auth and native Story uploads through the candidate web image
+        env:
+          EXPECTED_WEB_RELEASE: ${{ steps.release.outputs.version }}
+        run: npm run test:production-proxy -- paralleax-web:release-candidate
+
+      - name: Archive the exact tested images for tagged releases
+        if: github.ref_type == 'tag'
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/candidate-images.tar.gz"
+          metadata="$RUNNER_TEMP/candidate-images.json"
+          docker save paralleax-api:release-candidate paralleax-web:release-candidate | gzip -1 > "$archive"
+          jq -n \
+            --arg repository "$GITHUB_REPOSITORY" \
+            --arg commit "$GITHUB_SHA" \
+            --arg tag "$RELEASE_TAG" \
+            --arg api_id "$(docker image inspect --format='{{.Id}}' paralleax-api:release-candidate)" \
+            --arg web_id "$(docker image inspect --format='{{.Id}}' paralleax-web:release-candidate)" \
+            '{schemaVersion:1,repository:$repository,commit:$commit,tag:$tag,images:{api:{reference:"paralleax-api:release-candidate",id:$api_id},web:{reference:"paralleax-web:release-candidate",id:$web_id}}}' \
+            > "$metadata"
+          sha256sum "$archive" | cut -d ' ' -f1 > "$RUNNER_TEMP/candidate-images.sha256"
+          node scripts/release-artifact-cli.mjs validate-candidate --metadata "$metadata" --commit "$GITHUB_SHA" --tag "$RELEASE_TAG"
+
+      - name: Retain tested candidate images for the publication job
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-candidate-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/candidate-images.tar.gz
+            ${{ runner.temp }}/candidate-images.sha256
+            ${{ runner.temp }}/candidate-images.json
+          if-no-files-found: error
+          retention-days: 14
 
   # Stable required check for integration branches. Path-based skips are allowed
   # only when the affected-area decision says the corresponding job is unnecessary.
@@ -627,181 +787,125 @@ jobs:
           done
           exit "$status"
 
-  release:
-    name: Alpha release
-    needs: [changes, quality, workflow-validation, postgres, mcp, browser]
+  release-readiness:
+    name: Release readiness
+    needs:
+      [
+        release-target,
+        changes,
+        quality,
+        workflow-validation,
+        postgres,
+        mcp,
+        browser,
+        production-images,
+      ]
     if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created == true && github.event.deleted != true
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    steps:
+      - name: Require exhaustive validation of the tagged main commit
+        env:
+          FULL: ${{ needs.changes.outputs.full }}
+          RELEASE_TARGET_RESULT: ${{ needs.release-target.result }}
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          QUALITY_RESULT: ${{ needs.quality.result }}
+          WORKFLOW_RESULT: ${{ needs.workflow-validation.result }}
+          POSTGRES_RESULT: ${{ needs.postgres.result }}
+          MCP_RESULT: ${{ needs.mcp.result }}
+          BROWSER_RESULT: ${{ needs.browser.result }}
+          IMAGES_RESULT: ${{ needs.production-images.result }}
+        run: |
+          set -euo pipefail
+          if [[ "$FULL" != 'true' ]]; then
+            echo "::error::Exhaustive validation was not enabled for the release tag."
+            exit 1
+          fi
+          status=0
+          for check in RELEASE_TARGET CHANGES QUALITY WORKFLOW POSTGRES MCP BROWSER IMAGES; do
+            variable="${check}_RESULT"
+            result="${!variable}"
+            if [[ "$result" != 'success' ]]; then
+              echo "::error::${check} must succeed for publication (got ${result})."
+              status=1
+            fi
+          done
+          exit "$status"
+
+  release:
+    name: Publish release
+    needs: [release-readiness, production-images]
+    if: >-
+      github.event_name == 'push' && github.ref_type == 'tag' &&
+      github.event.created == true && github.event.deleted != true &&
+      needs.release-readiness.result == 'success' && needs.production-images.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
-    env:
-      RAILWAY_PROJECT_ID: 824b247d-54c8-4e23-b194-a2476c2ac11e
-      RAILWAY_ENVIRONMENT: production
-      RAILWAY_API_SERVICE: '@paralleax/api'
-      RAILWAY_WEB_SERVICE: '@paralleax/web'
     steps:
-      - name: Validate newly created version tag
-        env:
-          TAG_NAME: ${{ github.ref_name }}
-        run: |
-          if [[ ! "$TAG_NAME" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo "Release tags must use x.y.z without a prefix: $TAG_NAME" >&2
-            exit 1
-          fi
-
-      - name: Check out tagged commit
+      - name: Check out the tagged source for release validation utilities
         uses: actions/checkout@v7
 
-      - name: Set up Railway CLI
-        run: npm install --global @railway/cli@5.68.0
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
 
-      - name: Verify Railway release credentials
+      - name: Download the exact candidate images that passed Production images
+        uses: actions/download-artifact@v7
+        with:
+          name: release-candidate-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release-candidate
+
+      - name: Verify the candidate archive and load its images
         env:
-          RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_API_TOKEN }}
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          : "${RAILWAY_API_TOKEN:?Configure a Railway account or workspace token as the RAILWAY_API_TOKEN Actions secret}"
-          for service in "$RAILWAY_API_SERVICE" "$RAILWAY_WEB_SERVICE"; do
-            railway deployment list --json --limit 1 --service "$service" --environment "$RAILWAY_ENVIRONMENT" --project "$RAILWAY_PROJECT_ID" >/dev/null
-          done
+          archive="$RUNNER_TEMP/release-candidate/candidate-images.tar.gz"
+          expected="$(cat "$RUNNER_TEMP/release-candidate/candidate-images.sha256")"
+          actual="$(sha256sum "$archive" | cut -d ' ' -f1)"
+          if [[ "$expected" != "$actual" ]]; then
+            echo "::error::The tested candidate image archive failed its checksum."
+            exit 1
+          fi
+          node scripts/release-artifact-cli.mjs validate-candidate             --metadata "$RUNNER_TEMP/release-candidate/candidate-images.json"             --commit "$GITHUB_SHA" --tag "$RELEASE_TAG"
+          gzip -dc "$archive" | docker load
 
-      - name: Prepare Buildx
-        run: |
-          docker buildx create --name paralleax-release --driver docker-container --use
-          docker buildx inspect --bootstrap
-
-      - name: Validate production Compose configuration
-        env:
-          DATABASE_URL: postgresql://paralleax:ci-only@db.example:5432/paralleax
-          CORS_ORIGIN: https://alpha.example.com
-          REGISTRATION_MODE: open
-        run: docker compose -f compose.production.yaml config --quiet
-
-      - name: Log in to GitHub Container Registry
+      - name: Log in to GitHub Container Registry for publication
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
 
-      - name: Publish API image
-        id: api-image
+      - name: Publish only the validated image IDs and write the immutable manifest
         env:
-          TAG_NAME: ${{ github.ref_name }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          set -euo pipefail
-          image="ghcr.io/$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')/paralleax-api"
-          docker buildx build \
-            --platform linux/amd64 \
-            --target api \
-            --tag "$image:$TAG_NAME" \
-            --tag "$image:sha-$GITHUB_SHA" \
-            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --label "org.opencontainers.image.version=$TAG_NAME" \
-            --build-arg "SENTRY_RELEASE=$TAG_NAME" \
-            --metadata-file "$RUNNER_TEMP/api-image.json" \
-            --push \
-            .
-          digest="$(jq -er '."containerimage.digest" | select(test("^sha256:[0-9a-f]{64}$"))' "$RUNNER_TEMP/api-image.json")"
-          echo "image=$image@$digest" >> "$GITHUB_OUTPUT"
+          node scripts/publish-release-images.mjs             "$RUNNER_TEMP/release-candidate/candidate-images.json"             "$RUNNER_TEMP/release-manifest.json"
 
-      - name: Publish web image
-        id: web-image
-        env:
-          TAG_NAME: ${{ github.ref_name }}
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
-          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
-          SENTRY_URL: ${{ vars.SENTRY_URL }}
-        run: |
-          set -euo pipefail
-          image="ghcr.io/$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')/paralleax-web"
-          docker buildx build \
-            --platform linux/amd64 \
-            --target web \
-            --tag "$image:$TAG_NAME" \
-            --tag "$image:sha-$GITHUB_SHA" \
-            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --label "org.opencontainers.image.version=$TAG_NAME" \
-            --build-arg "VITE_SENTRY_RELEASE=$TAG_NAME" \
-            --build-arg SENTRY_ORG \
-            --build-arg SENTRY_PROJECT \
-            --build-arg SENTRY_URL \
-            --secret id=sentry_auth_token,env=SENTRY_AUTH_TOKEN \
-            --metadata-file "$RUNNER_TEMP/web-image.json" \
-            --push \
-            .
-          digest="$(jq -er '."containerimage.digest" | select(test("^sha256:[0-9a-f]{64}$"))' "$RUNNER_TEMP/web-image.json")"
-          echo "image=$image@$digest" >> "$GITHUB_OUTPUT"
-
-      - name: Record immutable release references
-        env:
-          API_IMAGE: ${{ steps.api-image.outputs.image }}
-          WEB_IMAGE: ${{ steps.web-image.outputs.image }}
+      - name: Record published digest references in the run summary
         run: |
           {
-            echo "## Release $GITHUB_REF_NAME"
+            echo "## Published release $GITHUB_REF_NAME"
             echo
             echo "Commit: \`$GITHUB_SHA\`"
             echo
-            echo "- API: \`$API_IMAGE\`"
-            echo "- Web: \`$WEB_IMAGE\`"
+            echo 'Publication does not deploy to Railway.'
+            echo
+            echo '```json'
+            cat "$RUNNER_TEMP/release-manifest.json"
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Verify GHCR images allow anonymous pulls
-        env:
-          API_IMAGE: ${{ steps.api-image.outputs.image }}
-          WEB_IMAGE: ${{ steps.web-image.outputs.image }}
-        run: |
-          set -euo pipefail
-          docker logout ghcr.io >/dev/null 2>&1 || true
-          for image in "$API_IMAGE" "$WEB_IMAGE"; do
-            if ! docker pull "$image"; then
-              echo "Image is not publicly pullable: $image. Set the GHCR package visibility to Public before deploying." >&2
-              exit 1
-            fi
-          done
-
-      - name: Deploy API then web by immutable digest
-        env:
-          RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_API_TOKEN }}
-          API_IMAGE: ${{ steps.api-image.outputs.image }}
-          WEB_IMAGE: ${{ steps.web-image.outputs.image }}
-        run: |
-          set -euo pipefail
-          : "${RAILWAY_API_TOKEN:?Configure a Railway account or workspace token as the RAILWAY_API_TOKEN Actions secret}"
-
-          deploy_and_wait() {
-            local service="$1"
-            local image="$2"
-            local before before_id deployments deployment_id status deadline
-
-            before="$(railway deployment list --json --limit 1 --service "$service" --environment "$RAILWAY_ENVIRONMENT" --project "$RAILWAY_PROJECT_ID")"
-            before_id="$(printf '%s' "$before" | jq -r '.[0].id // empty')"
-            railway service source connect --image "$image" --service "$service" --environment "$RAILWAY_ENVIRONMENT" --project "$RAILWAY_PROJECT_ID"
-            deadline=$((SECONDS + 900))
-
-            while (( SECONDS < deadline )); do
-              deployments="$(railway deployment list --json --limit 1 --service "$service" --environment "$RAILWAY_ENVIRONMENT" --project "$RAILWAY_PROJECT_ID")"
-              deployment_id="$(printf '%s' "$deployments" | jq -r '.[0].id // empty')"
-              status="$(printf '%s' "$deployments" | jq -r '.[0].status // empty')"
-              if [[ -n "$deployment_id" && "$deployment_id" != "$before_id" ]]; then
-                case "$status" in
-                  SUCCESS) return 0 ;;
-                  FAILED|CRASHED|REMOVED) echo "$service deployment ended with $status" >&2; return 1 ;;
-                esac
-              fi
-              sleep 10
-            done
-
-            echo "Timed out waiting for $service deployment" >&2
-            return 1
-          }
-
-          deploy_and_wait "$RAILWAY_API_SERVICE" "$API_IMAGE"
-          deploy_and_wait "$RAILWAY_WEB_SERVICE" "$WEB_IMAGE"
-
-      - name: Run deployment smoke check
-        run: npm run smoke:deployment -- https://paralleax.app
+      - name: Attach immutable manifest artifact to this publication run
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-manifest-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release-manifest.json
+          if-no-files-found: error
+          retention-days: 90

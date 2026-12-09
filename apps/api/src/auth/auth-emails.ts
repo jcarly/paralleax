@@ -1,4 +1,4 @@
-import type { EmailMessage } from '../email/email.service';
+import type { EmailMessage } from '../email/email.types';
 
 export function verificationEmail(verificationUrl: string): Omit<EmailMessage, 'to'> {
   return {

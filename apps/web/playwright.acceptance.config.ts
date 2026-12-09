@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import { resolve } from 'node:path';
+import { isNonEmptyString } from '@paralleax/shared';
 
 const externalBaseUrl = process.env.PARALLEAX_ACCEPTANCE_BASE_URL;
 const apiPort = localPort(process.env.PARALLEAX_ACCEPTANCE_API_PORT, 3331);
@@ -28,7 +29,7 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
-  webServer: externalBaseUrl
+  webServer: isNonEmptyString(externalBaseUrl)
     ? undefined
     : [
         {

@@ -6,6 +6,7 @@ import type {
   StatDefinition,
   Story,
 } from '../model/index.js';
+import { isNonEmptyString } from '../strings.js';
 
 export type StatOwnerType = 'story' | 'character' | 'location' | 'itemDefinition';
 
@@ -100,8 +101,8 @@ export function getStatTargets(story: Story): StatTarget[] {
 export function hasStatTargets(story: Story): boolean {
   if (
     (story.stats?.length ?? 0) > 0 ||
-    story.characters?.some((character) => (character.stats?.length ?? 0) > 0) ||
-    story.locations?.some((location) => (location.stats?.length ?? 0) > 0)
+    story.characters?.some((character) => (character.stats?.length ?? 0) > 0) === true ||
+    story.locations?.some((location) => (location.stats?.length ?? 0) > 0) === true
   ) {
     return true;
   }
@@ -139,7 +140,7 @@ function matchesOwnerReference(story: Story, target: StatTarget, reference: stri
   if (target.ownerType === 'story') {
     return reference === 'story' || reference === normalizeReferencePart(story.id);
   }
-  if (target.itemId) {
+  if (isNonEmptyString(target.itemId)) {
     return reference === normalizeReferencePart(target.itemId);
   }
   return [target.ownerId, target.ownerName].some(
@@ -185,7 +186,7 @@ function getItemPathNames(
     pathNames.unshift(
       `${definition?.name ?? currentItem.itemDefinitionId}${getItemCopyNumber(entries, currentItem)}`,
     );
-    currentItem = currentItem.parentItemId
+    currentItem = isNonEmptyString(currentItem.parentItemId)
       ? entriesByItemId.get(currentItem.parentItemId)?.item
       : undefined;
   }

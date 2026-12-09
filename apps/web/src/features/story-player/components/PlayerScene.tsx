@@ -1,4 +1,4 @@
-import type { Character, Location } from '@paralleax/shared';
+import { isNonEmptyString, type Character, type Location } from '@paralleax/shared';
 import { useTranslation } from 'react-i18next';
 import { InteractionContext } from '../../story/InteractionContext';
 import { InteractionMetadataIcon } from '../../story/InteractionMetadataIcon';
@@ -15,8 +15,10 @@ export function PlayerScene({
   const { t } = useTranslation();
 
   return (
-    <div className={`player-scene-visual ${location?.imageUrl ? 'with-image' : ''}`}>
-      {location?.imageUrl ? (
+    <div
+      className={`player-scene-visual ${isNonEmptyString(location?.imageUrl) ? 'with-image' : ''}`}
+    >
+      {isNonEmptyString(location?.imageUrl) ? (
         <img src={location.imageUrl} alt={location.name} />
       ) : (
         <div className="player-scene-placeholder" aria-hidden="true">

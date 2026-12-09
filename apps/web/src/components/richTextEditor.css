@@ -81,7 +81,7 @@
   border: 2px solid var(--color-surface);
   border-radius: 999px;
   background: var(--color-danger);
-  box-shadow: 0 0 0 3px #c53d4f22;
+  box-shadow: 0 0 0 3px var(--color-danger-halo);
   font-size: 0.76rem;
   line-height: 1;
   opacity: 1;
@@ -159,7 +159,7 @@
 .rich-text-condition-remove:hover,
 .rich-text-condition-remove:focus-visible {
   background: var(--color-danger);
-  box-shadow: 0 0 0 3px #c53d4f22;
+  box-shadow: 0 0 0 3px var(--color-danger-halo);
 }
 
 .rich-text-condition-add {
@@ -181,7 +181,7 @@
 }
 
 .rich-text-limit.warning {
-  color: #8a5a00;
+  color: var(--color-warning-ink);
 }
 
 .rich-text-limit.error {

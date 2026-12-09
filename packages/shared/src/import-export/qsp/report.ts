@@ -59,13 +59,16 @@ export function addQspImportIssue(report: QspImportReport, issue: QspImportIssue
   addImportIssue(report, issue);
 }
 
-export function addQspSourceIssue(
+type AddQspSourceIssueArgs = [
   report: QspImportReport,
   source: QspSourcePosition,
   code: string,
   message: string,
-  severity: QspImportIssue['severity'] = 'warning',
-) {
+  severity?: QspImportIssue['severity'],
+];
+
+export function addQspSourceIssue(...args: AddQspSourceIssueArgs) {
+  const [report, source, code, message, severity = 'warning'] = args;
   addQspImportIssue(report, {
     severity,
     code,

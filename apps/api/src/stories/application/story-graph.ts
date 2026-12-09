@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import {
+  isNonEmptyString,
   deleteGraphDecorationFromStory,
   deleteInteractionFromStory,
   deleteTriggerInStory,
@@ -107,12 +108,15 @@ export class StoryGraphService {
     const updatedStory = await this.mutations.update(
       storyId,
       (story) => {
-        if (input.parentId && !story.interactions.some((item) => item.id === input.parentId)) {
+        if (
+          isNonEmptyString(input.parentId) &&
+          !story.interactions.some((item) => item.id === input.parentId)
+        ) {
           throw new NotFoundException('Parent interaction not found');
         }
         return addInteraction(story, {
           interactionId,
-          inputInteractionIds: input.parentId ? [input.parentId] : [],
+          inputInteractionIds: isNonEmptyString(input.parentId) ? [input.parentId] : [],
           position: input.position ?? defaultInteractionPosition(story),
         });
       },

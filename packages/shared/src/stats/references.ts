@@ -1,32 +1,62 @@
 import { expressionReferencesAny } from '../expressions/index.js';
 import type { TriggerCondition } from '../triggers/conditions.js';
 import type { Interaction } from '../model/interactions.js';
+import { isNonEmptyString } from '../strings.js';
 
 export function removeStatConditionsReferencing(
   conditions: readonly TriggerCondition[],
   assignmentIds: ReadonlySet<string>,
   itemIds: ReadonlySet<string> = new Set(),
 ): TriggerCondition[] {
-  return conditions.filter((condition) => {
-    if (!('statId' in condition)) {
-      return true;
-    }
-    return (
-      !assignmentIds.has(condition.statId) &&
-      !(condition.itemId && itemIds.has(condition.itemId)) &&
-      !(
-        'comparisonStatId' in condition &&
-        condition.comparisonStatId !== undefined &&
-        assignmentIds.has(condition.comparisonStatId)
-      ) &&
-      !(
-        'comparisonItemId' in condition &&
-        condition.comparisonItemId !== undefined &&
-        itemIds.has(condition.comparisonItemId)
-      ) &&
-      !expressionReferencesAny(condition.expression, assignmentIds, itemIds)
-    );
-  });
+  return conditions.filter(
+    (condition) => !referencesRemovedStat(condition, assignmentIds, itemIds),
+  );
+}
+
+function referencesRemovedStat(
+  condition: TriggerCondition,
+  assignmentIds: ReadonlySet<string>,
+  itemIds: ReadonlySet<string>,
+) {
+  if (!('statId' in condition)) {
+    return false;
+  }
+  return (
+    referencesRemovedAssignment(condition, assignmentIds) ||
+    referencesRemovedItem(condition, itemIds) ||
+    referencesRemovedComparison(condition, assignmentIds, itemIds) ||
+    expressionReferencesAny(condition.expression, assignmentIds, itemIds)
+  );
+}
+
+function referencesRemovedAssignment(
+  condition: Extract<TriggerCondition, { statId: string }>,
+  assignmentIds: ReadonlySet<string>,
+) {
+  return assignmentIds.has(condition.statId);
+}
+
+function referencesRemovedItem(
+  condition: Extract<TriggerCondition, { statId: string }>,
+  itemIds: ReadonlySet<string>,
+) {
+  return isNonEmptyString(condition.itemId) && itemIds.has(condition.itemId);
+}
+
+function referencesRemovedComparison(
+  condition: Extract<TriggerCondition, { statId: string }>,
+  assignmentIds: ReadonlySet<string>,
+  itemIds: ReadonlySet<string>,
+) {
+  const referencesStat =
+    'comparisonStatId' in condition &&
+    condition.comparisonStatId !== undefined &&
+    assignmentIds.has(condition.comparisonStatId);
+  const referencesItem =
+    'comparisonItemId' in condition &&
+    condition.comparisonItemId !== undefined &&
+    itemIds.has(condition.comparisonItemId);
+  return referencesStat || referencesItem;
 }
 
 export function cleanStatConditionalTextReferences(

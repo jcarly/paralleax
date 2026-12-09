@@ -20,49 +20,61 @@ export function createLargeEditorStoryFixture(
     capabilities: { canRead: true, canEdit: true, canManage: true, canComment: false },
     createdAt: now,
     updatedAt: now,
-    locations: Array.from({ length: contextCount }, (_, index) => ({
-      id: `location-${index}`,
-      name: `Location ${index}`,
-      description: `Description for location ${index}.`,
-    })),
-    characters: Array.from({ length: contextCount }, (_, index) => ({
-      id: `character-${index}`,
-      name: `Character ${index}`,
-      description: `Description for character ${index}.`,
-      isPlayable: index === 0,
-      stats: [],
-      items: [],
-    })),
-    interactions: Array.from({ length: interactionCount }, (_, index) => ({
-      id: `interaction-${index}`,
-      title: `Interaction ${index}`,
-      body: `<p>${`Narrative content for interaction ${index}. `.repeat(8)}</p>`,
-      position: {
-        x: (index % columns) * 240 + 80,
-        y: Math.floor(index / columns) * 150 + 80,
-      },
-      locationId: `location-${index % contextCount}`,
-      characterIds: [`character-${index % contextCount}`],
-      triggers:
-        index === 0
-          ? [{ id: 'trigger-0', inputInteractionIds: [], conditions: [] }]
-          : [
-              {
-                id: `trigger-${index}`,
-                inputInteractionIds: [`interaction-${index - 1}`],
-                conditions:
-                  index % 10 === 0
-                    ? [
-                        {
-                          interactionId: `interaction-${index - 1}`,
-                          hasBeenVisited: true,
-                        },
-                      ]
-                    : [],
-              },
-            ],
-    })),
+    locations: createLocations(contextCount),
+    characters: createCharacters(contextCount),
+    interactions: createInteractions(interactionCount, columns, contextCount),
   };
+}
+
+function createLocations(contextCount: number) {
+  return Array.from({ length: contextCount }, (_, index) => ({
+    id: `location-${index}`,
+    name: `Location ${index}`,
+    description: `Description for location ${index}.`,
+  }));
+}
+
+function createCharacters(contextCount: number) {
+  return Array.from({ length: contextCount }, (_, index) => ({
+    id: `character-${index}`,
+    name: `Character ${index}`,
+    description: `Description for character ${index}.`,
+    isPlayable: index === 0,
+    stats: [],
+    items: [],
+  }));
+}
+
+function createInteractions(interactionCount: number, columns: number, contextCount: number) {
+  return Array.from({ length: interactionCount }, (_, index) => ({
+    id: `interaction-${index}`,
+    title: `Interaction ${index}`,
+    body: `<p>${`Narrative content for interaction ${index}. `.repeat(8)}</p>`,
+    position: {
+      x: (index % columns) * 240 + 80,
+      y: Math.floor(index / columns) * 150 + 80,
+    },
+    locationId: `location-${index % contextCount}`,
+    characterIds: [`character-${index % contextCount}`],
+    triggers:
+      index === 0
+        ? [{ id: 'trigger-0', inputInteractionIds: [], conditions: [] }]
+        : [
+            {
+              id: `trigger-${index}`,
+              inputInteractionIds: [`interaction-${index - 1}`],
+              conditions:
+                index % 10 === 0
+                  ? [
+                      {
+                        interactionId: `interaction-${index - 1}`,
+                        hasBeenVisited: true,
+                      },
+                    ]
+                  : [],
+            },
+          ],
+  }));
 }
 
 function positiveInteger(value: number | undefined, fallback: number) {

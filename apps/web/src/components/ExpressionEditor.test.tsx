@@ -15,6 +15,19 @@ const story: Story = {
   interactions: [],
 };
 
+function enterInvalidExpressionDrafts(field: HTMLElement) {
+  for (const value of ['', '@{score} +', '@{foreign}', 'true']) {
+    fireEvent.change(field, { target: { value } });
+    fireEvent.blur(field);
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+  }
+}
+
+function saveExpression(field: HTMLElement, value: string) {
+  fireEvent.change(field, { target: { value } });
+  fireEvent.blur(field);
+}
+
 describe('ExpressionEditor', () => {
   it('keeps an incomplete draft and saves only a valid matching expression on blur', () => {
     const onChange = vi.fn();
@@ -29,14 +42,9 @@ describe('ExpressionEditor', () => {
       />,
     );
     const field = screen.getByRole('textbox');
-    for (const value of ['', '@{score} +', '@{foreign}', 'true']) {
-      fireEvent.change(field, { target: { value } });
-      fireEvent.blur(field);
-      expect(field).toHaveAttribute('aria-invalid', 'true');
-      expect(onBlur).not.toHaveBeenCalled();
-    }
-    fireEvent.change(field, { target: { value: '(@{score} + 2) * 3' } });
-    fireEvent.blur(field);
+    enterInvalidExpressionDrafts(field);
+    expect(onBlur).not.toHaveBeenCalled();
+    saveExpression(field, '(@{score} + 2) * 3');
     expect(onChange).toHaveBeenLastCalledWith('(@{score} + 2) * 3');
     expect(onBlur).toHaveBeenCalledExactlyOnceWith('(@{score} + 2) * 3');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();

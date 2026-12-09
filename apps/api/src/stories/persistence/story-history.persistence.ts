@@ -1,4 +1,5 @@
 import {
+  isNonEmptyString,
   type StoryChangeDelta,
   type StoryHistory,
   type StoryHistoryEntry,
@@ -189,7 +190,7 @@ export async function readStoryHistory(
 }
 
 function projectStoryHistory(rows: StoryHistoryReadRow[]): StoryHistory {
-  const availability = rows[0];
+  const availability = rows.at(0);
   return {
     entries: rows.filter(isStoryHistoryEventRow).map(storyHistoryEntry),
     canUndo: availability?.can_undo ?? false,
@@ -209,7 +210,7 @@ function storyHistoryEntry(row: StoryHistoryEventRow): StoryHistoryEntry {
     revision: row.revision,
     kind: row.kind,
     operation: row.operation,
-    ...(row.actor_user_id
+    ...(isNonEmptyString(row.actor_user_id)
       ? {
           actor: {
             id: row.actor_user_id,

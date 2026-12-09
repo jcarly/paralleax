@@ -1,6 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
+type ContextMenuProps = {
+  position: { x: number; y: number };
+  label: string;
+  onClose: () => void;
+  children: ReactNode;
+  scrollable?: boolean;
+};
+
 /** Shared canvas/context-list menu surface and keyboard navigation. */
 export function ContextMenu({
   position,
@@ -8,62 +16,14 @@ export function ContextMenu({
   onClose,
   children,
   scrollable = false,
-}: {
-  position: { x: number; y: number };
-  label: string;
-  onClose: () => void;
-  children: ReactNode;
-  scrollable?: boolean;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const close = useRef(onClose);
-  useLayoutEffect(() => {
-    close.current = onClose;
-  });
-  useLayoutEffect(() => {
-    const menu = ref.current;
-    if (!menu) {
-      throw new Error('Expected the context menu to be mounted before positioning it.');
-    }
-    const bounds = menu.getBoundingClientRect();
-    menu.style.left = `${Math.max(8, Math.min(position.x, window.innerWidth - bounds.width - 8))}px`;
-    menu.style.top = `${Math.max(8, Math.min(position.y, window.innerHeight - bounds.height - 8))}px`;
-  }, [position]);
-  useEffect(() => {
-    const menu = ref.current;
-    const previous = document.activeElement as HTMLElement | null;
-    ref.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
-    const outside = (event: PointerEvent) => {
-      if (!ref.current?.contains(event.target as Node)) {
-        close.current();
-      }
-    };
-    const dismiss = () => {
-      close.current();
-    };
-    const escape = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        close.current();
-      }
-    };
-    document.addEventListener('pointerdown', outside);
-    document.addEventListener('keydown', escape);
-    window.addEventListener('blur', dismiss);
-    window.addEventListener('resize', dismiss);
-    return () => {
-      document.removeEventListener('pointerdown', outside);
-      document.removeEventListener('keydown', escape);
-      window.removeEventListener('blur', dismiss);
-      window.removeEventListener('resize', dismiss);
-      if (document.activeElement === document.body || menu?.contains(document.activeElement)) {
-        previous?.focus();
-      }
-    };
-  }, []);
+}: ContextMenuProps) {
+  const menuRef = useRef<HTMLDivElement>(null);
+  const closeRef = useContextMenuLifecycle(menuRef, position, onClose);
   return createPortal(
     <div
-      ref={ref}
+      ref={menuRef}
       role="menu"
+      tabIndex={-1}
       aria-label={label}
       className={`canvas-context-menu${scrollable ? ' scrollable' : ''}`}
       style={{
@@ -76,35 +36,121 @@ export function ContextMenu({
         event.preventDefault();
       }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape' || event.key === 'Tab') {
-          event.stopPropagation();
-          close.current();
-          return;
-        }
-        if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-          return;
-        }
-        event.preventDefault();
-        event.stopPropagation();
-        const menu = ref.current;
-        if (!menu) {
-          throw new Error('Expected the context menu to be mounted during keyboard navigation.');
-        }
-        const buttons = [...menu.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
-        const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-        const next =
-          event.key === 'Home'
-            ? 0
-            : event.key === 'End'
-              ? buttons.length - 1
-              : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
-        buttons[next]?.focus();
+        handleContextMenuKeyDown(event, menuRef, closeRef);
       }}
     >
       {children}
     </div>,
     document.body,
   );
+}
+
+function useContextMenuLifecycle(
+  menuRef: React.RefObject<HTMLDivElement | null>,
+  position: { x: number; y: number },
+  onClose: () => void,
+) {
+  const closeRef = useRef(onClose);
+  useLayoutEffect(() => {
+    closeRef.current = onClose;
+  });
+  useContextMenuPosition(menuRef, position);
+  useContextMenuDismissal(menuRef, closeRef);
+  return closeRef;
+}
+
+function useContextMenuPosition(
+  menuRef: React.RefObject<HTMLDivElement | null>,
+  position: { x: number; y: number },
+) {
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    if (!menu) {
+      throw new Error('Expected the context menu to be mounted before positioning it.');
+    }
+    const bounds = menu.getBoundingClientRect();
+    menu.style.left = `${Math.max(8, Math.min(position.x, window.innerWidth - bounds.width - 8))}px`;
+    menu.style.top = `${Math.max(8, Math.min(position.y, window.innerHeight - bounds.height - 8))}px`;
+  }, [menuRef, position]);
+}
+
+function useContextMenuDismissal(
+  menuRef: React.RefObject<HTMLDivElement | null>,
+  closeRef: React.RefObject<() => void>,
+) {
+  useEffect(() => {
+    const menu = menuRef.current;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    menu?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+    const outside = (event: PointerEvent) => {
+      if (!containsEventTarget(menuRef.current, event.target)) {
+        closeRef.current();
+      }
+    };
+    const dismiss = () => {
+      closeRef.current();
+    };
+    const escape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        closeRef.current();
+      }
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    window.addEventListener('blur', dismiss);
+    window.addEventListener('resize', dismiss);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+      window.removeEventListener('blur', dismiss);
+      window.removeEventListener('resize', dismiss);
+      restoreMenuFocus(menu, previous);
+    };
+  }, [closeRef, menuRef]);
+}
+
+function containsEventTarget(menu: HTMLElement | null, target: EventTarget | null) {
+  return menu !== null && target instanceof Node && menu.contains(target);
+}
+
+function restoreMenuFocus(menu: HTMLElement | null, previous: HTMLElement | null) {
+  if (document.activeElement === document.body || menu?.contains(document.activeElement) === true) {
+    previous?.focus();
+  }
+}
+
+function handleContextMenuKeyDown(
+  event: React.KeyboardEvent<HTMLDivElement>,
+  menuRef: React.RefObject<HTMLDivElement | null>,
+  closeRef: React.RefObject<() => void>,
+) {
+  if (event.key === 'Escape' || event.key === 'Tab') {
+    event.stopPropagation();
+    closeRef.current();
+    return;
+  }
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+    return;
+  }
+  event.preventDefault();
+  event.stopPropagation();
+  const menu = menuRef.current;
+  if (!menu) {
+    throw new Error('Expected the context menu to be mounted during keyboard navigation.');
+  }
+  focusContextMenuButton(menu, event.key);
+}
+
+function focusContextMenuButton(menu: HTMLElement, key: string) {
+  const buttons = [...menu.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
+  const index = buttons.findIndex((button) => button === document.activeElement);
+  const next =
+    key === 'Home'
+      ? 0
+      : key === 'End'
+        ? buttons.length - 1
+        : (index + (key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
+  buttons[next]?.focus();
 }
 
 export function ContextMenuAction({

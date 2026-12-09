@@ -3,7 +3,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/server';
 import { afterEach } from 'vitest';
 import { z } from 'zod';
 import { ParalleaxApiClient, type FetchLike } from '../api-client.js';
-import { parseApiUrl } from '../config.js';
+import { parseApiUrl, type ProxyBasicAuth } from '../config.js';
 import type { ToolLogEntry } from '../logger.js';
 import { createParalleaxMcpServer } from '../server.js';
 
@@ -63,12 +63,13 @@ export function stubFetch(routes: Record<string, Route | RouteResponse>) {
 
 export async function connectClient(
   fetchImpl: FetchLike,
-  options: { sessionToken?: string | null } = {},
+  options: { sessionToken?: string | null; proxyBasicAuth?: ProxyBasicAuth } = {},
 ) {
   const logs: ToolLogEntry[] = [];
   const api = new ParalleaxApiClient({
     apiUrl: parseApiUrl(API_URL),
     sessionToken: options.sessionToken === null ? undefined : (options.sessionToken ?? TEST_TOKEN),
+    proxyBasicAuth: options.proxyBasicAuth,
     fetch: fetchImpl,
   });
   const server = createParalleaxMcpServer({ api, logger: { log: (entry) => logs.push(entry) } });

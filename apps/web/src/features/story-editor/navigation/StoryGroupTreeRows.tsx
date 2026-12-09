@@ -1,8 +1,13 @@
 import type { FocusEvent, KeyboardEvent } from 'react';
 import { getGroupInteractionIds, type Group } from '@paralleax/shared';
 import { useTranslation } from 'react-i18next';
-import type { GroupExplorerEntry, GroupDropTarget, GroupTreeProjection } from './groupTree';
-import { getGroupDropInput } from './groupTree';
+import {
+  type GroupExplorerEntry,
+  type GroupDropTarget,
+  type GroupTreeProjection,
+  getGroupDropInput,
+} from './groupTree';
+
 import { StoryGroupRow } from './StoryGroupRow';
 import { StoryInteractionRow } from './StoryInteractionRow';
 

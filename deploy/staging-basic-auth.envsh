@@ -1,0 +1,40 @@
+# Sourced by the Nginx entrypoint before envsubst. Only a pre-hashed password
+# is written to the temporary htpasswd file. The variables stay out of logs.
+basic_auth_user=${STAGING_BASIC_AUTH_USER:-}
+basic_auth_hash=${STAGING_BASIC_AUTH_PASSWORD_HASH:-}
+basic_auth_file=/tmp/nginx/htpasswd
+basic_auth_config=/tmp/nginx/staging-basic-auth.conf
+
+if [ -z "$basic_auth_user" ] && [ -z "$basic_auth_hash" ]; then
+  rm -f "$basic_auth_file"
+  printf '%s\n' 'auth_basic off;' > "$basic_auth_config"
+  chmod 0600 "$basic_auth_config"
+  unset basic_auth_user basic_auth_hash
+  return
+fi
+
+if [ -z "$basic_auth_user" ] || [ -z "$basic_auth_hash" ]; then
+  echo 'Both STAGING_BASIC_AUTH_USER and STAGING_BASIC_AUTH_PASSWORD_HASH are required.' >&2
+  exit 1
+fi
+
+case "$basic_auth_user" in
+  *:*) echo 'STAGING_BASIC_AUTH_USER must not contain a colon.' >&2; exit 1 ;;
+esac
+if printf '%s' "$basic_auth_user$basic_auth_hash" | grep -q '[[:cntrl:]]'; then
+  echo 'Staging Basic Auth values must not contain control characters.' >&2
+  exit 1
+fi
+case "$basic_auth_hash" in
+  '$apr1$'*|'$2a$'*|'$2b$'*|'$2y$'*|'$5$'*|'$6$'*) ;;
+  *) echo 'STAGING_BASIC_AUTH_PASSWORD_HASH must use a supported crypt hash.' >&2; exit 1 ;;
+esac
+
+umask 077
+printf '%s:%s\n' "$basic_auth_user" "$basic_auth_hash" > "$basic_auth_file"
+chmod 0600 "$basic_auth_file"
+printf '%s\n' \
+  'auth_basic "Paralleax staging";' \
+  'auth_basic_user_file /tmp/nginx/htpasswd;' > "$basic_auth_config"
+chmod 0600 "$basic_auth_config"
+unset basic_auth_user basic_auth_hash

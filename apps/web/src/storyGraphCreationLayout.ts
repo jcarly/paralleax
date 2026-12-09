@@ -16,11 +16,47 @@ export type { StoryGraphClickCreation } from './storyGraphCreationFallback';
 const placeholderInteractionIdBase = '__paralleax_new_interaction__';
 const placeholderTriggerIdBase = '__paralleax_new_trigger__';
 
+interface StoryCreationContext {
+  story: Story;
+  interactionId: string;
+  triggerId: string;
+  source: Story['interactions'][number] | undefined;
+  target: Story['interactions'][number] | undefined;
+}
+
+interface ProjectedCreation {
+  story: Story;
+  targets: Array<
+    | { type: 'interaction'; interactionId: string }
+    | { type: 'trigger'; interactionId: string; triggerId: string }
+  >;
+}
+
 export async function getStoryGraphClickCreationPosition(
   story: Story,
   creation: StoryGraphClickCreation,
   options: StoryGraphLayoutOptions = {},
 ): Promise<Position | undefined> {
+  const context = prepareCreationContext(story, creation);
+  if (!context) {
+    return undefined;
+  }
+  const fallbackPosition = getPositionedStoryGraphFallbackPosition(context.story, creation);
+  if (!fallbackPosition) {
+    return undefined;
+  }
+  const projected = projectStoryCreation(context, fallbackPosition);
+  try {
+    return await getLayoutPosition(projected, options, context.interactionId, fallbackPosition);
+  } catch {
+    return fallbackPosition;
+  }
+}
+
+function prepareCreationContext(
+  story: Story,
+  creation: StoryGraphClickCreation,
+): StoryCreationContext | undefined {
   const positionedStory = ensureStoryInteractionPositions(story);
   const interactionId = getUnusedId(
     placeholderInteractionIdBase,
@@ -29,7 +65,6 @@ export async function getStoryGraphClickCreationPosition(
   const triggerIds = new Set(
     positionedStory.interactions.flatMap((interaction) => interaction.triggers.map(({ id }) => id)),
   );
-  const triggerId = getUnusedId(placeholderTriggerIdBase, triggerIds);
   const source =
     creation.kind === 'child'
       ? positionedStory.interactions.find(({ id }) => id === creation.sourceId)
@@ -38,73 +73,93 @@ export async function getStoryGraphClickCreationPosition(
     creation.kind === 'parent'
       ? positionedStory.interactions.find(({ id }) => id === creation.targetId)
       : undefined;
-  if (creation.kind === 'child' && !source) {
+  if ((creation.kind === 'child' && !source) || (creation.kind === 'parent' && !target)) {
     return undefined;
   }
-  if (creation.kind === 'parent' && !target) {
-    return undefined;
-  }
+  return {
+    story: positionedStory,
+    interactionId,
+    triggerId: getUnusedId(placeholderTriggerIdBase, triggerIds),
+    source,
+    target,
+  };
+}
 
-  const fallbackPosition = getPositionedStoryGraphFallbackPosition(positionedStory, creation);
-  if (!fallbackPosition) {
-    return undefined;
+function projectStoryCreation(
+  context: StoryCreationContext,
+  position: Position,
+): ProjectedCreation {
+  const placeholderTrigger = createPlaceholderTrigger(
+    context.triggerId,
+    context.source ? [context.source.id] : [],
+  );
+  const placeholder: Interaction = {
+    id: context.interactionId,
+    title: 'New interaction',
+    body: '',
+    position,
+    triggers: [placeholderTrigger],
+  };
+  const linkedParentTrigger = context.target
+    ? createPlaceholderTrigger(context.triggerId, [context.interactionId])
+    : undefined;
+  const targets: ProjectedCreation['targets'] = [
+    { type: 'interaction', interactionId: context.interactionId },
+  ];
+  if (context.source) {
+    targets.push({
+      type: 'trigger',
+      interactionId: context.interactionId,
+      triggerId: context.triggerId,
+    });
+  } else if (context.target) {
+    targets.push({
+      type: 'trigger',
+      interactionId: context.target.id,
+      triggerId: context.triggerId,
+    });
   }
-  const placeholderTrigger: Trigger = {
-    id: triggerId,
-    inputInteractionIds: source ? [source.id] : [],
-    conditionGroups: [{ id: triggerId, conditions: [] }],
+  return {
+    story: {
+      ...context.story,
+      interactions: [
+        ...context.story.interactions.map((interaction) =>
+          interaction.id === context.target?.id && linkedParentTrigger
+            ? { ...interaction, triggers: [...interaction.triggers, linkedParentTrigger] }
+            : interaction,
+        ),
+        placeholder,
+      ],
+    },
+    targets,
+  };
+}
+
+function createPlaceholderTrigger(id: string, inputInteractionIds: string[]): Trigger {
+  return {
+    id,
+    inputInteractionIds,
+    conditionGroups: [{ id, conditions: [] }],
     appearanceProbability: 100,
     timerSeconds: null,
   };
-  const placeholder: Interaction = {
-    id: interactionId,
-    title: 'New interaction',
-    body: '',
-    position: fallbackPosition,
-    triggers: [placeholderTrigger],
-  };
-  const linkedParentTrigger: Trigger | undefined = target
-    ? {
-        id: triggerId,
-        inputInteractionIds: [interactionId],
-        conditionGroups: [{ id: triggerId, conditions: [] }],
-        appearanceProbability: 100,
-        timerSeconds: null,
-      }
-    : undefined;
-  const projectedStory: Story = {
-    ...positionedStory,
-    interactions: [
-      ...positionedStory.interactions.map((interaction) =>
-        interaction.id === target?.id && linkedParentTrigger
-          ? { ...interaction, triggers: [...interaction.triggers, linkedParentTrigger] }
-          : interaction,
-      ),
-      placeholder,
-    ],
-  };
-  const targets = [
-    { type: 'interaction' as const, interactionId },
-    ...(source
-      ? [{ type: 'trigger' as const, interactionId, triggerId }]
-      : target
-        ? [{ type: 'trigger' as const, interactionId: target.id, triggerId }]
-        : []),
-  ];
-  try {
-    const { computeStoryGraphElkLayout } = await import('./storyGraphElkLayout');
-    const layout = await computeStoryGraphElkLayout(projectedStory, {
-      ...options,
-      scope: { kind: 'selection', targets },
-    });
+}
 
-    return (
-      layout.interactionUpdates.find((update) => update.interactionId === interactionId)
-        ?.position ?? fallbackPosition
-    );
-  } catch {
-    return fallbackPosition;
-  }
+async function getLayoutPosition(
+  projected: ProjectedCreation,
+  options: StoryGraphLayoutOptions,
+  interactionId: string,
+  fallbackPosition: Position,
+): Promise<Position> {
+  const { computeStoryGraphElkLayout } = await import('./storyGraphElkLayout');
+  const layout = await computeStoryGraphElkLayout(projected.story, {
+    ...options,
+    scope: { kind: 'selection', targets: projected.targets },
+  });
+  return (
+    layout.interactionUpdates.find((update) => update.interactionId === interactionId)?.position ??
+    fallbackPosition
+  );
 }
 
 function getUnusedId(base: string, usedIds: ReadonlySet<string>) {

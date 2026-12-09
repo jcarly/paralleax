@@ -231,6 +231,9 @@ function importOutcomeMayBeUnknown(caught: unknown): boolean {
   if (!isApiErrorLike(caught)) {
     return true;
   }
+  if (caught.code === 'RESPONSE_SCHEMA_UNAVAILABLE') {
+    return false;
+  }
   return caught.status === 0 || caught.status >= 500 || caught.code === 'INVALID_SERVER_RESPONSE';
 }
 

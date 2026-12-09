@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useReducer } from 'react';
-import type { Dispatch, ReactNode } from 'react';
-import { OnboardingContext } from './onboardingContext';
-import type { OnboardingContextValue } from './onboardingContext';
+import { useEffect, useMemo, useReducer, type Dispatch, type ReactNode } from 'react';
+
+import { OnboardingContext, type OnboardingContextValue } from './onboardingContext';
+
 import {
   completeOnboardingStep,
   currentOnboardingStep,
@@ -13,6 +13,7 @@ import {
   type OnboardingProgress,
   type OnboardingStepId,
 } from './onboardingProgress';
+import { isNonEmptyString } from '@paralleax/shared';
 
 type OnboardingAction =
   | { type: 'begin'; storyId: string }
@@ -33,7 +34,7 @@ type StoryAction = Extract<OnboardingAction, { type: 'story-state' | 'story-dele
 
 function openGuide(progress: OnboardingProgress, storyId?: string): OnboardingProgress {
   const finished = currentOnboardingStep(progress) === null;
-  if ((!storyId || storyId === progress.storyId) && !finished) {
+  if ((!isNonEmptyString(storyId) || storyId === progress.storyId) && !finished) {
     if (progress.status === 'active') {
       return progress;
     }
@@ -177,5 +178,5 @@ export function OnboardingProvider({
     writeOnboardingProgress(window.localStorage, storageKey, progress);
   }, [progress, storageKey]);
 
-  return <OnboardingContext.Provider value={value}>{children}</OnboardingContext.Provider>;
+  return <OnboardingContext value={value}>{children}</OnboardingContext>;
 }

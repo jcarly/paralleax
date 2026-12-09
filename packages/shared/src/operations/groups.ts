@@ -1,10 +1,11 @@
 import type { Group, Story } from '../model/index.js';
+import { isNonEmptyString } from '../strings.js';
 
 /** Includes the group itself, independently of any editor expansion state. */
 export function getGroupDescendantIds(groups: readonly Group[], groupId: string): Set<string> {
   const children = new Map<string, string[]>();
   for (const group of groups) {
-    if (!group.parentGroupId) {
+    if (!isNonEmptyString(group.parentGroupId)) {
       continue;
     }
     const siblings = children.get(group.parentGroupId) ?? [];
@@ -96,11 +97,11 @@ export function validateStoryGroups(
   const assignedInteractions = new Set<string>();
   for (const group of groups) {
     const membershipError = validateGroupMemberships(group, interactions, assignedInteractions);
-    if (membershipError) {
+    if (isNonEmptyString(membershipError)) {
       return membershipError;
     }
     const hierarchyError = validateGroupHierarchy(group, byId);
-    if (hierarchyError) {
+    if (isNonEmptyString(hierarchyError)) {
       return hierarchyError;
     }
   }
@@ -156,7 +157,7 @@ export function setStoryGroupInteractions(
   groupId: string,
   interactionIds: readonly string[],
 ): Story {
-  if (!story.groups?.some(({ id }) => id === groupId)) {
+  if (story.groups?.some(({ id }) => id === groupId) !== true) {
     return story;
   }
   const assignedIds = new Set(interactionIds);
@@ -191,7 +192,7 @@ export function removeStoryGroup(story: Story, groupId: string): Story {
         }
         const promoted = { ...group };
         delete promoted.parentGroupId;
-        if (removed.parentGroupId) {
+        if (isNonEmptyString(removed.parentGroupId)) {
           promoted.parentGroupId = removed.parentGroupId;
         }
         return promoted;
@@ -204,7 +205,7 @@ export function getGroupInteractionIds(groups: readonly Group[], groupId: string
   const byId = new Map(groups.map((group) => [group.id, group]));
   const children = new Map<string, string[]>();
   for (const group of groups) {
-    if (group.parentGroupId) {
+    if (isNonEmptyString(group.parentGroupId)) {
       const siblings = children.get(group.parentGroupId) ?? [];
       siblings.push(group.id);
       children.set(group.parentGroupId, siblings);

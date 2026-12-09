@@ -1,9 +1,31 @@
 import { useTranslation } from 'react-i18next';
-import type { Character, Interaction, StatValue, Story } from '@paralleax/shared';
-import { getItemDefinitionIdForInstance, getItemOwnerIdForInstance } from '@paralleax/shared';
+import {
+  isNonEmptyString,
+  type Character,
+  type Interaction,
+  type StatValue,
+  type Story,
+} from '@paralleax/shared';
+
 import { ChoiceLabelErrorIcon } from '../../story/ChoiceLabelError';
 import { simulationTitleHint } from '../../story/interactionTitlePresentation';
+import { PlayerOwnedItems } from './PlayerOwnedItems';
 import type { SimulationArrival, SimulationArrivals } from '../simulation/useSimulationArrivals';
+
+type PlayerContextPanelsProps = {
+  story: Story;
+  current?: Interaction;
+  playedCharacter?: Character;
+  playableCharacterCount: number;
+  statValues: Record<string, StatValue>;
+  ownedItemIds: string[];
+  itemStatValues: Record<string, Record<string, StatValue>>;
+  visitedIds: string[];
+  simulationArrivals?: SimulationArrivals;
+  isSimulationMode: boolean;
+  forceUnavailableOptions: boolean;
+  onForceUnavailableOptionsChange: (checked: boolean) => void;
+};
 
 function shouldShowPlayerContextPanel(
   playedCharacter: Character | undefined,
@@ -17,11 +39,35 @@ function shouldShowPlayerContextPanel(
   );
 }
 
-export function PlayerContextPanels({
+function shouldShowEncounterPanel(playedCharacter: Character | undefined, current?: Interaction) {
+  return (
+    playedCharacter !== undefined &&
+    current !== undefined &&
+    (current.characterIds ?? []).some((id) => id !== playedCharacter.id)
+  );
+}
+
+export function PlayerContextPanels(props: PlayerContextPanelsProps) {
+  const { story, current, playedCharacter, playableCharacterCount } = props;
+  const showInventory = shouldShowPlayerContextPanel(
+    playedCharacter,
+    playableCharacterCount,
+    (story.itemDefinitions?.length ?? 0) > 0,
+    props.isSimulationMode,
+  );
+  return (
+    <>
+      {showInventory ? <PlayerInventoryPanel {...props} /> : null}
+      {shouldShowEncounterPanel(playedCharacter, current) ? (
+        <EncounterPanel story={story} current={current} playedCharacter={playedCharacter} />
+      ) : null}
+    </>
+  );
+}
+
+function PlayerInventoryPanel({
   story,
-  current,
   playedCharacter,
-  playableCharacterCount,
   statValues,
   ownedItemIds,
   itemStatValues,
@@ -30,187 +76,199 @@ export function PlayerContextPanels({
   isSimulationMode,
   forceUnavailableOptions,
   onForceUnavailableOptionsChange,
+}: PlayerContextPanelsProps) {
+  const { t } = useTranslation();
+  const hasItemDefinitions = (story.itemDefinitions?.length ?? 0) > 0;
+  return (
+    <aside
+      className="player-inventory"
+      aria-label={t(playedCharacter ? 'player.playedCharacter' : 'player.inventory')}
+    >
+      {playedCharacter ? (
+        <PlayerCharacterSummary story={story} character={playedCharacter} statValues={statValues} />
+      ) : null}
+      {isSimulationMode ? (
+        <SimulationControls
+          forceUnavailableOptions={forceUnavailableOptions}
+          onForceUnavailableOptionsChange={onForceUnavailableOptionsChange}
+        />
+      ) : null}
+      {hasItemDefinitions ? (
+        <PlayerOwnedItems
+          story={story}
+          playedCharacter={playedCharacter}
+          ownedItemIds={ownedItemIds}
+          itemStatValues={itemStatValues}
+        />
+      ) : null}
+      {isSimulationMode ? (
+        <SimulationHistory story={story} visitedIds={visitedIds} arrivals={simulationArrivals} />
+      ) : null}
+    </aside>
+  );
+}
+
+function PlayerCharacterSummary({
+  story,
+  character,
+  statValues,
+}: {
+  story: Story;
+  character: Character;
+  statValues: Record<string, StatValue>;
+}) {
+  return (
+    <>
+      <PlayerCharacterProfile character={character} />
+      <PlayerCharacterStats story={story} character={character} statValues={statValues} />
+    </>
+  );
+}
+
+function PlayerCharacterProfile({ character }: { character: Character }) {
+  return (
+    <div className="player-character-profile">
+      {isNonEmptyString(character.imageUrl) ? (
+        <img className="player-character-image" src={character.imageUrl} alt={character.name} />
+      ) : (
+        <span className="player-character-placeholder" aria-hidden="true">
+          {character.name.slice(0, 2).toUpperCase()}
+        </span>
+      )}
+      <h2>{character.name}</h2>
+      {character.description ? <p>{character.description}</p> : null}
+    </div>
+  );
+}
+
+function PlayerCharacterStats({
+  story,
+  character,
+  statValues,
+}: {
+  story: Story;
+  character: Character;
+  statValues: Record<string, StatValue>;
+}) {
+  const { t } = useTranslation();
+  const stats = character.stats ?? [];
+  return (
+    <>
+      <h3>{t('player.stats')}</h3>
+      {stats.length === 0 ? (
+        <p className="hint">{t('player.noStats')}</p>
+      ) : (
+        <ul className="player-stat-list">
+          {stats.map((stat) => (
+            <li key={stat.id}>
+              <span className="player-stat-icon" aria-hidden="true">
+                ◇
+              </span>
+              <span>
+                {story.statDefinitions?.find(({ id }) => id === stat.statDefinitionId)?.name ??
+                  t('player.unknownStat')}
+              </span>
+              <strong>: {statValues[stat.id] ?? stat.initialValue}</strong>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function SimulationControls({
+  forceUnavailableOptions,
+  onForceUnavailableOptionsChange,
+}: Pick<PlayerContextPanelsProps, 'forceUnavailableOptions' | 'onForceUnavailableOptionsChange'>) {
+  const { t } = useTranslation();
+  return (
+    <section className="simulation-controls">
+      <span className="product-eyebrow">{t('player.authorTools')}</span>
+      <div className="simulation-controls-option">
+        <input
+          id="simulation-force-unavailable-options"
+          type="checkbox"
+          aria-label={t('player.forceUnavailable')}
+          checked={forceUnavailableOptions}
+          onChange={(event) => {
+            onForceUnavailableOptionsChange(event.target.checked);
+          }}
+        />
+        <span>
+          <b>{t('player.forceUnavailable')}</b>
+          <small>{t('player.forceUnavailableHelp')}</small>
+        </span>
+      </div>
+    </section>
+  );
+}
+
+function SimulationHistory({
+  story,
+  visitedIds,
+  arrivals,
+}: {
+  story: Story;
+  visitedIds: string[];
+  arrivals?: SimulationArrivals;
+}) {
+  const { t } = useTranslation();
+  return (
+    <details className="debug player-history">
+      <summary>{t('player.simulationHistory')}</summary>
+      <ol>
+        {visitedIds.map((id, index) => (
+          <SimulationHistoryEntry
+            key={id}
+            title={story.interactions.find((item) => item.id === id)?.title ?? ''}
+            arrival={arrivals?.get(id, index)}
+          />
+        ))}
+      </ol>
+    </details>
+  );
+}
+
+function EncounterPanel({
+  story,
+  current,
+  playedCharacter,
 }: {
   story: Story;
   current?: Interaction;
   playedCharacter?: Character;
-  playableCharacterCount: number;
-  statValues: Record<string, StatValue>;
-  ownedItemIds: string[];
-  itemStatValues: Record<string, Record<string, StatValue>>;
-  visitedIds: string[];
-  simulationArrivals?: SimulationArrivals;
-  isSimulationMode: boolean;
-  forceUnavailableOptions: boolean;
-  onForceUnavailableOptionsChange: (checked: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const hasItemDefinitions = (story.itemDefinitions?.length ?? 0) > 0;
-  const showPlayerContextPanel = shouldShowPlayerContextPanel(
-    playedCharacter,
-    playableCharacterCount,
-    hasItemDefinitions,
-    isSimulationMode,
-  );
-
+  const characterIds = (current?.characterIds ?? []).filter((id) => id !== playedCharacter?.id);
   return (
-    <>
-      {showPlayerContextPanel ? (
-        <aside
-          className="player-inventory"
-          aria-label={t(playedCharacter ? 'player.playedCharacter' : 'player.inventory')}
-        >
-          {playedCharacter ? (
-            <>
-              <div className="player-character-profile">
-                {playedCharacter.imageUrl ? (
-                  <img
-                    className="player-character-image"
-                    src={playedCharacter.imageUrl}
-                    alt={playedCharacter.name}
-                  />
-                ) : (
-                  <span className="player-character-placeholder" aria-hidden="true">
-                    {playedCharacter.name.slice(0, 2).toUpperCase()}
-                  </span>
-                )}
-                <h2>{playedCharacter.name}</h2>
-                {playedCharacter.description ? <p>{playedCharacter.description}</p> : null}
-              </div>
-              <h3>{t('player.stats')}</h3>
-              {(playedCharacter.stats ?? []).length === 0 ? (
-                <p className="hint">{t('player.noStats')}</p>
-              ) : (
-                <ul className="player-stat-list">
-                  {(playedCharacter.stats ?? []).map((stat) => (
-                    <li key={stat.id}>
-                      <span className="player-stat-icon" aria-hidden="true">
-                        ◇
-                      </span>
-                      <span>
-                        {story.statDefinitions?.find(({ id }) => id === stat.statDefinitionId)
-                          ?.name ?? t('player.unknownStat')}
-                      </span>
-                      <strong>: {statValues[stat.id] ?? stat.initialValue}</strong>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </>
-          ) : null}
-          {isSimulationMode ? (
-            <section className="simulation-controls">
-              <span className="product-eyebrow">{t('player.authorTools')}</span>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={forceUnavailableOptions}
-                  onChange={(event) => {
-                    onForceUnavailableOptionsChange(event.target.checked);
-                  }}
-                />
-                <span>
-                  <b>{t('player.forceUnavailable')}</b>
-                  <small>{t('player.forceUnavailableHelp')}</small>
-                </span>
-              </label>
-            </section>
-          ) : null}
-          {hasItemDefinitions ? (
-            <>
-              <h2>{t('player.inventory')}</h2>
-              {ownedItemIds.filter(
-                (itemId) =>
-                  !playedCharacter ||
-                  getItemOwnerIdForInstance(story, itemId) === playedCharacter.id,
-              ).length === 0 ? (
-                <p className="hint">{t('player.noItems')}</p>
-              ) : (
-                <ul className="player-item-list">
-                  {ownedItemIds
-                    .filter(
-                      (itemId) =>
-                        !playedCharacter ||
-                        getItemOwnerIdForInstance(story, itemId) === playedCharacter.id,
-                    )
-                    .map((itemId) => {
-                      const ownerId = getItemOwnerIdForInstance(story, itemId);
-                      const owner = (story.characters ?? []).find(
-                        (character) => character.id === ownerId,
-                      );
-                      const itemDefinitionId = getItemDefinitionIdForInstance(story, itemId);
-                      const definition = story.itemDefinitions?.find(
-                        ({ id }) => id === itemDefinitionId,
-                      );
-                      return (
-                        <li key={itemId}>
-                          {definition?.imageUrl ? (
-                            <img className="context-picto" src={definition.imageUrl} alt="" />
-                          ) : null}
-                          {definition?.name ?? t('player.unknownItem')}
-                          {(definition?.stats ?? []).length > 0 ? (
-                            <ul className="item-stat-list">
-                              {(definition?.stats ?? []).map((stat) => (
-                                <li key={stat.statDefinitionId}>
-                                  {story.statDefinitions?.find(
-                                    ({ id }) => id === stat.statDefinitionId,
-                                  )?.name ?? t('player.unknownStat')}
-                                  : {itemStatValues[itemId]?.[stat.id] ?? stat.initialValue}
-                                </li>
-                              ))}
-                            </ul>
-                          ) : null}
-                          {owner ? <small> — {owner.name}</small> : null}
-                        </li>
-                      );
-                    })}
-                </ul>
-              )}
-            </>
-          ) : null}
-          {isSimulationMode ? (
-            <details className="debug player-history">
-              <summary>{t('player.simulationHistory')}</summary>
-              <ol>
-                {visitedIds.map((id, index) => (
-                  <SimulationHistoryEntry
-                    key={id}
-                    title={story.interactions.find((item) => item.id === id)?.title ?? ''}
-                    arrival={simulationArrivals?.get(id, index)}
-                  />
-                ))}
-              </ol>
-            </details>
-          ) : null}
-        </aside>
-      ) : null}
-      {playedCharacter &&
-      current &&
-      (current.characterIds ?? []).some((id) => id !== playedCharacter.id) ? (
-        <aside className="encounter-panel" aria-label={t('player.encounteredCharacters')}>
-          <span className="product-eyebrow">{t('player.currentScene')}</span>
-          <h2>{t('player.encounter')}</h2>
-          {(current.characterIds ?? [])
-            .filter((id) => id !== playedCharacter?.id)
-            .map((characterId) => {
-              const character = story.characters?.find(({ id }) => id === characterId);
-              return character ? (
-                <section className="encounter-card" key={character.id}>
-                  {character.imageUrl ? (
-                    <img src={character.imageUrl} alt={character.name} />
-                  ) : (
-                    <span className="encounter-placeholder" aria-hidden="true">
-                      {character.name.slice(0, 2).toUpperCase()}
-                    </span>
-                  )}
-                  <h3>{character.name}</h3>
-                  {character.description ? <p>{character.description}</p> : null}
-                </section>
-              ) : null;
-            })}
-        </aside>
-      ) : null}
-    </>
+    <aside className="encounter-panel" aria-label={t('player.encounteredCharacters')}>
+      <span className="product-eyebrow">{t('player.currentScene')}</span>
+      <h2>{t('player.encounter')}</h2>
+      {characterIds.map((characterId) => (
+        <EncounterCharacterCard key={characterId} story={story} characterId={characterId} />
+      ))}
+    </aside>
+  );
+}
+
+function EncounterCharacterCard({ story, characterId }: { story: Story; characterId: string }) {
+  const character = story.characters?.find(({ id }) => id === characterId);
+  if (!character) {
+    return null;
+  }
+  return (
+    <section className="encounter-card">
+      {isNonEmptyString(character.imageUrl) ? (
+        <img src={character.imageUrl} alt={character.name} />
+      ) : (
+        <span className="encounter-placeholder" aria-hidden="true">
+          {character.name.slice(0, 2).toUpperCase()}
+        </span>
+      )}
+      <h3>{character.name}</h3>
+      {character.description ? <p>{character.description}</p> : null}
+    </section>
   );
 }
 

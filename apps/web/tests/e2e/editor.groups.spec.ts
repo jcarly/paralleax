@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import {
+  isNonEmptyString,
   moveStoryGroup,
   removeStoryGroup,
   setStoryGroupInteractions,
@@ -168,7 +169,7 @@ async function patchGroupFromRequest(route: Route, state: GroupFixtureState, id:
     requireStoryGroups(state.current).find((entry) => entry.id === id),
     `group ${id}`,
   );
-  if (patch.title) {
+  if (isNonEmptyString(patch.title)) {
     group.title = patch.title;
   }
   if (patch.interactionIds) {
@@ -217,7 +218,7 @@ async function openGroupTree(page: Page, state: GroupFixtureState) {
   await page.goto('/stories/story-1/edit');
   const groups = page.getByRole('region', { name: 'Groups', exact: true });
   await expect(groups).toBeVisible();
-  if (state.current.groups?.length) {
+  if ((state.current.groups?.length ?? 0) > 0) {
     const toggle = groups.getByRole('button', { name: /Groups/ });
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
@@ -235,6 +236,22 @@ async function hoverRow(page: Page, target: Locator, fraction = 0.5) {
   await target.scrollIntoViewIfNeeded();
   const box = requireBoundingBox(await target.boundingBox(), 'drop target');
   await page.mouse.move(box.x + box.width / 2, box.y + box.height * fraction, { steps: 10 });
+}
+
+async function selectNodeWithRectangle(
+  page: Page,
+  node: Locator,
+  modifier: 'Shift' | 'Alt',
+): Promise<void> {
+  const bounds = requireBoundingBox(await node.boundingBox(), 'selection node');
+  await page.keyboard.down(modifier);
+  await page.mouse.move(bounds.x - 6, bounds.y - 6);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width + 6, bounds.y + bounds.height + 6, {
+    steps: 8,
+  });
+  await page.mouse.up();
+  await page.keyboard.up(modifier);
 }
 
 test('drags into collapsed groups, returns to root, reorders, undoes and reloads canonical order', async ({
@@ -300,15 +317,17 @@ test('rejects descendant cycles and cancels valid drags without saving', async (
 test('requires the configured mouse movement before activating a group drag', async ({ page }) => {
   const state = await installGroups(page);
   const source = page.getByRole('button', { name: 'Other 0 interactions' });
+  await expect(source).toBeVisible();
+  await source.scrollIntoViewIfNeeded();
   const bounds = requireBoundingBox(await source.boundingBox(), 'group drag source');
   const start = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
 
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
-  await page.mouse.move(start.x + 4, start.y);
+  await page.mouse.move(start.x + 4, start.y, { steps: 4 });
   await expect(page.locator('.story-group-drag-preview')).toHaveCount(0);
 
-  await page.mouse.move(start.x + 6, start.y);
+  await page.mouse.move(start.x + 8, start.y, { steps: 4 });
   await expect(page.locator('.story-group-drag-preview')).toHaveText('Other');
   await page.keyboard.press('Escape');
   await page.mouse.up();
@@ -324,15 +343,19 @@ test('creates the first group from selection and loads its inline name without a
   empty.groups = [];
   const state = await installGroups(page, empty);
   await expect(page.getByRole('tree')).toHaveCount(0);
-  await page
-    .locator('.react-flow__node[data-id="interaction-2"]')
-    .click({ modifiers: ['Control'] });
+  await page.locator('.react-flow__node[data-id="interaction-1"]').click();
+  await selectNodeWithRectangle(
+    page,
+    page.locator('.react-flow__node[data-id="interaction-2"]'),
+    'Shift',
+  );
+  await expect(page.getByText('2 interactions selected')).toBeVisible();
   await page.getByRole('button', { name: 'Create group', exact: true }).click();
   const title = page.getByRole('textbox', { name: 'Group title', exact: true });
   await expect(title).toBeFocused();
   await title.fill('First group');
   await title.press('Enter');
-  await expect(page.getByRole('button', { name: 'First group 1 interaction' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'First group 2 interactions' })).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'Inspector', exact: true })).toHaveCount(0);
   expect(state.story().groups).toHaveLength(1);
 });
@@ -537,21 +560,10 @@ test('adds with Shift rectangles and removes with Alt rectangles without changin
   await page.goto('/stories/story-1/edit');
   const first = page.locator('.react-flow__node[data-id="interaction-1"]');
   const second = page.locator('.react-flow__node[data-id="interaction-2"]');
-  await first.click({ modifiers: ['Control'] });
-  async function rectangle(node: typeof first, modifier: 'Shift' | 'Alt') {
-    const bounds = requireBoundingBox(await node.boundingBox(), 'selection node');
-    await page.keyboard.down(modifier);
-    await page.mouse.move(bounds.x - 6, bounds.y - 6);
-    await page.mouse.down();
-    await page.mouse.move(bounds.x + bounds.width + 6, bounds.y + bounds.height + 6, {
-      steps: 8,
-    });
-    await page.mouse.up();
-    await page.keyboard.up(modifier);
-  }
-  await rectangle(second, 'Shift');
+  await first.click();
+  await selectNodeWithRectangle(page, second, 'Shift');
   await expect(page.getByText('2 interactions selected')).toBeVisible();
-  await rectangle(first, 'Alt');
+  await selectNodeWithRectangle(page, first, 'Alt');
   await expect(page.getByText('1 interaction selected')).toBeVisible();
   await expect(second).toHaveClass(/selected/);
   await expect(first).not.toHaveClass(/selected/);
