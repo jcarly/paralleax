@@ -5,6 +5,15 @@ Total output lines: 1988
 
 ## Unreleased
 
+- Story deletion now asks for confirmation in a design-system dialog instead of
+  the browser's native prompt (PAR-7, Lot A). The new generic `ConfirmDialog`
+  names the Story, states that deletion is irreversible, focuses Cancel first,
+  blocks double submission, and stays open with an error and a retry when the API
+  fails. The Story leaves the list only after a successful deletion. The other
+  native confirmations are unchanged. The dialog shell was extracted as
+  `ModalDialog` and reused by `RichTextEditorDialog`; focus returns to the
+  Story list after a deletion.
+
 - Implemented the PAR-21 staging-first release path on `task/par-21-staging-isolation`:
   tag validation gates publication of the exact tested API/web images, and
   separate manual workflows validate staging and promote the same digests.
