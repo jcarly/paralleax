@@ -14,11 +14,11 @@ import {
 
 import { describeTriggerCondition } from '../../triggerConditionPresentation';
 import { getStatTargets, statTargetLabel } from '../../storyStats';
-import { interactionTitleForDisplay } from '../story/interactionTitlePresentation';
+import { interactionLabelForDisplay } from '../story/interactionTitlePresentation';
 
-function getInteractionTitle(story: Story, interactionId: string, t: TFunction) {
+function getInteractionTitle(story: Story, interactionId: string) {
   const interaction = story.interactions.find((item) => item.id === interactionId);
-  return interaction ? interactionTitleForDisplay(interaction, t) : interactionId;
+  return interaction ? interactionLabelForDisplay(interaction) : interactionId;
 }
 
 export interface UnavailableReasonContext {
@@ -191,7 +191,7 @@ function describeInteractionFailure(
   >,
   t: TFunction,
 ): string {
-  const title = getInteractionTitle(story, condition.interactionId, t);
+  const title = getInteractionTitle(story, condition.interactionId);
   return t(
     condition.hasBeenVisited ? 'player.requirement.visited' : 'player.requirement.notVisited',
     { title },

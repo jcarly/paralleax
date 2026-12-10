@@ -8,7 +8,10 @@ import {
 } from '@paralleax/shared';
 
 import { ChoiceLabelErrorIcon } from '../../story/ChoiceLabelError';
-import { simulationTitleHint } from '../../story/interactionTitlePresentation';
+import {
+  interactionLabelForDisplay,
+  simulationTitleHint,
+} from '../../story/interactionTitlePresentation';
 import { PlayerOwnedItems } from './PlayerOwnedItems';
 import type { SimulationArrival, SimulationArrivals } from '../simulation/useSimulationArrivals';
 
@@ -221,7 +224,7 @@ function SimulationHistory({
         {visitedIds.map((id, index) => (
           <SimulationHistoryEntry
             key={id}
-            title={story.interactions.find((item) => item.id === id)?.title ?? ''}
+            interaction={story.interactions.find((item) => item.id === id)}
             arrival={arrivals?.get(id, index)}
           />
         ))}
@@ -273,20 +276,25 @@ function EncounterCharacterCard({ story, characterId }: { story: Story; characte
 }
 
 function SimulationHistoryEntry({
-  title,
+  interaction,
   arrival,
 }: {
-  title: string;
+  interaction: Interaction | undefined;
   arrival: SimulationArrival | undefined;
 }) {
   const { t } = useTranslation();
-  if (title.trim()) {
-    return <li>{title}</li>;
+  if (!interaction) {
+    return null;
   }
-  const { hint, needsLabel } = simulationTitleHint(arrival, t);
+  const label = interactionLabelForDisplay(interaction);
+  if (interaction.title.trim()) {
+    return <li>{label}</li>;
+  }
+  const { needsLabel } = simulationTitleHint(arrival, t);
   return (
     <li className="interaction-label-fallback">
-      {needsLabel ? <ChoiceLabelErrorIcon /> : hint || t('player.untitledInteraction')}
+      {label}
+      {needsLabel ? <ChoiceLabelErrorIcon /> : null}
     </li>
   );
 }

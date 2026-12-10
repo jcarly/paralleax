@@ -1,5 +1,6 @@
 import type { Story, TriggerCondition } from '@paralleax/shared';
 import type { TFunction } from 'i18next';
+import { interactionLabelForDisplay } from './features/story/interactionTitlePresentation';
 import { getStatTargets, statTargetLabel } from './storyStats';
 
 export function describeTriggerCondition(
@@ -30,9 +31,9 @@ function describeInteractionCondition(
   condition: Extract<TriggerCondition, { interactionId: string }>,
   t: TFunction,
 ) {
-  const title = story.interactions.find(({ id }) => id === condition.interactionId)?.title;
+  const interaction = story.interactions.find(({ id }) => id === condition.interactionId);
   return t(condition.hasBeenVisited ? 'player.condition.visited' : 'player.condition.notVisited', {
-    title: title ?? condition.interactionId,
+    title: interaction ? interactionLabelForDisplay(interaction) : condition.interactionId,
   });
 }
 

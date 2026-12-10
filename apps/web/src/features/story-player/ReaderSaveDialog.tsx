@@ -8,7 +8,7 @@ import {
 } from '@paralleax/shared';
 import { api } from '../../api';
 import { apiErrorMessage } from '../../apiErrorMessages';
-import { interactionTitleForDisplay } from '../story/interactionTitlePresentation';
+import { interactionLabelForDisplay } from '../story/interactionTitlePresentation';
 import { ReaderSaveDialogView, type ReaderSaveDialogViewProps } from './ReaderSaveDialogView';
 
 type ReaderSaveDialogProps = {
@@ -46,10 +46,10 @@ export function ReaderSaveDialog(props: ReaderSaveDialogProps) {
       new Map(
         props.story.interactions.map((interaction) => [
           interaction.id,
-          interactionTitleForDisplay(interaction, t),
+          interactionLabelForDisplay(interaction),
         ]),
       ),
-    [props.story.interactions, t],
+    [props.story.interactions],
   );
   const actions = createReaderSaveActions({
     storyId: props.story.id,

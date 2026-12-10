@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { InteractionContext } from '../features/story/InteractionContext';
 import { ChoiceLabelErrorIcon } from '../features/story/ChoiceLabelError';
 import { InteractionLabel } from '../features/story/InteractionLabel';
+import { interactionLabelForDisplay } from '../features/story/interactionTitlePresentation';
 export interface InteractionNodeData extends Record<string, unknown> {
   title: string;
   body: string;
@@ -143,12 +144,10 @@ function NodeCommentBadges({
 
 function InteractionNodeTitle({
   title,
-  authoredTitle,
   needsChoiceLabel,
   occurrenceCount,
 }: {
   title: string;
-  authoredTitle: string;
   needsChoiceLabel: boolean;
   occurrenceCount: number;
 }) {
@@ -159,9 +158,7 @@ function InteractionNodeTitle({
   return (
     <InteractionLabel
       label={title}
-      className={`interaction-node-label${authoredTitle ? '' : ' interaction-label-fallback'}${
-        needsChoiceLabel ? ' choice-label-error' : ''
-      }`}
+      className={`interaction-node-label${needsChoiceLabel ? ' choice-label-error' : ''}`}
       leadingIcon="→"
       suffix={
         <>
@@ -284,25 +281,17 @@ function RoutingHandles({ type }: { type: 'source' | 'target' }) {
   );
 }
 
-function useInteractionNodePresentation(data: InteractionNodeData) {
-  const { t } = useTranslation();
+function useInteractionNodePresentation(id: string, data: InteractionNodeData) {
   const rootTriggerId = data.rootTriggerId;
-  const fallbackTitle = t(
-    rootTriggerId !== undefined && rootTriggerId.length > 0
-      ? 'interactionInspector.startTitlePlaceholder'
-      : 'interactionInspector.newTitlePlaceholder',
-  );
   const authoredTitle = data.title.trim();
   const needsChoiceLabel = data.needsChoiceLabel === true && !authoredTitle;
-  const title =
-    authoredTitle || (rootTriggerId !== undefined && rootTriggerId.length > 0 ? fallbackTitle : '');
   return {
     rootTriggerId,
-    fallbackTitle,
     authoredTitle,
     needsChoiceLabel,
-    title,
-    commentEntityTitle: authoredTitle || fallbackTitle,
+    title: authoredTitle,
+    commentEntityTitle:
+      authoredTitle || interactionLabelForDisplay({ id, title: data.title, body: data.body }),
     characters: data.characters ?? [],
   };
 }
@@ -310,8 +299,8 @@ function useInteractionNodePresentation(data: InteractionNodeData) {
 export function InteractionNode({ id, data }: NodeProps<Node<InteractionNodeData>>) {
   const d = data;
   useCreationHandleRegistration(id, d.onCreateChild !== undefined, d.onCreateParent !== undefined);
-  const { rootTriggerId, authoredTitle, needsChoiceLabel, title, commentEntityTitle, characters } =
-    useInteractionNodePresentation(d);
+  const { rootTriggerId, needsChoiceLabel, title, commentEntityTitle, characters } =
+    useInteractionNodePresentation(id, d);
 
   return (
     <div
@@ -330,7 +319,6 @@ export function InteractionNode({ id, data }: NodeProps<Node<InteractionNodeData
       <RoutingHandles type="target" />
       <InteractionNodeTitle
         title={title}
-        authoredTitle={authoredTitle}
         needsChoiceLabel={needsChoiceLabel}
         occurrenceCount={d.occurrenceCount ?? 0}
       />
