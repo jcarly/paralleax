@@ -38,7 +38,8 @@ export function loadAppConfig(environment: NodeJS.ProcessEnv) {
     'test',
     'production',
   ] as const);
-  assertRequiredProductionSettings(nodeEnvironment, environment);
+  const configuredDatabaseUrl = databaseConnectionString(environment);
+  assertRequiredProductionSettings(nodeEnvironment, environment, configuredDatabaseUrl);
   assertSupportedRegistrationConfiguration(environment);
   const registrationMode = enumValue('REGISTRATION_MODE', environment.REGISTRATION_MODE ?? 'open', [
     'open',
@@ -52,7 +53,7 @@ export function loadAppConfig(environment: NodeJS.ProcessEnv) {
     nodeEnvironment,
     databaseUrl: validUrl(
       'DATABASE_URL',
-      environment.DATABASE_URL ?? 'postgres://paralleax:paralleax@localhost:5432/paralleax',
+      configuredDatabaseUrl ?? 'postgres://paralleax:paralleax@localhost:5432/paralleax',
       ['postgres:', 'postgresql:'],
     ),
     corsOrigin: validOrigin(environment.CORS_ORIGIN ?? 'http://localhost:5173'),
@@ -70,23 +71,96 @@ export function loadAppConfig(environment: NodeJS.ProcessEnv) {
 function assertRequiredProductionSettings(
   nodeEnvironment: NodeEnvironment,
   environment: NodeJS.ProcessEnv,
+  databaseUrl: string | undefined,
 ) {
   if (nodeEnvironment !== 'production') {
     return;
   }
   const requiredSettings: Array<[string, string | undefined]> = [
-    ['DATABASE_URL', environment.DATABASE_URL],
+    ['DATABASE_URL or complete DATABASE_* settings', databaseUrl],
     ['CORS_ORIGIN', environment.CORS_ORIGIN],
     ['REGISTRATION_MODE', environment.REGISTRATION_MODE],
   ];
-  const missingSetting = requiredSettings.find(([, value]) => !value);
+  const missingSetting = requiredSettings.find(([, value]) => value === undefined || value === '');
   if (missingSetting) {
     throw new Error(`${missingSetting[0]} is required in production`);
   }
 }
 
+function databaseConnectionString(environment: NodeJS.ProcessEnv) {
+  if (environment.DATABASE_URL !== undefined) {
+    return environment.DATABASE_URL;
+  }
+
+  const connectionKeys = [
+    'DATABASE_HOST',
+    'DATABASE_NAME',
+    'DATABASE_USER',
+    'DATABASE_PASSWORD',
+    'DATABASE_PORT',
+  ] as const;
+  if (!connectionKeys.some((key) => environment[key] !== undefined)) {
+    return undefined;
+  }
+
+  const host = environment.DATABASE_HOST;
+  const name = environment.DATABASE_NAME;
+  const username = environment.DATABASE_USER;
+  const password = environment.DATABASE_PASSWORD;
+  const connectionSettings = [host, name, username, password] as const;
+  if (!isCompleteDatabaseConnectionSettings(connectionSettings)) {
+    throw new Error(
+      'DATABASE_HOST, DATABASE_NAME, DATABASE_USER, and DATABASE_PASSWORD must be configured together when DATABASE_URL is unset',
+    );
+  }
+  const [databaseHost, databaseName, databaseUsername, databasePassword] = connectionSettings;
+
+  return createPostgresDatabaseUrl({
+    host: databaseHost,
+    name: databaseName,
+    username: databaseUsername,
+    password: databasePassword,
+    port: environment.DATABASE_PORT ?? '5432',
+  });
+}
+
+function isCompleteDatabaseConnectionSettings(
+  values: readonly (string | undefined)[],
+): values is readonly [string, string, string, string] {
+  return values.length === 4 && values.every((value) => value !== undefined && value !== '');
+}
+
+export function createPostgresDatabaseUrl(input: {
+  host: string;
+  name: string;
+  username: string;
+  password: string;
+  port: string;
+}) {
+  const labels = input.host.split('.');
+  if (labels.some((label) => !/^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/.test(label))) {
+    throw new Error('DATABASE_HOST must be a DNS hostname');
+  }
+  if (!input.name || !input.username || !input.password) {
+    throw new Error('DATABASE_NAME, DATABASE_USER, and DATABASE_PASSWORD must not be empty');
+  }
+
+  if (!/^\d+$/.test(input.port) || Number(input.port) < 1 || Number(input.port) > 65_535) {
+    throw new Error('DATABASE_PORT must be an integer from 1 to 65535');
+  }
+  const port = Number(input.port);
+  const host = new URL(`postgresql://${input.host}`).hostname;
+  const encodeComponent = (value: string) =>
+    encodeURIComponent(value).replace(
+      /[!'()*]/g,
+      (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
+    );
+  return `postgresql://${encodeComponent(input.username)}:${encodeComponent(input.password)}@${host}:${port}/${encodeComponent(input.name)}`;
+}
+
 function assertSupportedRegistrationConfiguration(environment: NodeJS.ProcessEnv) {
-  if (environment.REGISTRATION_ACCESS_CODE?.trim()) {
+  const accessCode = environment.REGISTRATION_ACCESS_CODE?.trim();
+  if (accessCode !== undefined && accessCode !== '') {
     throw new Error(
       'REGISTRATION_ACCESS_CODE is no longer supported; use REGISTRATION_MODE=open or closed',
     );
@@ -129,7 +203,8 @@ function devEmailVerificationSkipEnabled(
 }
 
 function loadEmailConfiguration(environment: NodeJS.ProcessEnv) {
-  if (environment.EMAIL_SMTP_URL?.trim()) {
+  const smtpUrl = environment.EMAIL_SMTP_URL?.trim();
+  if (smtpUrl !== undefined && smtpUrl !== '') {
     throw new Error('EMAIL_SMTP_URL is no longer supported; configure BREVO_API_KEY instead');
   }
   const brevoApiKey = optionalBrevoApiKey(environment.BREVO_API_KEY);
@@ -147,7 +222,7 @@ function assertEmailConfiguration(
   if (Boolean(brevoApiKey) !== Boolean(emailFrom)) {
     throw new Error('BREVO_API_KEY and EMAIL_FROM must be configured together');
   }
-  if (emailReplyTo && !brevoApiKey) {
+  if (emailReplyTo && (brevoApiKey === undefined || brevoApiKey === '')) {
     throw new Error('EMAIL_REPLY_TO requires BREVO_API_KEY and EMAIL_FROM');
   }
 }
@@ -198,7 +273,7 @@ function booleanValue(name: string, value: string) {
 
 function optionalBrevoApiKey(value: string | undefined) {
   const normalized = value?.trim();
-  if (!normalized) {
+  if (normalized === undefined || normalized === '') {
     return undefined;
   }
   if (/^xsmtpsib-/i.test(normalized)) {
@@ -212,7 +287,7 @@ function optionalBrevoApiKey(value: string | undefined) {
 
 function optionalEmailAddress(name: string, value: string | undefined): EmailAddress | undefined {
   const normalized = value?.trim();
-  if (!normalized) {
+  if (normalized === undefined || normalized === '') {
     return undefined;
   }
   if (/[\r\n]/.test(normalized)) {
@@ -221,7 +296,10 @@ function optionalEmailAddress(name: string, value: string | undefined): EmailAdd
   const { email, displayName } = parseEmailAddress(normalized);
   assertValidEmailAddress(name, email);
   assertDisplayNameLength(name, displayName);
-  return { email, ...(displayName ? { name: displayName } : {}) };
+  return {
+    email,
+    ...(displayName !== undefined && displayName !== '' ? { name: displayName } : {}),
+  };
 }
 
 function parseEmailAddress(value: string) {
@@ -238,7 +316,7 @@ function assertValidEmailAddress(name: string, email: string) {
 }
 
 function assertDisplayNameLength(name: string, displayName: string | undefined) {
-  if (displayName && displayName.length > 70) {
+  if (displayName !== undefined && displayName !== '' && displayName.length > 70) {
     throw new Error(`${name} display name must contain at most 70 characters`);
   }
 }

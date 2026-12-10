@@ -1,4 +1,5 @@
 import {
+  isNonEmptyString,
   getTriggerConditions,
   getStoryItemEntries,
   type Interaction,
@@ -11,6 +12,21 @@ export type StoryContextReference =
   | { type: 'character'; id: string }
   | { type: 'stat'; id: string }
   | { type: 'item'; id: string };
+
+interface StoryContextLookup {
+  reference: StoryContextReference;
+  characterStatIds: ReadonlySet<string>;
+  locationStatIds: ReadonlySet<string>;
+  definitionStatIds: ReadonlySet<string>;
+  itemIds: ReadonlySet<string>;
+  characterItemIds: ReadonlySet<string>;
+  locationItemIds: ReadonlySet<string>;
+}
+
+interface ContextEntityReferenceCounts {
+  stats?: readonly { statDefinitionId: string }[];
+  items?: readonly { itemDefinitionId: string }[];
+}
 
 export function countInteractionTextOccurrences(interaction: Interaction, query: string): number {
   const normalizedQuery = query.trim().toLocaleLowerCase();
@@ -48,129 +64,196 @@ export function getReferencedInteractionIds(
   if (!story || !reference) {
     return [];
   }
+  const context = createStoryContextLookup(story, reference);
+  return story.interactions
+    .filter((interaction) => referencesStoryContext(interaction, context))
+    .map((interaction) => interaction.id);
+}
 
-  const characterStatIds = new Set(
+function createStoryContextLookup(
+  story: Story,
+  reference: StoryContextReference,
+): StoryContextLookup {
+  const itemEntries = getStoryItemEntries(story);
+  return {
+    reference,
+    characterStatIds: getCharacterStatIds(story, reference),
+    locationStatIds: getLocationStatIds(story, reference),
+    definitionStatIds: getDefinitionStatIds(story, reference),
+    itemIds: new Set(
+      itemEntries
+        .filter(({ item }) => reference.type === 'item' && item.itemDefinitionId === reference.id)
+        .map(({ item }) => item.id),
+    ),
+    characterItemIds: new Set(
+      itemEntries
+        .filter(
+          ({ ownerType, ownerId }) =>
+            reference.type === 'character' && ownerType === 'character' && ownerId === reference.id,
+        )
+        .map(({ item }) => item.id),
+    ),
+    locationItemIds: new Set(
+      itemEntries
+        .filter(
+          ({ ownerType, ownerId }) =>
+            reference.type === 'location' && ownerType === 'location' && ownerId === reference.id,
+        )
+        .map(({ item }) => item.id),
+    ),
+  };
+}
+
+function getCharacterStatIds(story: Story, reference: StoryContextReference): Set<string> {
+  return new Set(
     (story.characters ?? []).flatMap((character) => {
       if (reference.type === 'character' && character.id === reference.id) {
-        return (character.stats ?? []).map((stat) => stat.id);
+        return (character.stats ?? []).map(({ id }) => id);
       }
       return reference.type === 'stat'
         ? (character.stats ?? [])
-            .filter((stat) => stat.statDefinitionId === reference.id)
-            .map((stat) => stat.id)
+            .filter(({ statDefinitionId }) => statDefinitionId === reference.id)
+            .map(({ id }) => id)
         : [];
     }),
   );
-  const locationStatIds = new Set(
-    (story.locations ?? []).flatMap((location) => {
-      if (reference.type === 'location' && location.id === reference.id) {
-        return (location.stats ?? []).map((stat) => stat.id);
-      }
-      return [];
-    }),
-  );
-  const definitionStatIds = new Set(
-    reference.type === 'stat'
-      ? [
-          ...(story.stats ?? []),
-          ...(story.characters ?? []).flatMap((character) => character.stats ?? []),
-          ...(story.locations ?? []).flatMap((location) => location.stats ?? []),
-          ...(story.itemDefinitions ?? []).flatMap((definition) => definition.stats ?? []),
-        ]
-          .filter((stat) => stat.statDefinitionId === reference.id)
-          .map((stat) => stat.id)
-      : [],
-  );
-  const itemEntries = getStoryItemEntries(story);
-  const itemIds = new Set(
-    itemEntries.flatMap(({ item }) =>
-      reference.type === 'item' && item.itemDefinitionId === reference.id ? [item.id] : [],
-    ),
-  );
-  const characterItemIds = new Set(
-    itemEntries.flatMap(({ ownerType, ownerId, item }) =>
-      reference.type === 'character' && ownerType === 'character' && ownerId === reference.id
-        ? [item.id]
-        : [],
-    ),
-  );
-  const locationItemIds = new Set(
-    itemEntries.flatMap(({ ownerType, ownerId, item }) =>
-      reference.type === 'location' && ownerType === 'location' && ownerId === reference.id
-        ? [item.id]
-        : [],
-    ),
-  );
+}
 
-  return story.interactions
-    .filter((interaction) => {
-      const conditions = interaction.triggers.flatMap(getTriggerConditions);
-      if (reference.type === 'location') {
-        return (
-          interaction.locationId === reference.id ||
-          (interaction.itemEffects ?? []).some((effect) =>
-            effect.itemId ? locationItemIds.has(effect.itemId) : false,
-          ) ||
-          (interaction.statEffects ?? []).some(
-            (effect) =>
-              locationStatIds.has(effect.statId) ||
-              (effect.itemId ? locationItemIds.has(effect.itemId) : false),
-          ) ||
-          conditions.some(
-            (condition) =>
-              ('locationId' in condition && condition.locationId === reference.id) ||
-              ('statId' in condition &&
-                (locationStatIds.has(condition.statId) ||
-                  (condition.itemId ? locationItemIds.has(condition.itemId) : false))),
-          )
-        );
-      }
-      if (reference.type === 'character') {
-        return (
-          (interaction.characterIds ?? []).includes(reference.id) ||
-          (interaction.statEffects ?? []).some((effect) => characterStatIds.has(effect.statId)) ||
-          (interaction.itemEffects ?? []).some(
-            (effect) =>
-              effect.characterId === reference.id ||
-              (effect.itemId ? characterItemIds.has(effect.itemId) : false),
-          ) ||
-          (interaction.statEffects ?? []).some(
-            (effect) => effect.itemId !== undefined && characterItemIds.has(effect.itemId),
-          ) ||
-          conditions.some(
-            (condition) =>
-              ('characterId' in condition && condition.characterId === reference.id) ||
-              ('statId' in condition && characterStatIds.has(condition.statId)),
-          )
-        );
-      }
-      if (reference.type === 'stat') {
-        return (
-          (interaction.statEffects ?? []).some((effect) => definitionStatIds.has(effect.statId)) ||
-          conditions.some(
-            (condition) => 'statId' in condition && definitionStatIds.has(condition.statId),
-          )
-        );
-      }
-      return (
-        (interaction.itemEffects ?? []).some(
-          (effect) =>
-            effect.itemDefinitionId === reference.id ||
-            (effect.itemId ? itemIds.has(effect.itemId) : false),
-        ) ||
-        (interaction.statEffects ?? []).some(
-          (effect) => effect.itemId !== undefined && itemIds.has(effect.itemId),
-        ) ||
-        conditions.some(
-          (condition) =>
-            isItemConditionFor(condition, reference.id) ||
-            ('statId' in condition &&
-              condition.itemId !== undefined &&
-              itemIds.has(condition.itemId)),
-        )
-      );
-    })
-    .map((interaction) => interaction.id);
+function getLocationStatIds(story: Story, reference: StoryContextReference): Set<string> {
+  return new Set(
+    (story.locations ?? []).flatMap((location) =>
+      reference.type === 'location' && location.id === reference.id
+        ? (location.stats ?? []).map(({ id }) => id)
+        : [],
+    ),
+  );
+}
+
+function getDefinitionStatIds(story: Story, reference: StoryContextReference): Set<string> {
+  if (reference.type !== 'stat') {
+    return new Set();
+  }
+  return new Set(
+    [
+      ...(story.stats ?? []),
+      ...(story.characters ?? []).flatMap((character) => character.stats ?? []),
+      ...(story.locations ?? []).flatMap((location) => location.stats ?? []),
+      ...(story.itemDefinitions ?? []).flatMap((definition) => definition.stats ?? []),
+    ]
+      .filter(({ statDefinitionId }) => statDefinitionId === reference.id)
+      .map(({ id }) => id),
+  );
+}
+
+function referencesStoryContext(interaction: Interaction, context: StoryContextLookup): boolean {
+  switch (context.reference.type) {
+    case 'location':
+      return referencesLocation(interaction, context);
+    case 'character':
+      return referencesCharacter(interaction, context);
+    case 'stat':
+      return referencesStat(interaction, context);
+    case 'item':
+      return referencesItem(interaction, context);
+  }
+}
+
+function referencesLocation(interaction: Interaction, context: StoryContextLookup): boolean {
+  const { reference, locationItemIds, locationStatIds } = context;
+  return (
+    reference.type === 'location' &&
+    (interaction.locationId === reference.id ||
+      (interaction.itemEffects ?? []).some(({ itemId }) => hasItemId(locationItemIds, itemId)) ||
+      (interaction.statEffects ?? []).some(
+        ({ statId, itemId }) => locationStatIds.has(statId) || hasItemId(locationItemIds, itemId),
+      ) ||
+      getInteractionConditions(interaction).some((condition) =>
+        referencesLocationCondition(condition, reference.id, locationStatIds, locationItemIds),
+      ))
+  );
+}
+
+function referencesLocationCondition(
+  condition: TriggerCondition,
+  locationId: string,
+  statIds: ReadonlySet<string>,
+  itemIds: ReadonlySet<string>,
+): boolean {
+  if ('locationId' in condition && condition.locationId === locationId) {
+    return true;
+  }
+  return (
+    'statId' in condition && (statIds.has(condition.statId) || hasItemId(itemIds, condition.itemId))
+  );
+}
+
+function referencesCharacter(interaction: Interaction, context: StoryContextLookup): boolean {
+  const { reference, characterStatIds, characterItemIds } = context;
+  return (
+    reference.type === 'character' &&
+    ((interaction.characterIds ?? []).includes(reference.id) ||
+      (interaction.statEffects ?? []).some(({ statId }) => characterStatIds.has(statId)) ||
+      (interaction.itemEffects ?? []).some(
+        ({ characterId, itemId }) =>
+          characterId === reference.id || hasItemId(characterItemIds, itemId),
+      ) ||
+      (interaction.statEffects ?? []).some(({ itemId }) =>
+        hasDefinedItemId(characterItemIds, itemId),
+      ) ||
+      getInteractionConditions(interaction).some((condition) =>
+        referencesCharacterCondition(condition, reference.id, characterStatIds),
+      ))
+  );
+}
+
+function referencesCharacterCondition(
+  condition: TriggerCondition,
+  characterId: string,
+  statIds: ReadonlySet<string>,
+): boolean {
+  return (
+    ('characterId' in condition && condition.characterId === characterId) ||
+    ('statId' in condition && statIds.has(condition.statId))
+  );
+}
+
+function referencesStat(interaction: Interaction, context: StoryContextLookup): boolean {
+  const { definitionStatIds } = context;
+  return (
+    (interaction.statEffects ?? []).some(({ statId }) => definitionStatIds.has(statId)) ||
+    getInteractionConditions(interaction).some(
+      (condition) => 'statId' in condition && definitionStatIds.has(condition.statId),
+    )
+  );
+}
+
+function referencesItem(interaction: Interaction, context: StoryContextLookup): boolean {
+  const { reference, itemIds } = context;
+  return (
+    reference.type === 'item' &&
+    ((interaction.itemEffects ?? []).some(
+      ({ itemDefinitionId, itemId }) =>
+        itemDefinitionId === reference.id || hasItemId(itemIds, itemId),
+    ) ||
+      (interaction.statEffects ?? []).some(({ itemId }) => hasDefinedItemId(itemIds, itemId)) ||
+      getInteractionConditions(interaction).some(
+        (condition) =>
+          isItemConditionFor(condition, reference.id) ||
+          ('statId' in condition && hasDefinedItemId(itemIds, condition.itemId)),
+      ))
+  );
+}
+
+function getInteractionConditions(interaction: Interaction): TriggerCondition[] {
+  return interaction.triggers.flatMap(getTriggerConditions);
+}
+
+function hasItemId(itemIds: ReadonlySet<string>, itemId: string | undefined): boolean {
+  return isNonEmptyString(itemId) && itemIds.has(itemId);
+}
+
+function hasDefinedItemId(itemIds: ReadonlySet<string>, itemId: string | undefined): boolean {
+  return itemId !== undefined && itemIds.has(itemId);
 }
 
 export function getStoryContextCategorySuggestions(items: Array<{ category?: string }>) {
@@ -194,41 +277,77 @@ export function getStoryContextReferenceCounts(story: Story | undefined) {
   const characters = new Map<string, number>();
   const stats = new Map<string, number>();
   const items = new Map<string, number>();
+  const sources = getStoryReferenceCountSources(story);
 
-  for (const interaction of story?.interactions ?? []) {
-    if (interaction.locationId) {
-      locations.set(interaction.locationId, (locations.get(interaction.locationId) ?? 0) + 1);
-    }
-    for (const characterId of interaction.characterIds ?? []) {
-      characters.set(characterId, (characters.get(characterId) ?? 0) + 1);
-    }
-  }
-  for (const character of story?.characters ?? []) {
-    for (const stat of character.stats ?? []) {
-      stats.set(stat.statDefinitionId, (stats.get(stat.statDefinitionId) ?? 0) + 1);
-    }
-    for (const item of character.items ?? []) {
-      items.set(item.itemDefinitionId, (items.get(item.itemDefinitionId) ?? 0) + 1);
-    }
-  }
-  for (const location of story?.locations ?? []) {
-    for (const stat of location.stats ?? []) {
-      stats.set(stat.statDefinitionId, (stats.get(stat.statDefinitionId) ?? 0) + 1);
-    }
-    for (const item of location.items ?? []) {
-      items.set(item.itemDefinitionId, (items.get(item.itemDefinitionId) ?? 0) + 1);
-    }
-  }
-  for (const stat of story?.stats ?? []) {
-    stats.set(stat.statDefinitionId, (stats.get(stat.statDefinitionId) ?? 0) + 1);
-  }
-  for (const definition of story?.itemDefinitions ?? []) {
-    for (const stat of definition.stats ?? []) {
-      stats.set(stat.statDefinitionId, (stats.get(stat.statDefinitionId) ?? 0) + 1);
-    }
-  }
+  addInteractionReferenceCounts(sources.interactions, { locations, characters });
+  addOwnerReferenceCounts(sources.characters, { stats, items });
+  addOwnerReferenceCounts(sources.locations, { stats, items });
+  addStatReferenceCounts(sources.stats, stats);
+  addDefinitionStatReferenceCounts(sources.itemDefinitions, stats);
 
   return { locations, characters, stats, items };
+}
+
+function getStoryReferenceCountSources(story: Story | undefined) {
+  return {
+    interactions: optionalList(story?.interactions),
+    characters: optionalList(story?.characters),
+    locations: optionalList(story?.locations),
+    stats: optionalList(story?.stats),
+    itemDefinitions: optionalList(story?.itemDefinitions),
+  };
+}
+
+function optionalList<T>(items: readonly T[] | undefined): readonly T[] {
+  return items ?? [];
+}
+
+function addInteractionReferenceCounts(
+  interactions: readonly Interaction[],
+  counts: { locations: Map<string, number>; characters: Map<string, number> },
+): void {
+  for (const interaction of interactions) {
+    if (isNonEmptyString(interaction.locationId)) {
+      incrementReferenceCount(counts.locations, interaction.locationId);
+    }
+    for (const characterId of interaction.characterIds ?? []) {
+      incrementReferenceCount(counts.characters, characterId);
+    }
+  }
+}
+
+function addOwnerReferenceCounts(
+  owners: readonly ContextEntityReferenceCounts[],
+  counts: { stats: Map<string, number>; items: Map<string, number> },
+): void {
+  for (const owner of owners) {
+    addStatReferenceCounts(owner.stats ?? [], counts.stats);
+    for (const item of owner.items ?? []) {
+      incrementReferenceCount(counts.items, item.itemDefinitionId);
+    }
+  }
+}
+
+function addStatReferenceCounts(
+  assignments: readonly { statDefinitionId: string }[],
+  counts: Map<string, number>,
+): void {
+  for (const assignment of assignments) {
+    incrementReferenceCount(counts, assignment.statDefinitionId);
+  }
+}
+
+function addDefinitionStatReferenceCounts(
+  definitions: readonly { stats?: readonly { statDefinitionId: string }[] }[],
+  counts: Map<string, number>,
+): void {
+  for (const definition of definitions) {
+    addStatReferenceCounts(definition.stats ?? [], counts);
+  }
+}
+
+function incrementReferenceCount(counts: Map<string, number>, id: string): void {
+  counts.set(id, (counts.get(id) ?? 0) + 1);
 }
 
 function isItemConditionFor(condition: TriggerCondition, itemDefinitionId: string): boolean {

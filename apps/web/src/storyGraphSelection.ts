@@ -75,14 +75,14 @@ export function applyStoryGraphSelection(
   const selectedNodeIds = getStoryGraphSelectionNodeIds(selection);
 
   return nodes.map((node) => {
-    if (node.type !== 'interaction' && node.type !== 'trigger') {
-      return node;
+    if (node.type === 'interaction') {
+      const selected = selectedNodeIds.has(node.id);
+      return { ...node, selected, data: { ...node.data, selected } };
     }
-    const selected = selectedNodeIds.has(node.id);
-    return {
-      ...node,
-      selected,
-      data: { ...node.data, selected },
-    } as StoryFlowNode;
+    if (node.type === 'trigger') {
+      const selected = selectedNodeIds.has(node.id);
+      return { ...node, selected, data: { ...node.data, selected } };
+    }
+    return node;
   });
 }

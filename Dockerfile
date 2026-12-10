@@ -84,10 +84,11 @@ CMD ["node", "apps/api/dist/main.js"]
 FROM nginx:alpine AS web
 
 
-COPY deploy/nginx.conf.template /etc/nginx/templates/nginx.conf.template
+COPY --chmod=644 deploy/nginx.conf.template /etc/nginx/templates/nginx.conf.template
 COPY --from=web-build /workspace/sentry-image-release.txt /etc/nginx/sentry-image-release.txt
-COPY deploy/runtime-config.jq /etc/nginx/runtime-config.jq
-COPY deploy/sentry-csp.envsh /docker-entrypoint.d/15-sentry-csp.envsh
+COPY --chmod=644 deploy/runtime-config.jq /etc/nginx/runtime-config.jq
+COPY --chmod=755 deploy/sentry-csp.envsh /docker-entrypoint.d/15-sentry-csp.envsh
+COPY --chmod=755 deploy/staging-basic-auth.envsh /docker-entrypoint.d/20-staging-basic-auth.envsh
 COPY --from=web-build /workspace/apps/web/dist /usr/share/nginx/html
 
 ENV API_HOST=api
@@ -97,8 +98,9 @@ ENV PORT=8080
 ENV NGINX_ENVSUBST_OUTPUT_DIR=/tmp/nginx
 ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 
-RUN apk add --no-cache jq \
-  && chmod +x /docker-entrypoint.d/15-sentry-csp.envsh \
+RUN chmod 755 /etc/nginx/templates \
+  && apk add --no-cache jq \
+  && chmod 755 /usr/bin/jq \
   && mkdir -p /tmp/nginx && chown nginx:nginx /tmp/nginx
 
 

@@ -1,23 +1,22 @@
-import { ForbiddenException, type ExecutionContext } from '@nestjs/common';
-import type { AppConfigService } from '../config/app-config.service';
+import { ForbiddenException } from '@nestjs/common';
+import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host';
+import { AppConfigService } from '../config/app-config.service';
 import { OriginGuard } from './origin.guard';
 
 function requestContext(method: string, origin?: string) {
-  return {
-    switchToHttp: () => ({
-      getRequest: () => ({
-        method,
-        header: (name: string) => (name === 'origin' ? origin : undefined),
-      }),
-    }),
-  } as ExecutionContext;
+  return new ExecutionContextHost([
+    {
+      method,
+      header: (name: string) => (name === 'origin' ? origin : undefined),
+    },
+  ]);
 }
 
 describe('OriginGuard', () => {
-  const productionConfig = {
+  const productionConfig = Object.assign(new AppConfigService(), {
     nodeEnvironment: 'production',
     corsOrigin: 'https://app.example.com',
-  } as AppConfigService;
+  });
 
   it('allows safe requests and exact production origins', () => {
     const guard = new OriginGuard(productionConfig);
@@ -34,7 +33,8 @@ describe('OriginGuard', () => {
   });
 
   it('does not constrain local and test requests', () => {
-    const guard = new OriginGuard({ nodeEnvironment: 'test' } as AppConfigService);
+    const testConfig = Object.assign(new AppConfigService(), { nodeEnvironment: 'test' });
+    const guard = new OriginGuard(testConfig);
     expect(guard.canActivate(requestContext('DELETE'))).toBe(true);
   });
 });

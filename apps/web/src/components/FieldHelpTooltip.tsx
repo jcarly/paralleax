@@ -1,7 +1,25 @@
 import { createPortal } from 'react-dom';
-import type { KeyboardEvent as ReactKeyboardEvent, ReactElement, ReactNode } from 'react';
-import { useContext, useEffect, useId, useRef, useState } from 'react';
+import {
+  type Dispatch,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+  type SetStateAction,
+  use,
+  useCallback,
+  useId,
+  useRef,
+  useState,
+} from 'react';
+import { isNonEmptyString } from '@paralleax/shared';
+import {
+  dismissTooltipOnEscape,
+  useTooltipCloseTimer,
+  useTooltipVisibilityEffects,
+} from './fieldHelpTooltipVisibility';
 import { ModalPortalContext } from './modalPortalContext';
+import { getTooltipPosition, type TooltipPosition } from './fieldHelpTooltipPosition';
 
 export type FieldHelpTooltipTriggerProps = {
   ref: (element: HTMLElement | null) => void;
@@ -22,8 +40,23 @@ type FieldHelpTooltipTriggerElement = ReactElement<{
   disabled?: boolean;
   type?: 'button' | 'submit' | 'reset';
 }>;
-
 type FieldHelpTooltipTriggerRenderer = (children: ReactNode) => FieldHelpTooltipTriggerElement;
+type TooltipVisibilityHandlers = Pick<
+  FieldHelpTooltipTriggerProps,
+  'onBlur' | 'onFocus' | 'onKeyDown' | 'onPointerEnter' | 'onPointerLeave'
+> & {
+  onTooltipPointerEnter: () => void;
+  onTooltipPointerLeave: () => void;
+};
+
+type TooltipControllerOptions = {
+  tooltipId: string;
+  label: string;
+  children: ReactNode;
+  className: string | undefined;
+  onTriggerFocus: () => void;
+  onTriggerPointerEnter: () => void;
+};
 
 function resolveTriggerRenderer(
   renderTrigger: FieldHelpTooltipTriggerRenderer | undefined,
@@ -61,130 +94,89 @@ export function FieldHelpTooltip({
   onTriggerPointerEnter?: () => void;
   renderTrigger?: (children: ReactNode) => FieldHelpTooltipTriggerElement;
 }) {
-  const modalPortal = useContext(ModalPortalContext);
+  const modalPortal = use(ModalPortalContext);
   const tooltipId = useId();
+  const { open, position, tooltipRef, triggerProps, visibility } = useFieldHelpTooltipController({
+    tooltipId,
+    label,
+    children,
+    className,
+    onTriggerFocus,
+    onTriggerPointerEnter,
+  });
+  const triggerElement = resolveTriggerRenderer(renderTrigger, disabled, onClick)(children);
+  return (
+    <FieldHelpTooltipView
+      modalPortal={modalPortal?.current ?? document.body}
+      triggerElement={triggerElement}
+      open={open}
+      position={position}
+      tooltipRef={tooltipRef}
+      triggerProps={triggerProps}
+      visibility={visibility}
+      tooltipId={tooltipId}
+      help={help}
+    />
+  );
+}
+
+function useFieldHelpTooltipController(options: TooltipControllerOptions) {
   const triggerRef = useRef<HTMLElement | null>(null);
   const tooltipRef = useRef<HTMLSpanElement>(null);
-  const closeTimerRef = useRef<number | undefined>(undefined);
-  const triggerHoveredRef = useRef(false);
-  const tooltipHoveredRef = useRef(false);
-  const triggerFocusedRef = useRef(false);
-  const dismissedByEscapeRef = useRef(false);
   const [open, setOpen] = useState(false);
-  const [position, setPosition] = useState({ left: 0, top: 0 });
-
-  function updatePosition() {
-    const trigger = triggerRef.current;
-    if (!trigger) {
-      return;
-    }
-    const bounds = trigger.getBoundingClientRect();
-    const gutter = 12;
-    const tooltipWidth = tooltipRef.current?.offsetWidth ?? 288;
-    const tooltipHeight = tooltipRef.current?.offsetHeight ?? 96;
-    const maxLeft = Math.max(gutter, window.innerWidth - tooltipWidth - gutter);
-    const maxTop = Math.max(gutter, window.innerHeight - tooltipHeight - gutter);
-    setPosition({
-      left: Math.min(Math.max(gutter, bounds.left), maxLeft),
-      top: Math.min(Math.max(gutter, bounds.bottom + 6), maxTop),
-    });
-  }
-
-  function showTooltip() {
-    if (closeTimerRef.current !== undefined) {
-      window.clearTimeout(closeTimerRef.current);
-      closeTimerRef.current = undefined;
-    }
-    dismissedByEscapeRef.current = false;
-    updatePosition();
-    setOpen(true);
-  }
-
-  function scheduleTooltipClose() {
-    if (closeTimerRef.current !== undefined) {
-      window.clearTimeout(closeTimerRef.current);
-    }
-    closeTimerRef.current = window.setTimeout(() => {
-      closeTimerRef.current = undefined;
-      const shouldStayOpen =
-        !dismissedByEscapeRef.current &&
-        (triggerFocusedRef.current || triggerHoveredRef.current || tooltipHoveredRef.current);
-      setOpen(shouldStayOpen);
-    }, 160);
-  }
-
-  function dismissTooltip(event: ReactKeyboardEvent<HTMLElement>) {
-    if (event.key !== 'Escape' || !open) {
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-    if (closeTimerRef.current !== undefined) {
-      window.clearTimeout(closeTimerRef.current);
-      closeTimerRef.current = undefined;
-    }
-    dismissedByEscapeRef.current = true;
-    setOpen(false);
-  }
-
-  useEffect(
-    () => () => {
-      if (closeTimerRef.current !== undefined) {
-        window.clearTimeout(closeTimerRef.current);
-      }
-    },
-    [],
-  );
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    window.addEventListener('resize', updatePosition);
-    window.addEventListener('scroll', updatePosition, true);
-    return () => {
-      window.removeEventListener('resize', updatePosition);
-      window.removeEventListener('scroll', updatePosition, true);
-    };
-  }, [open]);
-
+  const position = useTooltipPosition(triggerRef, tooltipRef);
+  const visibility = useTooltipVisibility({
+    open,
+    setOpen,
+    updatePosition: position.updatePosition,
+  });
+  const setTriggerElement = useCallback((element: HTMLElement | null) => {
+    triggerRef.current = element;
+  }, []);
   const triggerProps: FieldHelpTooltipTriggerProps = {
-    ref: (element: HTMLElement | null) => {
-      triggerRef.current = element;
-    },
-    'aria-describedby': tooltipId,
-    'aria-label': children === undefined ? `? — ${label}` : label,
-    className: `field-help-tooltip-trigger${className ? ` ${className}` : ''}`,
-    onBlur: () => {
-      triggerFocusedRef.current = false;
-      scheduleTooltipClose();
-    },
+    ref: setTriggerElement,
+    'aria-describedby': options.tooltipId,
+    'aria-label': options.children === undefined ? `? — ${options.label}` : options.label,
+    className: `field-help-tooltip-trigger${isNonEmptyString(options.className) ? ` ${options.className}` : ''}`,
+    onBlur: visibility.onBlur,
     onFocus: () => {
-      triggerFocusedRef.current = true;
-      showTooltip();
-      onTriggerFocus();
+      visibility.onFocus();
+      options.onTriggerFocus();
     },
-    onKeyDown: dismissTooltip,
+    onKeyDown: visibility.onKeyDown,
     onPointerEnter: () => {
-      triggerHoveredRef.current = true;
-      showTooltip();
-      onTriggerPointerEnter();
+      visibility.onPointerEnter();
+      options.onTriggerPointerEnter();
     },
-    onPointerLeave: () => {
-      triggerHoveredRef.current = false;
-      scheduleTooltipClose();
-    },
+    onPointerLeave: visibility.onPointerLeave,
   };
+  return { open, position, tooltipRef, triggerProps, visibility };
+}
 
-  const triggerElement = resolveTriggerRenderer(renderTrigger, disabled, onClick)(children);
-  const Trigger = triggerElement.type;
-  const trigger = (
-    <Trigger key={triggerElement.key ?? undefined} {...triggerElement.props} {...triggerProps} />
-  );
-
+function FieldHelpTooltipView({
+  modalPortal,
+  triggerElement,
+  open,
+  position,
+  tooltipRef,
+  triggerProps,
+  visibility,
+  tooltipId,
+  help,
+}: {
+  modalPortal: Element;
+  triggerElement: FieldHelpTooltipTriggerElement;
+  open: boolean;
+  position: TooltipPosition;
+  tooltipRef: RefObject<HTMLSpanElement | null>;
+  triggerProps: FieldHelpTooltipTriggerProps;
+  visibility: TooltipVisibilityHandlers;
+  tooltipId: string;
+  help: string;
+}) {
   return (
     <>
-      {trigger}
+      <FieldHelpTooltipTrigger element={triggerElement} props={triggerProps} />
       {createPortal(
         <span
           className={`field-help-tooltip-content${open ? ' is-visible' : ''}`}
@@ -192,19 +184,184 @@ export function FieldHelpTooltip({
           role="tooltip"
           ref={tooltipRef}
           style={{ left: position.left, top: position.top }}
-          onPointerEnter={() => {
-            tooltipHoveredRef.current = true;
-            showTooltip();
-          }}
-          onPointerLeave={() => {
-            tooltipHoveredRef.current = false;
-            scheduleTooltipClose();
-          }}
+          onPointerEnter={visibility.onTooltipPointerEnter}
+          onPointerLeave={visibility.onTooltipPointerLeave}
         >
           {help}
         </span>,
-        modalPortal?.current ?? document.body,
+        modalPortal,
       )}
     </>
   );
+}
+
+function FieldHelpTooltipTrigger({
+  element,
+  props,
+}: {
+  element: FieldHelpTooltipTriggerElement;
+  props: FieldHelpTooltipTriggerProps;
+}) {
+  const Trigger = element.type;
+  return <Trigger key={element.key ?? undefined} {...element.props} {...props} />;
+}
+
+function useTooltipPosition(
+  triggerRef: RefObject<HTMLElement | null>,
+  tooltipRef: RefObject<HTMLSpanElement | null>,
+) {
+  const [position, setPosition] = useState<TooltipPosition>({ left: 0, top: 0 });
+  const updatePosition = useCallback(() => {
+    const trigger = triggerRef.current;
+    if (!trigger) {
+      return;
+    }
+    setPosition(getTooltipPosition(trigger, tooltipRef.current));
+  }, [triggerRef, tooltipRef]);
+  return { ...position, updatePosition };
+}
+
+function useTooltipVisibility({
+  open,
+  setOpen,
+  updatePosition,
+}: {
+  open: boolean;
+  setOpen: Dispatch<SetStateAction<boolean>>;
+  updatePosition: () => void;
+}): TooltipVisibilityHandlers {
+  const triggerHovered = useRef(false);
+  const tooltipHovered = useRef(false);
+  const triggerFocused = useRef(false);
+  const dismissedByEscape = useRef(false);
+  const closeTimer = useTooltipCloseTimer(() => {
+    setOpen(
+      !dismissedByEscape.current &&
+        (triggerFocused.current || triggerHovered.current || tooltipHovered.current),
+    );
+  });
+  const show = () => {
+    closeTimer.cancel();
+    dismissedByEscape.current = false;
+    updatePosition();
+    setOpen(true);
+  };
+  useTooltipVisibilityEffects(open, updatePosition);
+  return useTooltipVisibilityHandlers({
+    open,
+    setOpen,
+    triggerHovered,
+    tooltipHovered,
+    triggerFocused,
+    dismissedByEscape,
+    closeTimer,
+    show,
+  });
+}
+
+function useTooltipVisibilityHandlers({
+  open,
+  setOpen,
+  triggerHovered,
+  tooltipHovered,
+  triggerFocused,
+  dismissedByEscape,
+  closeTimer,
+  show,
+}: {
+  open: boolean;
+  setOpen: Dispatch<SetStateAction<boolean>>;
+  triggerHovered: RefObject<boolean>;
+  tooltipHovered: RefObject<boolean>;
+  triggerFocused: RefObject<boolean>;
+  dismissedByEscape: RefObject<boolean>;
+  closeTimer: ReturnType<typeof useTooltipCloseTimer>;
+  show: () => void;
+}): TooltipVisibilityHandlers {
+  const options = {
+    open,
+    setOpen,
+    triggerHovered,
+    tooltipHovered,
+    triggerFocused,
+    dismissedByEscape,
+    closeTimer,
+    show,
+  };
+  return {
+    ...useTooltipTriggerVisibilityHandlers(options),
+    ...useTooltipSurfaceVisibilityHandlers(options),
+  };
+}
+
+type TooltipVisibilityHandlerOptions = {
+  open: boolean;
+  setOpen: Dispatch<SetStateAction<boolean>>;
+  triggerHovered: RefObject<boolean>;
+  tooltipHovered: RefObject<boolean>;
+  triggerFocused: RefObject<boolean>;
+  dismissedByEscape: RefObject<boolean>;
+  closeTimer: ReturnType<typeof useTooltipCloseTimer>;
+  show: () => void;
+};
+
+function useTooltipTriggerVisibilityHandlers({
+  open,
+  setOpen,
+  triggerHovered,
+  triggerFocused,
+  dismissedByEscape,
+  closeTimer,
+  show,
+}: TooltipVisibilityHandlerOptions): Pick<
+  TooltipVisibilityHandlers,
+  'onBlur' | 'onFocus' | 'onKeyDown' | 'onPointerEnter' | 'onPointerLeave'
+> {
+  return {
+    onBlur: () => {
+      triggerFocused.current = false;
+      closeTimer.schedule();
+    },
+    onFocus: () => {
+      triggerFocused.current = true;
+      show();
+    },
+    onKeyDown: (event) => {
+      dismissTooltipOnEscape({
+        event,
+        open,
+        cancelClose: closeTimer.cancel,
+        dismissedByEscape,
+        setOpen,
+      });
+    },
+    onPointerEnter: () => {
+      triggerHovered.current = true;
+      show();
+    },
+    onPointerLeave: () => {
+      triggerHovered.current = false;
+      closeTimer.schedule();
+    },
+  };
+}
+
+function useTooltipSurfaceVisibilityHandlers({
+  tooltipHovered,
+  closeTimer,
+  show,
+}: TooltipVisibilityHandlerOptions): Pick<
+  TooltipVisibilityHandlers,
+  'onTooltipPointerEnter' | 'onTooltipPointerLeave'
+> {
+  return {
+    onTooltipPointerEnter: () => {
+      tooltipHovered.current = true;
+      show();
+    },
+    onTooltipPointerLeave: () => {
+      tooltipHovered.current = false;
+      closeTimer.schedule();
+    },
+  };
 }

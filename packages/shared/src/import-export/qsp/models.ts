@@ -1,3 +1,5 @@
+import type { StatComparisonOperator } from '../../triggers/conditions.js';
+
 export interface QspSourceAction {
   name: string;
   image?: string;
@@ -76,7 +78,7 @@ export type QspVariableEffect =
 
 export interface QspSourceCondition {
   variableName: string;
-  operator: import('../../triggers/conditions.js').StatComparisonOperator;
+  operator: StatComparisonOperator;
   value: number | string;
   source: QspSourcePosition;
 }

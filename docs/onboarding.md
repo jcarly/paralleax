@@ -50,7 +50,8 @@ the generic, localized hint `Title (optional)`, `Titre (facultatif)` or
 `Titolo (facoltativo)`, never a name that looks authored. Outside title fields
 (navigation lists, search results, Simulation history, confirmations, link and
 condition pickers) an untitled Interaction is named by the start of its content,
-or by `○` and the last four characters of its ID when it has none. Empty scene bodies show
+or by `○` and the last four characters of its ID when it has none. This short-ID
+fallback is proposed and awaits visual comparison and product approval. Empty scene bodies show
 `Describe what happens here.`, `Décrivez ce qui se passe ici.`, or
 `Descrivi cosa succede qui.` in the corresponding language. Existing authored
 titles and bodies are not translated or rewritten.

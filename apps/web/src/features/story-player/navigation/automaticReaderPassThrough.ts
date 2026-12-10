@@ -1,14 +1,16 @@
 import type { Interaction, Story } from '@paralleax/shared';
-import { hasVisibleRichTextContent } from '../../../components/richTextProjection';
-
-type ConditionalTextState = Parameters<typeof hasVisibleRichTextContent>[1];
+import {
+  hasVisibleRichTextContent,
+  type ConditionalTextState,
+  type ReaderRichTextOptions,
+} from '../../../components/richTextProjection';
 
 interface ReaderBodyVisibilityOptions {
   current: Interaction | undefined;
   conditionalTextState: ConditionalTextState | undefined;
   conditionalTextBlockState: ConditionalTextState | undefined;
-  statValues: Parameters<typeof hasVisibleRichTextContent>[3];
-  itemStatValues: Parameters<typeof hasVisibleRichTextContent>[4];
+  statValues: ReaderRichTextOptions['statValues'];
+  itemStatValues: ReaderRichTextOptions['itemStatValues'];
 }
 
 interface AutomaticPathCandidate {
@@ -44,13 +46,13 @@ export function isReaderInteractionBodyVisible({
 }: ReaderBodyVisibilityOptions): boolean {
   return Boolean(
     current &&
-    hasVisibleRichTextContent(
-      current.body,
+    hasVisibleRichTextContent({
+      html: current.body,
       conditionalTextState,
       conditionalTextBlockState,
       statValues,
       itemStatValues,
-    ),
+    }),
   );
 }
 

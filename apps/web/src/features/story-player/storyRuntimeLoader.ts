@@ -37,7 +37,7 @@ export async function loadStoryRuntimeContext(
     return createStoryLoadingProjection(bootstrap);
   }
   let page = 1;
-  while (true) {
+  for (;;) {
     const result = await api.getStoryRuntimeContextPage(storyId, page);
     assertStoryProjectionPage(bootstrap.revision, page, result);
     appendStoryContextPage(context, result);
@@ -89,10 +89,38 @@ export async function loadStoryRuntimeSlice(
   });
   const requestedInteractionChunks = chunk(missingInteractionIds, MAX_STORY_PAGE_SIZE);
   const firstRequestedChunk = requestedInteractionChunks.shift() ?? [];
+  const { optionInteractionIds, totalOptionCount } = await loadRuntimeOptionPages({
+    story,
+    currentInteractionId,
+    firstRequestedChunk,
+    interactions,
+  });
+  assertStoryProjectionIds('runtime options', [...optionInteractionIds], totalOptionCount);
+  assertRuntimeOptionsLoaded(optionInteractionIds, interactions);
+  await loadRequestedRuntimeInteractions({
+    story,
+    currentInteractionId,
+    requestedInteractionChunks,
+    interactions,
+  });
+  return { ...story, interactions: [...interactions.values()] };
+}
+
+async function loadRuntimeOptionPages({
+  story,
+  currentInteractionId,
+  firstRequestedChunk,
+  interactions,
+}: {
+  story: Story;
+  currentInteractionId: string | null;
+  firstRequestedChunk: string[];
+  interactions: Map<string, Story['interactions'][number]>;
+}) {
   const optionInteractionIds = new Set<string>();
   let totalOptionCount: number | undefined;
   let page = 1;
-  while (true) {
+  for (;;) {
     const result = await api.getStoryRuntimeSlice(story.id, {
       currentInteractionId,
       interactionIds: page === 1 ? firstRequestedChunk : [],
@@ -101,22 +129,13 @@ export async function loadStoryRuntimeSlice(
       pageSize: STORY_EDITOR_PAGE_SIZE,
     });
     assertStoryProjectionPage(story.revision, page, result);
-    if (totalOptionCount === undefined) {
-      totalOptionCount = result.totalOptionCount;
-    }
+    totalOptionCount ??= result.totalOptionCount;
     if (result.totalOptionCount !== totalOptionCount) {
       throw new StoryProjectionIntegrityError(
         'runtime option pages disagree about their total count.',
       );
     }
-    for (const optionInteractionId of result.optionInteractionIds) {
-      if (optionInteractionIds.has(optionInteractionId)) {
-        throw new StoryProjectionIntegrityError(
-          'runtime option pages contain duplicate interaction identifiers.',
-        );
-      }
-      optionInteractionIds.add(optionInteractionId);
-    }
+    addUniqueOptionIds(optionInteractionIds, result.optionInteractionIds);
     mergeRuntimeSlice(interactions, result);
     const expectedHasMore = result.page * result.pageSize < totalOptionCount;
     if (result.hasMore !== expectedHasMore) {
@@ -125,14 +144,29 @@ export async function loadStoryRuntimeSlice(
       );
     }
     if (!result.hasMore) {
-      break;
+      return { optionInteractionIds, totalOptionCount };
     }
     page += 1;
   }
+}
 
-  assertStoryProjectionIds('runtime options', [...optionInteractionIds], totalOptionCount ?? 0);
+function addUniqueOptionIds(optionIds: Set<string>, pageIds: string[]) {
+  for (const id of pageIds) {
+    if (optionIds.has(id)) {
+      throw new StoryProjectionIntegrityError(
+        'runtime option pages contain duplicate interaction identifiers.',
+      );
+    }
+    optionIds.add(id);
+  }
+}
+
+function assertRuntimeOptionsLoaded(
+  optionIds: Set<string>,
+  interactions: Map<string, Story['interactions'][number]>,
+) {
   if (
-    [...optionInteractionIds].some((id) => {
+    [...optionIds].some((id) => {
       const interaction = interactions.get(id);
       return !interaction || isRuntimeReference(interaction);
     })
@@ -141,7 +175,19 @@ export async function loadStoryRuntimeSlice(
       'runtime options contain an interaction without its complete content.',
     );
   }
+}
 
+async function loadRequestedRuntimeInteractions({
+  story,
+  currentInteractionId,
+  requestedInteractionChunks,
+  interactions,
+}: {
+  story: Story;
+  currentInteractionId: string | null;
+  requestedInteractionChunks: string[][];
+  interactions: Map<string, Story['interactions'][number]>;
+}) {
   for (const requestedIds of requestedInteractionChunks) {
     const result = await api.getStoryRuntimeSlice(story.id, {
       currentInteractionId,
@@ -153,8 +199,6 @@ export async function loadStoryRuntimeSlice(
     assertStoryProjectionPage(story.revision, 1, result);
     mergeRuntimeSlice(interactions, result);
   }
-
-  return { ...story, interactions: [...interactions.values()] };
 }
 
 function mergeRuntimeSlice(

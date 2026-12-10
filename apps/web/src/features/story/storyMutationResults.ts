@@ -1,19 +1,21 @@
-import { removeStoryGroup, setStoryGroupInteractions } from '@paralleax/shared';
-import type {
-  CharacterItemMutationResult,
-  CharacterMutationResult,
-  CharacterStatMutationResult,
-  GraphDecorationMutationResult,
-  GroupMutationResult,
-  GroupDeletionResult,
-  Interaction,
-  InteractionMutationResult,
-  ItemDefinitionMutationResult,
-  LocationMutationResult,
-  StatDefinitionMutationResult,
-  Story,
-  Trigger,
-  TriggerMutationResult,
+import {
+  isNonEmptyString,
+  removeStoryGroup,
+  setStoryGroupInteractions,
+  type CharacterItemMutationResult,
+  type CharacterMutationResult,
+  type CharacterStatMutationResult,
+  type GraphDecorationMutationResult,
+  type GroupMutationResult,
+  type GroupDeletionResult,
+  type Interaction,
+  type InteractionMutationResult,
+  type ItemDefinitionMutationResult,
+  type LocationMutationResult,
+  type StatDefinitionMutationResult,
+  type Story,
+  type Trigger,
+  type TriggerMutationResult,
 } from '@paralleax/shared';
 
 export type LocationPatch = Partial<
@@ -132,7 +134,7 @@ export function updateLocalCharacter(
     characters: (story.characters ?? []).map((character) =>
       character.id === characterId
         ? { ...character, ...patch }
-        : patch.isPlayable
+        : patch.isPlayable === true
           ? { ...character, isPlayable: false }
           : character,
     ),
@@ -292,7 +294,7 @@ export function findSavedInteraction(
   if (!('interactions' in result)) {
     return result.interaction;
   }
-  if (interactionId) {
+  if (isNonEmptyString(interactionId)) {
     return result.interactions.find(({ id }) => id === interactionId);
   }
   const currentIds = new Set(current.interactions.map(({ id }) => id));
@@ -309,7 +311,7 @@ export function findSavedTrigger(
     return result.trigger;
   }
   const triggers = result.interactions.find(({ id }) => id === interactionId)?.triggers ?? [];
-  if (triggerId) {
+  if (isNonEmptyString(triggerId)) {
     return triggers.find(({ id }) => id === triggerId);
   }
   const currentIds = new Set(

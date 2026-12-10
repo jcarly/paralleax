@@ -266,6 +266,7 @@ test('allows in-place Simulation narrative editing', async ({ page }) => {
     'A brass door waits at the end of the hall.',
   );
   await page.locator('.simulation-body-preview').focus();
+  await page.keyboard.press('Enter');
   const body = page.getByRole('textbox', { name: 'Current interaction content' });
   await expect(body).toHaveText('A brass door waits at the end of the hall.');
   await body.focus();
@@ -359,7 +360,7 @@ async function preparePlayer(page: Page) {
       return;
     }
 
-    const state = route.request().postDataJSON();
+    const state: unknown = route.request().postDataJSON();
     await route.fulfill({ json: { state, updatedAt: '2026-10-24T09:00:00.000Z' } });
   });
   await page.route('**/api/stories/story-1/progress/saves', (route) =>
@@ -369,6 +370,8 @@ async function preparePlayer(page: Page) {
           id: 'save-1',
           kind: 'manual',
           name: 'Before the journey',
+          currentInteractionId: null,
+          journeyLength: 0,
           createdAt: '2026-10-24T08:00:00.000Z',
           updatedAt: '2026-10-24T08:00:00.000Z',
         },
@@ -495,7 +498,7 @@ async function readStyle(page: Page, selector: string) {
   });
 }
 
-async function readNarrativeTypography(page: Page, bodySelector: string) {
+async function readNarrativeTypography(page: Page, targetSelector: string) {
   return page.evaluate(
     ({ bodySelector }) => {
       const body = document.querySelector(bodySelector);
@@ -508,6 +511,6 @@ async function readNarrativeTypography(page: Page, bodySelector: string) {
         bodyLineHeight: getComputedStyle(body).lineHeight,
       };
     },
-    { bodySelector },
+    { bodySelector: targetSelector },
   );
 }

@@ -1,5 +1,10 @@
-import type { ReaderAutosaveMode, Story } from '@paralleax/shared';
-import { ensureStoryInteractionPositions } from '@paralleax/shared';
+import {
+  isNonEmptyString,
+  type ReaderAutosaveMode,
+  type Story,
+  ensureStoryInteractionPositions,
+} from '@paralleax/shared';
+
 import { api } from '../../api';
 import { loadStoryRuntimeContext, loadStoryRuntimeSlice } from './storyRuntimeLoader';
 
@@ -33,7 +38,7 @@ export async function loadStoryPlayerRuntime({
   ]);
   const journeyInteractionIds =
     progress?.state.journeyInteractionIds ??
-    (effectiveStartInteractionId ? [effectiveStartInteractionId] : []);
+    (isNonEmptyString(effectiveStartInteractionId) ? [effectiveStartInteractionId] : []);
   const positioned = ensureStoryInteractionPositions(
     await loadStoryRuntimeSlice(
       runtimeStory,
@@ -50,5 +55,5 @@ function shouldLoadReaderProgress(
   authorizedSimulation: boolean,
   effectiveStartInteractionId: string | null,
 ): boolean {
-  return authenticated && !(authorizedSimulation && effectiveStartInteractionId);
+  return authenticated && !(authorizedSimulation && isNonEmptyString(effectiveStartInteractionId));
 }

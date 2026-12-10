@@ -3,7 +3,7 @@
 .simulation-mode .mode-pill {
   margin-left: auto;
   padding: 0.34rem 0.58rem;
-  border: 1px solid #d8e4ff;
+  border: 1px solid var(--color-simulation-pill-border);
   border-radius: 999px;
   background: var(--color-primary-soft);
   color: var(--color-primary-strong);
@@ -13,14 +13,14 @@
 
 .simulation-mode .player-top .mode-pill {
   margin: 0 0.25rem 0 0;
-  border-color: #cda86b66;
-  background: #b783352e;
+  border-color: var(--color-simulation-pill-ring);
+  background: var(--color-simulation-pill-surface);
 }
 
 /* Light tones for the Simulation header's dark background. */
 .simulation-mode .player-top .mode-pill,
 .player-top .editor-sync-indicator:is(.reconnecting, .unavailable) {
-  color: #f1d7ad;
+  color: var(--color-simulation-text);
 }
 
 .simulation-mode .simulation-save-feedback {
@@ -29,12 +29,12 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 0.3rem 0.5rem;
-  color: #aabdb4;
+  color: var(--color-reader-muted);
   font-size: var(--type-size-compact);
 }
 
 .simulation-mode .simulation-save-feedback.error {
-  color: #f0aaa5;
+  color: var(--color-reader-save-error);
 }
 
 .simulation-mode .simulation-save-feedback small {
@@ -54,32 +54,32 @@
 .simulation-mode .simulation-controls {
   margin: 1.25rem -0.15rem 0;
   padding: 0.85rem;
-  border: 1px solid #d5c19e;
+  border: 1px solid var(--color-simulation-border);
   border-radius: 9px;
-  background: #fffaf0;
+  background: var(--color-simulation-surface);
 }
 
 .simulation-mode .simulation-controls .product-eyebrow {
-  color: #8a6226;
+  color: var(--color-trigger-strong);
 }
 
-.simulation-mode .simulation-controls label {
+.simulation-mode .simulation-controls-option {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 0.55rem;
   align-items: start;
   margin-top: 0.65rem;
-  color: #4b453b;
+  color: var(--color-simulation-ink);
   font-size: var(--type-size-compact);
 }
 
 .simulation-mode .simulation-controls input {
   margin-top: 0.15rem;
-  accent-color: #b78335;
+  accent-color: var(--color-trigger);
   font-size: var(--type-size-control);
 }
 
-.simulation-mode .simulation-controls label > span {
+.simulation-mode .simulation-controls-option > span {
   display: grid;
   gap: 0.2rem;
 }
@@ -201,28 +201,28 @@
 }
 
 .simulation-mode .player-story-content .choices .choice.unavailable {
-  border-color: #dedfd9;
-  background: #f5f5f1;
-  color: #777b73;
+  border-color: var(--color-border);
+  background: var(--color-simulation-choice-surface);
+  color: var(--color-simulation-choice-ink);
   opacity: 0.42;
 }
 
 .simulation-mode .player-story-content .choices .choice.unavailable:hover,
 .simulation-mode .player-story-content .choices .choice.unavailable:focus-visible {
   opacity: 0.42;
-  border-color: #dedfd9;
+  border-color: var(--color-border);
 }
 
 .simulation-mode .player-story-content .choices .choice.unavailable.forced {
-  border-color: #b78335;
+  border-color: var(--color-trigger);
   border-style: dashed;
-  background: #fffaf0;
+  background: var(--color-simulation-surface);
   opacity: 1;
 }
 
 .simulation-mode .player-story-content .choices .choice.unavailable.forced .choice-arrow {
-  background: #f8edd9;
-  color: #8a6226;
+  background: var(--color-trigger-soft);
+  color: var(--color-trigger-strong);
 }
 
 .simulation-mode .player-story-content .choices .add-option {
@@ -234,13 +234,13 @@
   width: 100%;
   min-height: 58px;
   padding: 1rem 1.2rem;
-  border: 1px solid #789181;
+  border: 1px solid var(--color-reader-scene-accent-light);
   border-radius: 9px;
   background: var(--color-surface);
   color: var(--color-primary-strong);
   font: inherit;
   font-weight: 650;
-  box-shadow: 0 0 0 3px #2f625017;
+  box-shadow: 0 0 0 3px var(--color-primary-halo);
 }
 
 .simulation-mode .player-history {
@@ -249,10 +249,10 @@
   margin: auto -1.15rem -1.5rem;
   padding: 0.75rem 1rem;
   overflow: auto;
-  border-top: 1px solid #d5d5ce;
-  border-right: 1px solid #d5d5ce;
-  background: #eeede7;
-  color: #676b65;
+  border-top: 1px solid var(--color-simulation-history-border);
+  border-right: 1px solid var(--color-simulation-history-border);
+  background: var(--color-simulation-history-surface);
+  color: var(--color-simulation-history-ink);
   font-size: 0.65rem;
 }
 

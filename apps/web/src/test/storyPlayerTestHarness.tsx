@@ -117,9 +117,9 @@ function mockStoryRuntimeLoading() {
   );
 }
 
-function requiredRuntimeStory(story: Story | undefined): Story {
-  if (!story) {
+function requiredRuntimeStory(runtimeStory: Story | undefined): Story {
+  if (!runtimeStory) {
     throw new Error('The runtime bootstrap must be loaded first.');
   }
-  return story;
+  return runtimeStory;
 }

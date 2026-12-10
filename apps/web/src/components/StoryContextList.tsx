@@ -11,7 +11,7 @@ export function ContextThumbnail({
   className?: string;
 }) {
   const classes = `context-picto ${className}`.trim();
-  return imageUrl ? (
+  return imageUrl !== undefined && imageUrl !== '' ? (
     <img className={classes} src={imageUrl} alt="" />
   ) : (
     <span className={`${classes} context-picto-placeholder`} aria-hidden="true">
@@ -85,7 +85,11 @@ export function ContextCommentButton({
 function groupContextEntities<T extends { id: string; category?: string }>(items: T[]) {
   const groups = new Map<string | undefined, T[]>();
   for (const item of items) {
-    const category = item.category?.trim() || undefined;
+    const normalizedCategory = item.category?.trim();
+    const category =
+      normalizedCategory === '' || normalizedCategory === undefined
+        ? undefined
+        : normalizedCategory;
     groups.set(category, [...(groups.get(category) ?? []), item]);
   }
   return [...groups.entries()]

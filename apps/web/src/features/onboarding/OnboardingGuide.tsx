@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router-dom';
 import { useOnboarding } from './onboardingContext';
-import { OnboardingGuideOverlay } from './OnboardingGuideOverlay';
-import type { OnboardingGuideFocus } from './OnboardingGuideOverlay';
+import { OnboardingGuideOverlay, type OnboardingGuideFocus } from './OnboardingGuideOverlay';
+
 import {
   currentOnboardingStep,
   onboardingStepIds,
@@ -11,6 +11,7 @@ import {
   type OnboardingStepId,
 } from './onboardingProgress';
 import './OnboardingGuide.css';
+import { isNonEmptyString } from '@paralleax/shared';
 
 interface GuideRoute {
   storyId: string | null;
@@ -38,7 +39,9 @@ function isGuideVisible(
 ): boolean {
   return (
     (status === 'active' || status === 'complete') &&
-    (route.isLibrary || route.storyId === storyId || (!storyId && route.storyId === null))
+    (route.isLibrary ||
+      route.storyId === storyId ||
+      (!isNonEmptyString(storyId) && route.storyId === null))
   );
 }
 
@@ -66,7 +69,7 @@ function resolveGuideView(
   if (route.isSimulation || !isGuideVisible(progress.status, progress.storyId, route)) {
     return { kind: 'hidden' };
   }
-  if (!progress.storyId) {
+  if (!isNonEmptyString(progress.storyId)) {
     return { kind: 'prompt', focus: 'create-story', message: 'createStoryPrompt' };
   }
   if (!route.isLibrary && route.storyId !== progress.storyId) {

@@ -375,6 +375,18 @@ unknown application code (forward compatibility) or for a browser-side error;
 React still escapes that text. This keeps transport diagnostics available for
 support without coupling Nest services to an interface language.
 
+Successful response schemas stay in a dynamically loaded web chunk to preserve
+the initial bundle budget. GET/HEAD reads load the schema beside the request;
+read-only POST projections opt into the same parallel path. State-changing JSON
+requests and binary uploads wait for their response schema before sending. A
+schema-chunk failure uses `RESPONSE_SCHEMA_UNAVAILABLE` and asks the user to
+reload; the app does not automatically retry a mutation or reload the page.
+HTTP response schemas validate known fields and strip unknown fields throughout
+authored Story data. They are derived from the same shared field definitions as
+the strict native-import schema, which continues to reject unknown fields.
+Required fields, values, and identifier constraints remain validated on both
+boundaries. See [ADR-052](decisions/ADR-052-http-response-schema-boundaries.md).
+
 External-story conversion failures keep the same localized stable-code summary,
 but the import dialog additionally renders the bounded diagnostic preview carried
 in explicit `STORY_IMPORT_FAILED` error details. Arbitrary generic server messages
@@ -725,14 +737,11 @@ also uses ESLint to reject framework, browser, and HTTP dependencies. These
 rules preserve the workspace ownership described above; they do not ban the
 existing editor/player collaboration with shared web features.
 
-The 2026-10-26 dependency graph contains 560 modules and 2,030 edges. The audit
-found no workspace-boundary violations and no runtime-only cycles. Its only
-existing cycle is mixed: `email.service.ts` imports `test-email-outbox.ts` at
-runtime, while `test-email-outbox.ts` imports `EmailMessage` as a type from the
-service. The committed
-`.dependency-cruiser-known-violations.json` records that exact cycle; new cycles,
-including type-only cycles, fail. Review the baseline when changing either
-module, and use shrink-only baseline updates when a known violation is removed.
+The 2026-10-26 dependency graph contained 560 modules and 2,030 edges. Its only
+known cycle was the email service and test outbox importing the email message
+type from each other. That cycle was removed by moving the email contracts into
+`email.types.ts`; the dependency baseline is now empty. New cycles, including
+type-only cycles, fail the architecture check.
 
 ESLint blocks cyclomatic and cognitive complexity above 10, nesting above 3,
 more than 4 parameters, and functions longer than 50 nonblank/noncomment lines.

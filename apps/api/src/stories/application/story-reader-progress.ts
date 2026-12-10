@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import {
+  isNonEmptyString,
   MAX_MANUAL_READER_SAVES,
   MAX_READER_SAVE_NAME_LENGTH,
   autosaveId,
@@ -25,6 +26,18 @@ import type {
 } from '../dto/stories.dto';
 import { StoriesRepository } from '../stories.repository';
 import { StoryRuntimeService } from './story-runtime';
+
+type ReaderProgressPersistence = {
+  story: Story;
+  input: SaveReaderProgressDto;
+  userId: string;
+  slotId: string;
+  createdAt?: string;
+};
+
+type NamedReaderProgressPersistence = ReaderProgressPersistence & {
+  name: string;
+};
 
 @Injectable()
 export class StoryReaderProgressService {
@@ -56,7 +69,7 @@ export class StoryReaderProgressService {
       input.journeyInteractionIds,
     );
     this.assertModeAccess(story, mode);
-    return this.persist(story, input, userId, autosaveId(mode));
+    return this.persist({ story, input, userId, slotId: autosaveId(mode) });
   }
 
   async delete(
@@ -76,9 +89,9 @@ export class StoryReaderProgressService {
       ({ id, kind, name, state, currentInteractionTitle, createdAt, updatedAt }) => ({
         id,
         kind,
-        ...(name ? { name } : {}),
+        ...(isNonEmptyString(name) ? { name } : {}),
         currentInteractionId: state.currentInteractionId,
-        ...(currentInteractionTitle ? { currentInteractionTitle } : {}),
+        ...(isNonEmptyString(currentInteractionTitle) ? { currentInteractionTitle } : {}),
         journeyLength: state.journeyInteractionIds.length,
         createdAt,
         updatedAt,
@@ -112,7 +125,7 @@ export class StoryReaderProgressService {
       );
     }
     const saveId = randomUUID();
-    return this.persist(story, input, userId, saveId, this.name(input.name));
+    return this.persist({ story, input, userId, slotId: saveId, name: this.name(input.name) });
   }
 
   async updateSave(
@@ -133,7 +146,14 @@ export class StoryReaderProgressService {
     if (!existing) {
       throw new NotFoundException('Reader save not found');
     }
-    return this.persist(story, input, userId, saveId, this.name(input.name), existing.createdAt);
+    return this.persist({
+      story,
+      input,
+      userId,
+      slotId: saveId,
+      name: this.name(input.name),
+      createdAt: existing.createdAt,
+    });
   }
 
   async deleteSave(storyId: string, saveId: string, userId: string): Promise<void> {
@@ -148,61 +168,24 @@ export class StoryReaderProgressService {
     await this.repository.deleteProgress(storyId, userId, saveId);
   }
 
+  private persist(options: NamedReaderProgressPersistence): Promise<ReaderSave>;
   private persist(
-    story: Story,
-    input: SaveReaderProgressDto,
-    userId: string,
-    slotId: string,
-    name: string,
-    createdAt?: string,
-  ): Promise<ReaderSave>;
-  private persist(
-    story: Story,
-    input: SaveReaderProgressDto,
-    userId: string,
-    slotId: string,
-    name?: undefined,
-    createdAt?: string,
+    options: ReaderProgressPersistence & { name?: undefined },
   ): Promise<ReaderProgress>;
   private async persist(
-    story: Story,
-    input: SaveReaderProgressDto,
-    userId: string,
-    slotId: string,
-    name?: string,
-    createdAt?: string,
+    options: ReaderProgressPersistence & { name?: string },
   ): Promise<ReaderProgress | ReaderSave> {
+    const { story, input, slotId, name, createdAt } = options;
     const updatedAt = new Date().toISOString();
-    const existing =
-      input.randomSeed && input.stepStartedAt
-        ? undefined
-        : await this.repository.findProgress(story.id, userId, slotId);
-    const sameJourney =
-      JSON.stringify(existing?.state.journeyInteractionIds) ===
-      JSON.stringify(input.journeyInteractionIds);
-    const stepStartedAt =
-      input.stepStartedAt ??
-      (sameJourney ? existing?.state.stepStartedAt : undefined) ??
-      Array.from({ length: input.journeyInteractionIds.length + 1 }, () => updatedAt);
+    const existing = await this.existingProgress(options);
+    const stepStartedAt = this.stepStartedAt(input, existing, updatedAt);
     const state = this.buildState(
       story,
       input,
       input.randomSeed ?? existing?.state.randomSeed ?? randomUUID(),
       stepStartedAt,
     );
-    if (
-      !(await this.repository.saveProgress(
-        story.id,
-        userId,
-        state,
-        updatedAt,
-        slotId,
-        name,
-        createdAt ?? updatedAt,
-      ))
-    ) {
-      throw new NotFoundException('Story not found');
-    }
+    await this.saveProgress(options, state, updatedAt);
     return readerSaveKind(slotId) === 'manual'
       ? {
           id: slotId,
@@ -213,6 +196,51 @@ export class StoryReaderProgressService {
           updatedAt,
         }
       : { state, updatedAt };
+  }
+
+  private existingProgress(
+    options: ReaderProgressPersistence,
+  ): Promise<ReaderSave | ReaderProgress | undefined> {
+    const { story, input, userId, slotId } = options;
+    if (isNonEmptyString(input.randomSeed) && input.stepStartedAt) {
+      return Promise.resolve(undefined);
+    }
+    return this.repository.findProgress(story.id, userId, slotId);
+  }
+
+  private stepStartedAt(
+    input: SaveReaderProgressDto,
+    existing: ReaderSave | ReaderProgress | undefined,
+    updatedAt: string,
+  ): string[] {
+    const sameJourney =
+      JSON.stringify(existing?.state.journeyInteractionIds) ===
+      JSON.stringify(input.journeyInteractionIds);
+    return (
+      input.stepStartedAt ??
+      (sameJourney ? existing?.state.stepStartedAt : undefined) ??
+      Array.from({ length: input.journeyInteractionIds.length + 1 }, () => updatedAt)
+    );
+  }
+
+  private async saveProgress(
+    options: ReaderProgressPersistence & { name?: string },
+    state: ReaderProgress['state'],
+    updatedAt: string,
+  ): Promise<void> {
+    const { story, userId, slotId, name, createdAt } = options;
+    const saved = await this.repository.saveProgress(
+      story.id,
+      userId,
+      state,
+      updatedAt,
+      slotId,
+      name,
+      createdAt ?? updatedAt,
+    );
+    if (!saved) {
+      throw new NotFoundException('Story not found');
+    }
   }
 
   private buildState(

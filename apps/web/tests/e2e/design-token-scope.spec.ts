@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { cloneStory, mockRuntimeStory, prepareEditorPage } from './editorTestHarness';
 
 test('keeps Simulation styling consistent across direct and editor navigation', async ({
@@ -11,20 +11,13 @@ test('keeps Simulation styling consistent across direct and editor navigation', 
     route.fulfill({ json: { progress: null } }),
   );
 
-  const readSimulationIndicatorStyle = async () =>
-    page.evaluate(() => {
-      const badge = document.querySelector('.simulation-mode .player-top .mode-pill');
-      if (!(badge instanceof HTMLElement)) {
-        throw new Error('Simulation mode indicator must be rendered');
-      }
-      const badgeStyle = getComputedStyle(badge);
-      return {
-        background: badgeStyle.backgroundColor,
-        border: badgeStyle.borderTopColor,
-        text: badgeStyle.color,
-      };
-    });
+  const directPresentation = await readDirectSimulationPresentation(page);
+  await expectEditorSettingsTokens(page);
+  await expectStoryHistoryAccent(page);
+  await expectEditorSimulationPresentation(page, directPresentation);
+});
 
+async function readDirectSimulationPresentation(page: Page) {
   await page.goto('/stories/story-1/play?mode=simulation&startInteractionId=interaction-1');
   await expect(page.locator('.simulation-controls .product-eyebrow')).toBeVisible();
   await expect(page.locator('.simulation-mode .player-top .mode-pill')).toHaveText('Simulation');
@@ -32,14 +25,28 @@ test('keeps Simulation styling consistent across direct and editor navigation', 
     'Original title',
   );
   await expect(page.locator('.simulation-body-preview .story-body')).toBeVisible();
-  const directIndicatorStyle = await readSimulationIndicatorStyle();
-  expect(directIndicatorStyle.background).not.toBe('rgba(0, 0, 0, 0)');
-  expect(directIndicatorStyle.border).not.toBe('rgba(0, 0, 0, 0)');
-  expect(directIndicatorStyle.text).not.toBe('rgba(0, 0, 0, 0)');
-  const directTypography = await readSimulationTypography(page);
-  expect(directTypography.body).toBe('Georgia, "Times New Roman", serif');
-  expect(directTypography.title).not.toBe('');
+  const indicator = await readSimulationIndicatorStyle(page);
+  expect(indicator.background).not.toBe('rgba(0, 0, 0, 0)');
+  expect(indicator.border).not.toBe('rgba(0, 0, 0, 0)');
+  expect(indicator.text).not.toBe('rgba(0, 0, 0, 0)');
+  const typography = await readSimulationTypography(page);
+  expect(typography.body).toBe('Georgia, "Times New Roman", serif');
+  expect(typography.title).not.toBe('');
+  return { indicator, typography };
+}
 
+async function readSimulationIndicatorStyle(page: Page) {
+  return page.evaluate(() => {
+    const badge = document.querySelector('.simulation-mode .player-top .mode-pill');
+    if (!(badge instanceof HTMLElement)) {
+      throw new Error('Simulation mode indicator must be rendered');
+    }
+    const style = getComputedStyle(badge);
+    return { background: style.backgroundColor, border: style.borderTopColor, text: style.color };
+  });
+}
+
+async function expectEditorSettingsTokens(page: Page) {
   await page.goto('/stories/story-1/edit');
   await expect(page.getByTestId('interaction-node')).toContainText('Original title');
   await page.getByRole('button', { name: 'Story settings' }).click();
@@ -64,15 +71,22 @@ test('keeps Simulation styling consistent across direct and editor navigation', 
   });
   expect(settingsColors.background).toBe(settingsColors.expectedBackground);
   expect(settingsColors.color).toBe(settingsColors.expectedColor);
-
   await page.keyboard.press('Escape');
+}
+
+async function expectStoryHistoryAccent(page: Page) {
   await page.getByRole('button', { name: 'Open Story history' }).click();
   const historyEyebrow = page.locator('.story-history-header .product-eyebrow');
   await expect(historyEyebrow).toBeVisible();
   const historyColors = await readColorAgainstToken(historyEyebrow, '--color-accent');
   expect(historyColors.actual).toBe(historyColors.expected);
   await page.getByRole('button', { name: 'Close history' }).click();
+}
 
+async function expectEditorSimulationPresentation(
+  page: Page,
+  directPresentation: Awaited<ReturnType<typeof readDirectSimulationPresentation>>,
+) {
   await page.getByTestId('interaction-node').click();
   await page.getByRole('link', { name: 'Test from start' }).click();
   await page.waitForURL('**/stories/story-1/play?mode=simulation');
@@ -85,11 +99,11 @@ test('keeps Simulation styling consistent across direct and editor navigation', 
     'Original title',
   );
   await expect(page.locator('.simulation-body-preview .story-body')).toBeVisible();
-  expect(await readSimulationIndicatorStyle()).toEqual(directIndicatorStyle);
-  expect(await readSimulationTypography(page)).toEqual(directTypography);
-});
+  expect(await readSimulationIndicatorStyle(page)).toEqual(directPresentation.indicator);
+  expect(await readSimulationTypography(page)).toEqual(directPresentation.typography);
+}
 
-async function readSimulationTypography(page: import('@playwright/test').Page) {
+async function readSimulationTypography(page: Page) {
   return page.evaluate(() => {
     const title = document.querySelector('.simulation-title-input');
     const body = document.querySelector('.simulation-body-preview .story-body');

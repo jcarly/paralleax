@@ -1,13 +1,8 @@
 import type { ReaderProgressState, ReaderSave, Story } from '@paralleax/shared';
 import { loadStoryRuntimeSlice } from '../storyRuntimeLoader';
+import type { useReaderSessionState } from '../useReaderSessionState';
 
-type ReplayReaderSession = (
-  story: Story,
-  journeyInteractionIds: string[],
-  ownedItemIds: string[],
-  randomSeed: string,
-  stepStartedAt?: string[],
-) => ReaderProgressState;
+type ReplayReaderSession = ReturnType<typeof useReaderSessionState>['replay'];
 
 export async function restoreReaderSave({
   story,

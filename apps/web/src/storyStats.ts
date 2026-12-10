@@ -1,4 +1,4 @@
-import { getStatValueType, type StatTarget } from '@paralleax/shared';
+import { isNonEmptyString, getStatValueType, type StatTarget } from '@paralleax/shared';
 
 export {
   getStatAssignmentOwners,
@@ -25,7 +25,7 @@ export function statTargetLabel(
   }: { separator?: string; includeItemPath?: boolean } = {},
 ) {
   const statName = target.definition?.name ?? target.assignment.statDefinitionId;
-  if (target.itemId) {
+  if (isNonEmptyString(target.itemId)) {
     return itemStatTargetLabel(target, statName, separator, includeItemPath);
   }
   return [target.ownerName ?? storyLabel, statName].join(separator);

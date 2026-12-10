@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import type { StatEffect } from '@paralleax/shared';
 import { cloneStory, mockStory, prepareEditorPage } from './editorTestHarness';
 
 test('saves an expression, retains invalid drafts and restores the saved expression after reload', async ({
@@ -13,7 +14,10 @@ test('saves an expression, retains invalid drafts and restores the saved express
   let writes = 0;
   await page.route('**/api/stories/story-1/interactions/interaction-1', async (route) => {
     expect(route.request().method()).toBe('PATCH');
-    const patch = route.request().postDataJSON();
+    const patch: unknown = route.request().postDataJSON();
+    if (!isRecord(patch) || !isStatEffectList(patch.statEffects)) {
+      throw new Error('The interaction update did not contain valid stat effects');
+    }
     current.interactions[0].statEffects = patch.statEffects;
     writes += 1;
     await route.fulfill({ json: current });
@@ -42,3 +46,40 @@ test('saves an expression, retains invalid drafts and restores the saved express
   await page.locator('.interaction-effect-editor > summary').first().click();
   await expect(page.getByLabel('Variable effect expression')).toHaveValue('(@{score} + 2) * 3');
 });
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isStatEffectList(value: unknown): value is StatEffect[] {
+  return Array.isArray(value) && value.every(isStatEffect);
+}
+
+function isStatEffect(value: unknown): value is StatEffect {
+  return (
+    isRecord(value) &&
+    typeof value.statId === 'string' &&
+    isStatOperation(value.operation) &&
+    isOptionalString(value, 'itemId') &&
+    isOptionalStatValue(value) &&
+    isOptionalString(value, 'expression')
+  );
+}
+
+function isStatOperation(value: unknown): value is StatEffect['operation'] {
+  return value === 'add' || value === 'set';
+}
+
+function isOptionalString(record: Record<string, unknown>, key: string) {
+  return record[key] === undefined || typeof record[key] === 'string';
+}
+
+function isOptionalStatValue(record: Record<string, unknown>) {
+  const value = record.value;
+  return (
+    value === undefined ||
+    typeof value === 'number' ||
+    typeof value === 'boolean' ||
+    typeof value === 'string'
+  );
+}

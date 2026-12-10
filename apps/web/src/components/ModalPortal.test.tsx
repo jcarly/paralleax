@@ -99,6 +99,29 @@ it('keeps dialog-owned help inside the active portal', async () => {
   expect(screen.getByRole('tooltip').closest('[inert]')).toBeNull();
 });
 
+it('lets a focused tooltip consume Escape before the modal closes', async () => {
+  const user = userEvent.setup();
+  render(<HelpDialogExample />);
+  const opener = screen.getByRole('button', { name: 'Open help dialog' });
+  await user.click(opener);
+  const dialog = screen.getByRole('dialog', { name: 'Help dialog' });
+  const trigger = screen.getByRole('button', { name: /Field/ });
+  trigger.focus();
+  expect(screen.getByRole('tooltip')).toBeVisible();
+
+  await user.keyboard('{Escape}');
+
+  await waitFor(() => {
+    expect(screen.getByRole('tooltip')).not.toHaveClass('is-visible');
+  });
+  expect(dialog).toBeVisible();
+  expect(trigger).toHaveFocus();
+
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('dialog', { name: 'Help dialog' })).not.toBeInTheDocument();
+  expect(opener).toHaveFocus();
+});
+
 function Example() {
   const [open, setOpen] = useState(false);
   const [nested, setNested] = useState(false);
@@ -112,18 +135,15 @@ function Example() {
         Open
       </button>
       {open ? (
-        <ModalPortal>
-          <section
-            role="dialog"
-            aria-label="First"
-            onKeyDown={(event) => {
-              handleModalDialogKeyDown(event, () => {
-                setOpen(false);
-              });
-            }}
-          >
+        <ModalPortal
+          onDialogKeyDown={(event) => {
+            handleModalDialogKeyDown(event, () => {
+              setOpen(false);
+            });
+          }}
+        >
+          <section role="dialog" aria-label="First">
             <button
-              autoFocus
               onClick={() => {
                 setNested(true);
               }}
@@ -131,17 +151,15 @@ function Example() {
               Nested
             </button>
             {nested ? (
-              <ModalPortal>
-                <section
-                  role="dialog"
-                  aria-label="Second"
-                  onKeyDown={(event) => {
-                    handleModalDialogKeyDown(event, () => {
-                      setNested(false);
-                    });
-                  }}
-                >
-                  <button autoFocus>Last</button>
+              <ModalPortal
+                onDialogKeyDown={(event) => {
+                  handleModalDialogKeyDown(event, () => {
+                    setNested(false);
+                  });
+                }}
+              >
+                <section role="dialog" aria-label="Second">
+                  <button>Last</button>
                 </section>
               </ModalPortal>
             ) : null}
@@ -167,7 +185,35 @@ function ExplicitFocusExample() {
         <ModalPortal>
           <section role="dialog" aria-label="Focused dialog">
             <button type="button">Close</button>
-            <input autoFocus aria-label="Initial focus" data-modal-autofocus />
+            <input aria-label="Initial focus" data-modal-autofocus />
+          </section>
+        </ModalPortal>
+      ) : null}
+    </>
+  );
+}
+
+function HelpDialogExample() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        onClick={() => {
+          setOpen(true);
+        }}
+      >
+        Open help dialog
+      </button>
+      {open ? (
+        <ModalPortal
+          onDialogKeyDown={(event) => {
+            handleModalDialogKeyDown(event, () => {
+              setOpen(false);
+            });
+          }}
+        >
+          <section role="dialog" aria-label="Help dialog">
+            <FieldHelpTooltip label="Field" help="Help text" />
           </section>
         </ModalPortal>
       ) : null}

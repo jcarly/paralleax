@@ -1,4 +1,5 @@
 import type { ItemInstance, MoveItemInstanceInput, Story } from '../model/index.js';
+import { isNonEmptyString } from '../strings.js';
 
 export type StoryItemOwnerType = 'character' | 'location';
 
@@ -21,6 +22,18 @@ export type MoveItemInstanceError =
 
 export type MoveItemInstanceResult =
   { ok: true; story: Story } | { ok: false; error: MoveItemInstanceError };
+
+type ItemMoveTarget =
+  { targetOwner: Pick<StoryItemEntry, 'ownerType' | 'ownerId'> } | { error: MoveItemInstanceError };
+
+interface ItemSubtreeMoveContext {
+  story: Story;
+  entries: StoryItemEntry[];
+  subtreeIds: ReadonlySet<string>;
+  targetOwner: Pick<StoryItemEntry, 'ownerType' | 'ownerId'>;
+  itemId: string;
+  placement: MoveItemInstanceInput;
+}
 
 export function getStoryItemEntries(
   story: Pick<Story, 'characters' | 'locations'>,
@@ -50,7 +63,7 @@ export function groupItemInstancesByParent(
 ): Map<string, ItemInstance[]> {
   const childrenByParent = new Map<string, ItemInstance[]>();
   for (const item of items) {
-    if (!item.parentItemId) {
+    if (!isNonEmptyString(item.parentItemId)) {
       continue;
     }
     const siblings = childrenByParent.get(item.parentItemId);
@@ -99,7 +112,7 @@ export function getStructurallyPlacedItemInstances(
   return ownerEntries.flatMap(({ ownerType, ownerId, items }) => {
     const childrenByParent = groupItemInstancesByParent(items);
     const reachableIds = new Set<string>();
-    const pending = items.filter((item) => !item.parentItemId);
+    const pending = items.filter((item) => !isNonEmptyString(item.parentItemId));
     while (pending.length > 0) {
       const item = pending.pop();
       if (!item || reachableIds.has(item.id)) {
@@ -138,33 +151,55 @@ export function moveItemInstanceInStory(
       itemId,
     ),
   ]);
+  const target = resolveItemMoveTarget(story, entries, subtreeIds, placement);
+  if ('error' in target) {
+    return { ok: false, error: target.error };
+  }
+  return {
+    ok: true,
+    story: moveItemSubtree({
+      story,
+      entries,
+      subtreeIds,
+      targetOwner: target.targetOwner,
+      itemId,
+      placement,
+    }),
+  };
+}
 
-  let targetOwner: Pick<StoryItemEntry, 'ownerType' | 'ownerId'>;
-  if (placement.parentItemId) {
+function resolveItemMoveTarget(
+  story: Story,
+  entries: StoryItemEntry[],
+  subtreeIds: ReadonlySet<string>,
+  placement: MoveItemInstanceInput,
+): ItemMoveTarget {
+  if (isNonEmptyString(placement.parentItemId)) {
     if (subtreeIds.has(placement.parentItemId)) {
-      return { ok: false, error: 'cycle' };
+      return { error: 'cycle' };
     }
     const parent = entries.find(({ item }) => item.id === placement.parentItemId);
     if (!parent) {
-      return { ok: false, error: 'parent-not-found' };
+      return { error: 'parent-not-found' };
     }
-    targetOwner = parent;
-  } else {
-    if (placement.characterId) {
-      const character = story.characters?.find(({ id }) => id === placement.characterId);
-      if (!character) {
-        return { ok: false, error: 'character-not-found' };
-      }
-      targetOwner = { ownerType: 'character', ownerId: character.id };
-    } else {
-      const location = story.locations?.find(({ id }) => id === placement.locationId);
-      if (!location) {
-        return { ok: false, error: 'location-not-found' };
-      }
-      targetOwner = { ownerType: 'location', ownerId: location.id };
-    }
+    return { targetOwner: parent };
   }
+  if (isNonEmptyString(placement.characterId)) {
+    const character = story.characters?.find(({ id }) => id === placement.characterId);
+    if (!character) {
+      return { error: 'character-not-found' };
+    }
+    return { targetOwner: { ownerType: 'character', ownerId: character.id } };
+  }
+  const location = story.locations?.find(({ id }) => id === placement.locationId);
+  if (!location) {
+    return { error: 'location-not-found' };
+  }
+  return { targetOwner: { ownerType: 'location', ownerId: location.id } };
+}
 
+function moveItemSubtree(context: ItemSubtreeMoveContext): Story {
+  const { story, entries, subtreeIds, targetOwner, itemId, placement } = context;
   const subtree = entries
     .filter(({ item }) => subtreeIds.has(item.id))
     .map(({ item }) => (item.id === itemId ? applyItemPlacement(item, placement) : item));
@@ -172,32 +207,29 @@ export function moveItemInstanceInStory(
     (items ?? []).filter(({ id }) => !subtreeIds.has(id));
 
   return {
-    ok: true,
-    story: {
-      ...story,
-      ...(story.characters
-        ? {
-            characters: story.characters.map((character) => ({
-              ...character,
-              items:
-                targetOwner.ownerType === 'character' && targetOwner.ownerId === character.id
-                  ? [...withoutSubtree(character.items), ...subtree]
-                  : withoutSubtree(character.items),
-            })),
-          }
-        : {}),
-      ...(story.locations
-        ? {
-            locations: story.locations.map((location) => ({
-              ...location,
-              items:
-                targetOwner.ownerType === 'location' && targetOwner.ownerId === location.id
-                  ? [...withoutSubtree(location.items), ...subtree]
-                  : withoutSubtree(location.items),
-            })),
-          }
-        : {}),
-    },
+    ...story,
+    ...(story.characters
+      ? {
+          characters: story.characters.map((character) => ({
+            ...character,
+            items:
+              targetOwner.ownerType === 'character' && targetOwner.ownerId === character.id
+                ? [...withoutSubtree(character.items), ...subtree]
+                : withoutSubtree(character.items),
+          })),
+        }
+      : {}),
+    ...(story.locations
+      ? {
+          locations: story.locations.map((location) => ({
+            ...location,
+            items:
+              targetOwner.ownerType === 'location' && targetOwner.ownerId === location.id
+                ? [...withoutSubtree(location.items), ...subtree]
+                : withoutSubtree(location.items),
+          })),
+        }
+      : {}),
   };
 }
 
@@ -226,7 +258,7 @@ export function validateItemPlacementShape(
 }
 
 function applyItemPlacement(item: ItemInstance, placement: MoveItemInstanceInput): ItemInstance {
-  if (!placement.parentItemId) {
+  if (!isNonEmptyString(placement.parentItemId)) {
     const root = { ...item };
     delete root.parentItemId;
     delete root.relationshipType;
@@ -239,7 +271,7 @@ function applyItemPlacement(item: ItemInstance, placement: MoveItemInstanceInput
     parentItemId: placement.parentItemId,
     relationshipType: placement.relationshipType,
   };
-  if (placement.slotKey) {
+  if (isNonEmptyString(placement.slotKey)) {
     nested.slotKey = placement.slotKey;
   } else {
     delete nested.slotKey;

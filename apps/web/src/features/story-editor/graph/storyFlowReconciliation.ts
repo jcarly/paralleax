@@ -10,6 +10,10 @@ const transientNodeKeys = new Set([
   'width',
 ]);
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 export function reconcileStoryFlowNodes(
   currentNodes: readonly StoryFlowNode[],
   projectedNodes: readonly StoryFlowNode[],
@@ -18,7 +22,7 @@ export function reconcileStoryFlowNodes(
 
   return projectedNodes.map((projectedNode) => {
     const currentNode = currentById.get(projectedNode.id);
-    if (!currentNode || currentNode.type !== projectedNode.type) {
+    if (currentNode?.type !== projectedNode.type) {
       return projectedNode;
     }
     if (haveSameProjection(currentNode, projectedNode, transientNodeKeys)) {
@@ -81,10 +85,6 @@ function areProjectionValuesEqual(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) {
     return true;
   }
-  if (!left || !right || typeof left !== 'object' || typeof right !== 'object') {
-    return false;
-  }
-
   if (Array.isArray(left) || Array.isArray(right)) {
     return (
       Array.isArray(left) &&
@@ -93,15 +93,13 @@ function areProjectionValuesEqual(left: unknown, right: unknown): boolean {
       left.every((value, index) => areProjectionValuesEqual(value, right[index]))
     );
   }
-
-  const leftRecord = left as Record<string, unknown>;
-  const rightRecord = right as Record<string, unknown>;
-  const leftKeys = Object.keys(leftRecord);
-  const rightKeys = Object.keys(rightRecord);
+  if (!isRecord(left) || !isRecord(right)) {
+    return false;
+  }
+  const leftKeys = Object.keys(left);
+  const rightKeys = Object.keys(right);
   return (
     leftKeys.length === rightKeys.length &&
-    leftKeys.every(
-      (key) => key in rightRecord && areProjectionValuesEqual(leftRecord[key], rightRecord[key]),
-    )
+    leftKeys.every((key) => key in right && areProjectionValuesEqual(left[key], right[key]))
   );
 }

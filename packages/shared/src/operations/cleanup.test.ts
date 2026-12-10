@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import type { Story } from '../model/index.js';
 import { getTriggerConditions } from '../triggers/model.js';
 import { deleteItemInstanceFromStory } from './items.js';
@@ -54,67 +54,65 @@ function storyFixture(): Story {
   };
 }
 
-describe('shared Story cleanup operations', () => {
-  it('removes a stat assignment and every authored reference to it', () => {
-    const story = storyFixture();
-    const cleaned = deleteStatAssignmentsFromStory(story, new Set(['energy']));
+it('removes a stat assignment and every authored reference to it', () => {
+  const story = storyFixture();
+  const cleaned = deleteStatAssignmentsFromStory(story, new Set(['energy']));
 
-    expect(cleaned.characters?.[0].stats).toEqual([]);
-    expect(cleaned.interactions[0].statEffects).toEqual([
-      { statId: 'durability', itemId: 'key', operation: 'add', value: -1 },
-    ]);
-    expect(getTriggerConditions(cleaned.interactions[0].triggers[0])).toEqual([
-      { statId: 'durability', itemId: 'key', operator: 'gte', value: 1 },
-    ]);
-    expect(story.characters?.[0].stats).toHaveLength(1);
-  });
+  expect(cleaned.characters?.[0].stats).toEqual([]);
+  expect(cleaned.interactions[0].statEffects).toEqual([
+    { statId: 'durability', itemId: 'key', operation: 'add', value: -1 },
+  ]);
+  expect(getTriggerConditions(cleaned.interactions[0].triggers[0])).toEqual([
+    { statId: 'durability', itemId: 'key', operator: 'gte', value: 1 },
+  ]);
+  expect(story.characters?.[0].stats).toHaveLength(1);
+});
 
-  it('removes an item instance and every authored exact-item reference to it', () => {
-    const story = storyFixture();
-    const cleaned = deleteItemInstanceFromStory(story, 'key');
+it('removes an item instance and every authored exact-item reference to it', () => {
+  const story = storyFixture();
+  const cleaned = deleteItemInstanceFromStory(story, 'key');
 
-    expect(cleaned.characters?.[0].items).toEqual([]);
-    expect(cleaned.interactions[0].itemEffects).toEqual([]);
-    expect(cleaned.interactions[0].statEffects).toEqual([
-      { statId: 'energy', operation: 'add', value: 1 },
-    ]);
-    expect(getTriggerConditions(cleaned.interactions[0].triggers[0])).toEqual([
-      { statId: 'energy', operator: 'gte', value: 1 },
-    ]);
-    expect(story.characters?.[0].items).toHaveLength(1);
-  });
+  expect(cleaned.characters?.[0].items).toEqual([]);
+  expect(cleaned.interactions[0].itemEffects).toEqual([]);
+  expect(cleaned.interactions[0].statEffects).toEqual([
+    { statId: 'energy', operation: 'add', value: 1 },
+  ]);
+  expect(getTriggerConditions(cleaned.interactions[0].triggers[0])).toEqual([
+    { statId: 'energy', operator: 'gte', value: 1 },
+  ]);
+  expect(story.characters?.[0].items).toHaveLength(1);
+});
 
-  it('cleans expressions that reference a removed assignment or exact item', () => {
-    const story = storyFixture();
-    story.interactions[0].statEffects = [
-      { statId: 'durability', itemId: 'key', operation: 'set', expression: '@{energy} + 1' },
-      { statId: 'energy', operation: 'set', expression: '@{durability|key} + 1' },
-    ];
-    story.interactions[0].triggers[0].conditions = [
-      { statId: 'energy', operator: 'gte', expression: '@{durability|key}' },
-      { statId: 'durability', itemId: 'key', operator: 'gte', expression: '@{energy}' },
-    ];
-    story.interactions[0].conditionalTextBlocks = [
-      {
-        id: 'frame',
-        conditions: [...story.interactions[0].triggers[0].conditions],
-      },
+it('cleans expressions that reference a removed assignment or exact item', () => {
+  const story = storyFixture();
+  story.interactions[0].statEffects = [
+    { statId: 'durability', itemId: 'key', operation: 'set', expression: '@{energy} + 1' },
+    { statId: 'energy', operation: 'set', expression: '@{durability|key} + 1' },
+  ];
+  story.interactions[0].triggers[0].conditions = [
+    { statId: 'energy', operator: 'gte', expression: '@{durability|key}' },
+    { statId: 'durability', itemId: 'key', operator: 'gte', expression: '@{energy}' },
+  ];
+  story.interactions[0].conditionalTextBlocks = [
+    {
+      id: 'frame',
+      conditions: [...story.interactions[0].triggers[0].conditions],
+    },
+    { id: 'other', conditions: [{ interactionId: 'root', hasBeenVisited: true }] },
+  ];
+  story.interactions[0].body =
+    '<div data-conditional-text-block="frame"><p>Preserved <span data-conditional-text-block="other">content</span></p></div>';
+  for (const cleaned of [
+    deleteStatAssignmentsFromStory(story, new Set(['energy'])),
+    deleteItemInstanceFromStory(story, 'key'),
+  ]) {
+    expect(cleaned.interactions[0].statEffects).toEqual([]);
+    expect(getTriggerConditions(cleaned.interactions[0].triggers[0])).toEqual([]);
+    expect(cleaned.interactions[0].conditionalTextBlocks).toEqual([
       { id: 'other', conditions: [{ interactionId: 'root', hasBeenVisited: true }] },
-    ];
-    story.interactions[0].body =
-      '<div data-conditional-text-block="frame"><p>Preserved <span data-conditional-text-block="other">content</span></p></div>';
-    for (const cleaned of [
-      deleteStatAssignmentsFromStory(story, new Set(['energy'])),
-      deleteItemInstanceFromStory(story, 'key'),
-    ]) {
-      expect(cleaned.interactions[0].statEffects).toEqual([]);
-      expect(getTriggerConditions(cleaned.interactions[0].triggers[0])).toEqual([]);
-      expect(cleaned.interactions[0].conditionalTextBlocks).toEqual([
-        { id: 'other', conditions: [{ interactionId: 'root', hasBeenVisited: true }] },
-      ]);
-      expect(cleaned.interactions[0].body).toBe(
-        '<div><p>Preserved <span data-conditional-text-block="other">content</span></p></div>',
-      );
-    }
-  });
+    ]);
+    expect(cleaned.interactions[0].body).toBe(
+      '<div><p>Preserved <span data-conditional-text-block="other">content</span></p></div>',
+    );
+  }
 });
