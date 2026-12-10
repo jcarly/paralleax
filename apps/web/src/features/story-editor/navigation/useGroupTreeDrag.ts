@@ -354,6 +354,9 @@ function useGroupPointerPosition() {
       return;
     }
     const touch = event.touches.item(0);
+    if (touch === null) {
+      return;
+    }
     pointerY.current = touch.clientY;
     pointerPosition.current = { x: touch.clientX, y: touch.clientY };
   }, []);
