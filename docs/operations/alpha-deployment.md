@@ -60,6 +60,9 @@ the service's normal security, access, and privacy controls:
 - application logs, error reporting, uptime probes, and alert recipients;
 - the operator identity, contact address, retention period, and incident channel
   in the alpha-test notice;
+- a validated account-data request procedure and staging rehearsal following
+  the [Account Data Requests runbook](account-data-requests.md). The current
+  draft records implementation gaps and does not authorize real data changes;
 - a tested application-image rollback and a separate database recovery decision.
 
 ## Environment
@@ -417,9 +420,9 @@ Never perform the first restore drill during an incident.
 ## Remaining Boundary
 
 This foundation does not provide provider-managed scheduling, TLS, DNS, secrets,
-monitoring, account self-service export or deletion (the open alpha uses the
-manual procedure in [Production readiness](../production-readiness.md)), or
-legal approval.
+monitoring, an executable manual account export/deletion procedure (see
+[Account Data Requests](account-data-requests.md)), account self-service export
+or deletion, or legal approval.
 Transactional email is required for registration, verification, and recovery;
 operating the Brevo account, its authenticated sender domain, API credentials,
 deliverability monitoring, and retention policy remains an operator responsibility

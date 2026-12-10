@@ -59,7 +59,7 @@ privacy notice is ready; deployment never launches it.
 
 ## Application configuration
 
-`posthog-js` is pinned to an exact version (`1.448.0`): the privacy filter and
+`posthog-js` is pinned to an exact version (`1.450.0`): the privacy filter and
 the display checks depend on SDK behavior, so each upgrade is a reviewed change
 that must keep `posthogFeedbackClient.sdk.test.ts` and the feedback end-to-end
 tests green.

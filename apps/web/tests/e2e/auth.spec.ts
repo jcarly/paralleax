@@ -184,8 +184,10 @@ async function signOutAndSignBackIn(page: Page) {
 
 async function deleteCreatedStory(page: Page) {
   await page.getByRole('button', { name: 'Close guide' }).click();
-  page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Delete' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Delete this story?' });
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await dialog.getByRole('button', { name: 'Delete' }).click();
   await expect(page.getByRole('heading', { name: 'New story', exact: true })).toHaveCount(0);
 }
 
