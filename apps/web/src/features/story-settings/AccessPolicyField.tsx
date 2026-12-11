@@ -1,24 +1,37 @@
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
+import type {
+  StoryCommentPolicy,
+  StoryEditPolicy,
+  StoryVisibility,
+} from '@paralleax/shared';
 import { FieldHelpTooltip } from '../../components/FieldHelpTooltip';
 
-type AccessPolicy = 'visibility' | 'edit' | 'comments';
+type AccessPolicyValues = {
+  visibility: StoryVisibility;
+  edit: StoryEditPolicy;
+  comments: StoryCommentPolicy;
+};
+type AccessPolicy = keyof AccessPolicyValues;
 
-type AccessPolicyFieldProps<Value extends string> = {
+type AccessPolicyFieldProps<Policy extends AccessPolicy> = {
   id: string;
-  policy: AccessPolicy;
-  options: readonly Value[];
-  value: Value;
+  policy: Policy;
+  options: readonly AccessPolicyValues[Policy][];
+  value: AccessPolicyValues[Policy];
   disabled: boolean;
   /** Options outside this list stay visible but cannot be chosen. */
-  allowedOptions?: readonly Value[];
+  allowedOptions?: readonly AccessPolicyValues[Policy][];
   note?: string;
-  onChange: (value: Value) => void;
+  onChange: (value: AccessPolicyValues[Policy]) => void;
 };
 
-export function AccessPolicyField<Value extends string>(props: AccessPolicyFieldProps<Value>) {
+export function AccessPolicyField<Policy extends AccessPolicy>(
+  props: AccessPolicyFieldProps<Policy>,
+) {
   const { t } = useTranslation();
-  const label = t(`access.${props.policy}.label`);
-  const help = t(`access.${props.policy}.help.${props.value}`);
+  const label = translateAccessPolicyKey(t, `access.${props.policy}.label`);
+  const help = translateAccessPolicyKey(t, `access.${props.policy}.help.${props.value}`);
   return (
     <div className="form-field form-field--standard">
       <AccessPolicyFieldHeading id={props.id} label={label} help={help} />
@@ -45,7 +58,7 @@ function AccessPolicyFieldHeading({
   );
 }
 
-function AccessPolicySelect<Value extends string>({
+function AccessPolicySelect<Policy extends AccessPolicy>({
   id,
   options,
   value,
@@ -53,7 +66,7 @@ function AccessPolicySelect<Value extends string>({
   allowedOptions = options,
   policy,
   onChange,
-}: AccessPolicyFieldProps<Value>) {
+}: AccessPolicyFieldProps<Policy>) {
   const { t } = useTranslation();
   return (
     <select
@@ -68,13 +81,19 @@ function AccessPolicySelect<Value extends string>({
         }
       }}
     >
-      {options.map((option) => (
-        <option key={option} value={option} disabled={!allowedOptions.includes(option)}>
-          {t(`access.${policy}.${option}`)}
-        </option>
-      ))}
+      {options.map((option) => {
+        return (
+          <option key={option} value={option} disabled={!allowedOptions.includes(option)}>
+            {translateAccessPolicyKey(t, `access.${policy}.${option}`)}
+          </option>
+        );
+      })}
     </select>
   );
+}
+
+function translateAccessPolicyKey(t: TFunction, key: string): string {
+  return t(key, key);
 }
 
 function AccessPolicyNote({ note }: { note: string }) {
