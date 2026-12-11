@@ -1,10 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import type {
-  StoryCommentPolicy,
-  StoryEditPolicy,
-  StoryVisibility,
-} from '@paralleax/shared';
+import type { StoryCommentPolicy, StoryEditPolicy, StoryVisibility } from '@paralleax/shared';
 import { FieldHelpTooltip } from '../../components/FieldHelpTooltip';
 
 type AccessPolicyValues = {

@@ -257,10 +257,7 @@ function ReaderManualSaveActions({
   );
 }
 
-function saveLabel(
-  save: ReaderSaveSummary,
-  t: TFunction,
-): string {
+function saveLabel(save: ReaderSaveSummary, t: TFunction): string {
   if (save.kind === 'reader-autosave') {
     return t('player.saves.readerAutosave');
   }
