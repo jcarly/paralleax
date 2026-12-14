@@ -9,7 +9,7 @@ import {
 
 import { ChoiceLabelErrorIcon } from '../../story/ChoiceLabelError';
 import {
-  interactionLabelForDisplay,
+  interactionLabelForAuthoring,
   simulationTitleHint,
 } from '../../story/interactionTitlePresentation';
 import { PlayerOwnedItems } from './PlayerOwnedItems';
@@ -286,7 +286,7 @@ function SimulationHistoryEntry({
   if (!interaction) {
     return null;
   }
-  const label = interactionLabelForDisplay(interaction);
+  const label = interactionLabelForAuthoring(interaction);
   if (interaction.title.trim()) {
     return <li>{label}</li>;
   }

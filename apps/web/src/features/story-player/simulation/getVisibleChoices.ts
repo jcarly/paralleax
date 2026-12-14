@@ -120,6 +120,7 @@ function getReason(interaction: Interaction, context: VisibleChoiceContext) {
     ownedItemDefinitionIds: context.ownedItemDefinitionIds,
     itemStatValues: context.itemStatValues,
     t: context.t,
+    audience: 'author',
     evaluationContext: context.evaluationContext,
   });
 }

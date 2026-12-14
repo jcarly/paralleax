@@ -486,6 +486,10 @@ scene orientation and remains editable in Simulation Mode. The Reader does not
 substitute the previous choice label when it enters a scene, so root entries,
 automatic pass-through, and converging routes use the same presentation rule.
 Titles explicitly written into the Interaction body remain part of its content.
+Reader condition hints and save-list scene labels use an authored Interaction
+title when available, or a generic localized label when it is not; they do not
+derive labels from body excerpts that may contain conditionally hidden content.
+Authoring lists may use compact body excerpts to identify untitled Interactions.
 
 Simulation keeps unavailable choices visible for inspection except when their
 matched route fails a location condition; location-blocked choices are hidden to

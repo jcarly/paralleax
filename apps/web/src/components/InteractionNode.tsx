@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { InteractionContext } from '../features/story/InteractionContext';
 import { ChoiceLabelErrorIcon } from '../features/story/ChoiceLabelError';
 import { InteractionLabel } from '../features/story/InteractionLabel';
-import { interactionLabelForDisplay } from '../features/story/interactionTitlePresentation';
+import { interactionLabelForAuthoring } from '../features/story/interactionTitlePresentation';
 export interface InteractionNodeData extends Record<string, unknown> {
   title: string;
   body: string;
@@ -291,7 +291,7 @@ function useInteractionNodePresentation(id: string, data: InteractionNodeData) {
     needsChoiceLabel,
     title: authoredTitle,
     commentEntityTitle:
-      authoredTitle || interactionLabelForDisplay({ id, title: data.title, body: data.body }),
+      authoredTitle || interactionLabelForAuthoring({ id, title: data.title, body: data.body }),
     characters: data.characters ?? [],
   };
 }

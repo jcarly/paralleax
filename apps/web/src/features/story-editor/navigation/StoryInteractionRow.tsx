@@ -1,5 +1,5 @@
 import type { Interaction } from '@paralleax/shared';
-import { interactionLabelForDisplay } from '../../story/interactionTitlePresentation';
+import { interactionLabelForAuthoring } from '../../story/interactionTitlePresentation';
 
 export function StoryInteractionRow({
   interaction,
@@ -16,7 +16,7 @@ export function StoryInteractionRow({
   onKeyDown?: (event: React.KeyboardEvent<HTMLButtonElement>) => void;
   onSelect: () => void;
 }) {
-  const title = interactionLabelForDisplay(interaction);
+  const title = interactionLabelForAuthoring(interaction);
   return (
     <button
       type="button"

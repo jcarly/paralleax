@@ -1,5 +1,6 @@
 import type { Interaction } from '@paralleax/shared';
 import type { TFunction } from 'i18next';
+import { plainTextFromRichText } from '../../components/richTextProjection';
 
 /** The hint of an empty title field: generic, never a name that looks authored. */
 export function interactionTitlePlaceholder(t: TFunction): string {
@@ -8,18 +9,7 @@ export function interactionTitlePlaceholder(t: TFunction): string {
 
 const EXCERPT_LENGTH = 40;
 
-function plainText(html: string): string {
-  return html
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, '&')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
+export type InteractionLabelAudience = 'author' | 'reader';
 
 function excerpt(text: string): string {
   if (text.length <= EXCERPT_LENGTH) {
@@ -31,20 +21,27 @@ function excerpt(text: string): string {
 }
 
 /**
- * Compact, language-neutral name of an Interaction for lists, history, search
- * results and confirmations: its title, else the start of its content, else a short
- * reference taken from its ID. Computed for display only, never stored, and never
- * used in the Reader or in title fields.
+ * Compact, language-neutral label for authoring lists and confirmations: its title,
+ * else the start of its content, else a short reference taken from its ID. Computed
+ * for display only and never stored.
  */
-export function interactionLabelForDisplay(
+export function interactionLabelForAuthoring(
   interaction: Pick<Interaction, 'id' | 'title' | 'body'>,
 ): string {
   const title = interaction.title.trim();
   if (title) {
     return title;
   }
-  const content = plainText(interaction.body);
+  const content = plainTextFromRichText(interaction.body);
   return content ? excerpt(content) : `○ ${interaction.id.slice(-4)}`;
+}
+
+/** Reader-facing labels avoid excerpts of content that may be conditionally hidden. */
+export function interactionLabelForReader(
+  interaction: Pick<Interaction, 'title'>,
+  t: TFunction,
+): string {
+  return interaction.title.trim() || t('player.untitledInteraction');
 }
 
 export interface ChoiceLabelPresentation {

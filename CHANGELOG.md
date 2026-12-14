@@ -12,10 +12,12 @@ Total output lines: 1988
   history, deletion and save confirmations, link and condition pickers, graph
   comment labels) an untitled Interaction is named by the start of its content,
   or by `○` and four characters of its ID when it is empty, through one shared
-  `interactionLabelForDisplay`. Nothing is stored and existing Stories are
-  unchanged; the Reader's `Continue`, `Option N` and the author's missing-label
-  error are untouched. The short-ID fallback is still subject to the pending UX
-  comparison and is not presented as an approved product decision.
+  `interactionLabelForAuthoring`. Reader condition hints and save-list labels
+  use an authored title or the localized `Untitled` label, never a body excerpt
+  that may contain conditionally hidden content. Nothing is stored and existing
+  Stories are unchanged; the Reader's `Continue`, `Option N` and the author's
+  missing-label error are untouched. The short-ID fallback is still subject to
+  the pending UX comparison and is not presented as an approved product decision.
 
 - Story deletion now asks for confirmation in a design-system dialog instead of
   the browser's native prompt (PAR-7, Lot A). The new generic `ConfirmDialog`

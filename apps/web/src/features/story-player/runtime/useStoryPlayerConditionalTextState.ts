@@ -144,7 +144,11 @@ function getInteractionReason({
     return base.t('player.disconnectedTarget');
   }
   if (available) {
-    return getConditionSummary(story, interaction, current.id, base.t);
+    return getConditionSummary(story, interaction, {
+      currentId: current.id,
+      t: base.t,
+      audience: base.isSimulationMode ? 'author' : 'reader',
+    });
   }
   return getUnavailableReason({
     story,
@@ -158,6 +162,7 @@ function getInteractionReason({
     ownedItemDefinitionIds,
     itemStatValues: base.itemStatValues,
     t: base.t,
+    audience: base.isSimulationMode ? 'author' : 'reader',
     evaluationContext: triggerEvaluationContext,
   });
 }
@@ -221,7 +226,14 @@ function getConditionalTextBlockState({
     visible: base.isSimulationMode || available,
     available,
     reason: block.conditions
-      .map((condition) => describeTriggerCondition(story, condition, base.t))
+      .map((condition) =>
+        describeTriggerCondition(
+          story,
+          condition,
+          base.t,
+          base.isSimulationMode ? 'author' : 'reader',
+        ),
+      )
       .join(` ${base.t('player.condition.and')} `),
   };
 }

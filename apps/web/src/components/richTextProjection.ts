@@ -22,6 +22,20 @@ export type ReaderRichTextOptions = {
   interactionLinksInteractive?: boolean;
 };
 
+export function plainTextFromRichText(html: string): string {
+  const template = document.createElement('template');
+  template.innerHTML = sanitizeRichTextForDisplay(html);
+  template.content.querySelectorAll('br, p, div, h2, h3, blockquote, li').forEach((element) => {
+    if (element.tagName === 'BR') {
+      element.replaceWith(document.createTextNode(' '));
+      return;
+    }
+    element.before(document.createTextNode(' '));
+    element.after(document.createTextNode(' '));
+  });
+  return template.content.textContent.replace(/\s+/g, ' ').trim();
+}
+
 export function renderReaderRichText({
   html,
   conditionalTextState,

@@ -1,5 +1,5 @@
 import type { Story, TriggerCondition } from '@paralleax/shared';
-import { interactionLabelForDisplay } from '../features/story/interactionTitlePresentation';
+import { interactionLabelForAuthoring } from '../features/story/interactionTitlePresentation';
 import { useTranslation } from 'react-i18next';
 
 type InteractionCondition = Extract<TriggerCondition, { interactionId: string }>;
@@ -33,7 +33,7 @@ export function InteractionConditionFields({
           .filter(({ id }) => id !== currentInteractionId)
           .map((interaction) => (
             <option key={interaction.id} value={interaction.id}>
-              {interactionLabelForDisplay(interaction)}
+              {interactionLabelForAuthoring(interaction)}
             </option>
           ))}
       </select>

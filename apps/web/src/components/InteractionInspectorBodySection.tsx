@@ -10,7 +10,7 @@ import {
 import { updateInteractionInStory } from '@paralleax/shared';
 import { useTranslation } from 'react-i18next';
 import { InspectorCommentField } from '../features/comments/InspectorCommentField';
-import { interactionLabelForDisplay } from '../features/story/interactionTitlePresentation';
+import { interactionLabelForAuthoring } from '../features/story/interactionTitlePresentation';
 import { RichTextContent } from './RichTextContent';
 import { RichTextEditor } from './RichTextEditor';
 import { hasAuthoredRichTextContent } from './richTextProjection';
@@ -246,7 +246,10 @@ function InteractionBodyEditor({
         revealToolbarOnFocus
         interactionLinkTargets={props.story.interactions
           .filter((candidate) => candidate.id !== props.interaction.id)
-          .map((candidate) => ({ id: candidate.id, title: interactionLabelForDisplay(candidate) }))}
+          .map((candidate) => ({
+            id: candidate.id,
+            title: interactionLabelForAuthoring(candidate),
+          }))}
         conditionalTextBlocks={props.interaction.conditionalTextBlocks}
         onConditionalTextChange={onConditionalTextChange}
       />

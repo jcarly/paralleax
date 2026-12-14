@@ -3,7 +3,8 @@ import type { Interaction } from '@paralleax/shared';
 import { changeInterfaceLanguage, i18n } from '../../i18n';
 import {
   choiceLabelForDisplay,
-  interactionLabelForDisplay,
+  interactionLabelForAuthoring,
+  interactionLabelForReader,
   interactionTitlePlaceholder,
   simulationTitleHint,
 } from './interactionTitlePresentation';
@@ -34,25 +35,44 @@ describe('interaction title presentation', () => {
     await i18n.changeLanguage('en');
   });
 
-  it('names an Interaction by its title, then its content, then a short reference', () => {
-    expect(interactionLabelForDisplay(withContent(' Door ', '<p>Hello</p>'))).toBe('Door');
+  it('names authoring Interactions by title, then sanitized content, then a short reference', () => {
+    expect(interactionLabelForAuthoring(withContent(' Door ', '<p>Hello</p>'))).toBe('Door');
     expect(
-      interactionLabelForDisplay(withContent('', '<p>The <b>lock</b> &amp; the key</p>')),
+      interactionLabelForAuthoring(withContent('', '<p>The <b>lock</b> &amp; the key</p>')),
     ).toBe('The lock & the key');
     expect(
-      interactionLabelForDisplay(
+      interactionLabelForAuthoring(
         withContent('', '<p>A very long opening sentence that keeps going and going</p>'),
       ),
     ).toBe('A very long opening sentence that keeps…');
-    expect(interactionLabelForDisplay(withContent('', '<p> </p>', 'ab12-cd34'))).toBe('○ cd34');
-    expect(interactionLabelForDisplay(withContent('', '', 'ab12-ef56'))).not.toBe(
-      interactionLabelForDisplay(withContent('', '', 'ab12-cd34')),
+    expect(
+      interactionLabelForAuthoring(withContent('', '<p><strong></strong></p>', 'ab12-cd34')),
+    ).toBe('○ cd34');
+    expect(interactionLabelForAuthoring(withContent('', '', 'ab12-ef56'))).not.toBe(
+      interactionLabelForAuthoring(withContent('', '', 'ab12-cd34')),
     );
+  });
+
+  it('decodes numeric and named entities while preserving inline and block spacing', () => {
+    expect(
+      interactionLabelForAuthoring(
+        withContent('', '<p>Caf&eacute; <strong>&#233;té</strong></p><p>À voir</p>'),
+      ),
+    ).toBe('Café été À voir');
+  });
+
+  it('does not use interaction body excerpts for Reader labels', async () => {
+    await i18n.changeLanguage('en');
+    const t = i18n.t.bind(i18n);
+
+    expect(interactionLabelForReader(withContent('', '<p>Hidden passage</p>'), t)).toBe('Untitled');
+    expect(interactionLabelForReader(withContent('Door', '<p>Hidden passage</p>'), t)).toBe('Door');
+    await i18n.changeLanguage('en');
   });
 
   it('never stores or injects a generated title into the Interaction', () => {
     const untitled = withContent('', '<p>Hello</p>');
-    interactionLabelForDisplay(untitled);
+    interactionLabelForAuthoring(untitled);
     expect(untitled.title).toBe('');
   });
 });

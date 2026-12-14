@@ -194,6 +194,7 @@ function ChoiceButton(props: ChoiceButtonProps) {
         story,
         interaction,
         currentInteractionId,
+        isSimulationMode,
         unavailableReason,
         translate: t,
       })}
@@ -238,6 +239,7 @@ function getChoiceButtonTitle({
   story,
   interaction,
   currentInteractionId,
+  isSimulationMode,
   unavailableReason,
   translate,
 }: {
@@ -245,11 +247,16 @@ function getChoiceButtonTitle({
   story: Story;
   interaction: Interaction;
   currentInteractionId?: string;
+  isSimulationMode: boolean;
   unavailableReason?: string;
   translate: ReturnType<typeof useTranslation>['t'];
 }) {
   return available
-    ? getConditionSummary(story, interaction, currentInteractionId ?? null, translate)
+    ? getConditionSummary(story, interaction, {
+        currentId: currentInteractionId ?? null,
+        t: translate,
+        audience: isSimulationMode ? 'author' : 'reader',
+      })
     : (unavailableReason ?? translate('player.unavailable'));
 }
 

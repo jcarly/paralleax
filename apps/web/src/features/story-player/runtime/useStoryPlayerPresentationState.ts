@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { getAvailableInteractions } from '@paralleax/shared';
 import { getVisibleChoices } from '../simulation/getVisibleChoices';
-import { interactionLabelForDisplay } from '../../story/interactionTitlePresentation';
+import { interactionLabelForAuthoring } from '../../story/interactionTitlePresentation';
 import {
   useCurrentStoryInteraction,
   useStoryPlayerCommentContext,
@@ -43,7 +43,7 @@ export function useStoryPlayerPresentationState(
             .filter(({ id }) => id !== current.id)
             .map((interaction) => ({
               ...interaction,
-              title: interactionLabelForDisplay(interaction),
+              title: interactionLabelForAuthoring(interaction),
             }))
         : [],
     [base.story, current],
