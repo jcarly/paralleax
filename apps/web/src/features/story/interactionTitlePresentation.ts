@@ -1,6 +1,5 @@
 import type { Interaction } from '@paralleax/shared';
 import type { TFunction } from 'i18next';
-import { plainTextFromRichText } from '../../components/richTextProjection';
 
 /** The hint of an empty title field: generic, never a name that looks authored. */
 export function interactionTitlePlaceholder(t: TFunction): string {
@@ -10,6 +9,26 @@ export function interactionTitlePlaceholder(t: TFunction): string {
 const EXCERPT_LENGTH = 40;
 
 export type InteractionLabelAudience = 'author' | 'reader';
+
+function plainTextFromRichText(html: string): string {
+  // Read only inert template text; no parsed markup is ever rendered.
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  template.content
+    .querySelectorAll('script, style, iframe, object, embed, noscript')
+    .forEach((node) => {
+      node.remove();
+    });
+  template.content.querySelectorAll('br, p, div, h2, h3, blockquote, li').forEach((element) => {
+    if (element.tagName === 'BR') {
+      element.replaceWith(document.createTextNode(' '));
+      return;
+    }
+    element.before(document.createTextNode(' '));
+    element.after(document.createTextNode(' '));
+  });
+  return template.content.textContent.replace(/\s+/g, ' ').trim();
+}
 
 function excerpt(text: string): string {
   if (text.length <= EXCERPT_LENGTH) {
