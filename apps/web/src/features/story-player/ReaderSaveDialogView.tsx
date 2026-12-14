@@ -4,6 +4,7 @@ import {
   MAX_READER_SAVE_NAME_LENGTH,
   type ReaderSaveSummary,
 } from '@paralleax/shared';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { handleModalDialogKeyDown } from '../../components/modalDialogKeyboard';
 import { ModalPortal } from '../../components/ModalPortal';
@@ -256,10 +257,7 @@ function ReaderManualSaveActions({
   );
 }
 
-function saveLabel(
-  save: ReaderSaveSummary,
-  t: (key: string, options?: Record<string, unknown>) => string,
-): string {
+function saveLabel(save: ReaderSaveSummary, t: TFunction): string {
   if (save.kind === 'reader-autosave') {
     return t('player.saves.readerAutosave');
   }
