@@ -48,6 +48,100 @@ test('resumes and updates authenticated reader progress', async ({ page }) => {
   await expect(page.getByText('Progress saved')).toBeVisible();
 });
 
+test('keeps hidden conditional content out of Reader condition and save labels', async ({
+  page,
+}) => {
+  const story = readerStoryWithHiddenContent();
+  await mockSignedInReader(page);
+  await mockReaderProgressAndSaveList(page);
+  await mockRuntimeStory(page, story);
+
+  await page.goto('/stories/story-1/play');
+  await assertReaderHidesConditionalContent(page);
+});
+
+function readerStoryWithHiddenContent() {
+  const story = readerStoryFixture();
+  story.interactions[0].title = '';
+  story.interactions[0].body =
+    '<p>Visible setup.</p><p><span data-conditional-text-block="start-secret">Hidden save clue.</span></p>';
+  story.interactions[0].conditionalTextBlocks = [
+    { id: 'start-secret', conditions: [{ interactionId: 'secret', hasBeenVisited: true }] },
+  ];
+  story.interactions[1].triggers[0].conditions = [
+    { interactionId: 'secret', hasBeenVisited: false },
+  ];
+  story.interactions.push({
+    id: 'secret',
+    title: '',
+    body: '<p><span data-conditional-text-block="secret-clue">Vault phrase.</span></p>',
+    conditionalTextBlocks: [
+      { id: 'secret-clue', conditions: [{ interactionId: 'next', hasBeenVisited: true }] },
+    ],
+    position: { x: 0, y: 280 },
+    triggers: [{ id: 'trigger-secret', inputInteractionIds: ['next'], conditions: [] }],
+  });
+  return story;
+}
+
+async function mockReaderProgressAndSaveList(page: Page) {
+  await page.route('**/api/stories/story-1/progress', async (route) => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({ json: { progress: null } });
+      return;
+    }
+    const input = parseSaveReaderProgressInput(route.request().postDataJSON());
+    await route.fulfill({
+      json: {
+        state: {
+          ...readerProgressFixture(),
+          version: 4,
+          journeyInteractionIds: input.journeyInteractionIds,
+          currentInteractionId: input.journeyInteractionIds.at(-1) ?? null,
+          visitedInteractionIds: input.journeyInteractionIds,
+          randomSeed: input.randomSeed,
+          stepStartedAt: input.stepStartedAt,
+        },
+        updatedAt: '2026-07-27T09:45:00.000Z',
+      },
+    });
+  });
+  await page.route('**/api/stories/story-1/progress/saves', (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: 'save-1',
+          kind: 'manual',
+          name: 'Checkpoint',
+          currentInteractionId: 'start',
+          journeyLength: 1,
+          createdAt: '2026-07-27T09:15:00.000Z',
+          updatedAt: '2026-07-27T09:15:00.000Z',
+        },
+      ],
+    }),
+  );
+}
+
+async function assertReaderHidesConditionalContent(page: Page) {
+  await expect(page.locator('.story-body')).toBeVisible();
+  await expect(page.locator('.story-body')).toContainText('Visible setup.');
+  await expect(page.locator('.story-body')).not.toContainText('Hidden save clue.');
+  await expect(page.locator('.story-body')).not.toContainText('Vault phrase.');
+  const continueChoice = page.getByRole('button', { name: 'Continue' });
+  await expect(continueChoice).toBeVisible();
+  const conditionHint = await continueChoice.getAttribute('title');
+  expect(conditionHint).toContain('Untitled');
+  expect(conditionHint).not.toContain('Vault phrase.');
+
+  await page.locator('.player-top .player-toolbar-button').first().click();
+  const saveDialog = page.getByRole('dialog');
+  await expect(saveDialog).toBeVisible();
+  const saveRow = page.locator('.reader-save-list article').filter({ hasText: 'Checkpoint' });
+  await expect(saveRow).toContainText('Untitled');
+  await expect(saveRow).not.toContainText('Hidden save clue.');
+}
+
 test('passes through an empty unique-output Interaction in Reader mode', async ({ page }) => {
   const story = readerStoryFixture();
   story.interactions[1].body = '<p><br></p>';

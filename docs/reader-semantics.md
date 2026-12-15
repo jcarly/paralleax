@@ -14,8 +14,8 @@ remain below the current content. The Simulation uses the same label, context,
 story-time, and narrative order while showing effects and author diagnostics.
 
 An untitled Interaction has no authored label, so the Reader shows none above
-its content and never shows an authoring placeholder such as `Start` or
-`New interaction`. As a choice, an untitled destination reads `Continue` when it
+its content and never shows an authoring placeholder such as the editor's
+`Title (optional)` hint or the content excerpt used in editor lists. As a choice, an untitled destination reads `Continue` when it
 is the only choice and `Option N` (its position among the shown choices) when
 several follow. This is a presentation fallback: nothing is stored and authored
 titles are unchanged. `Option N` is a Reader fallback only: the graph,
@@ -486,6 +486,10 @@ scene orientation and remains editable in Simulation Mode. The Reader does not
 substitute the previous choice label when it enters a scene, so root entries,
 automatic pass-through, and converging routes use the same presentation rule.
 Titles explicitly written into the Interaction body remain part of its content.
+Reader condition hints and save-list scene labels use an authored Interaction
+title when available, or a generic localized label when it is not; they do not
+derive labels from body excerpts that may contain conditionally hidden content.
+Authoring lists may use compact body excerpts to identify untitled Interactions.
 
 Simulation keeps unavailable choices visible for inspection except when their
 matched route fails a location condition; location-blocked choices are hidden to

@@ -1,14 +1,20 @@
 import type { Story, TriggerCondition } from '@paralleax/shared';
 import type { TFunction } from 'i18next';
+import {
+  interactionLabelForAuthoring,
+  interactionLabelForReader,
+  type InteractionLabelAudience,
+} from './features/story/interactionTitlePresentation';
 import { getStatTargets, statTargetLabel } from './storyStats';
 
 export function describeTriggerCondition(
   story: Story,
   condition: TriggerCondition,
   t: TFunction,
+  audience: InteractionLabelAudience = 'author',
 ): string {
   if ('interactionId' in condition) {
-    return describeInteractionCondition(story, condition, t);
+    return describeInteractionCondition(story, condition, t, audience);
   }
   if ('locationId' in condition) {
     return describeLocationCondition(story, condition, t);
@@ -29,10 +35,15 @@ function describeInteractionCondition(
   story: Story,
   condition: Extract<TriggerCondition, { interactionId: string }>,
   t: TFunction,
+  audience: InteractionLabelAudience,
 ) {
-  const title = story.interactions.find(({ id }) => id === condition.interactionId)?.title;
+  const interaction = story.interactions.find(({ id }) => id === condition.interactionId);
   return t(condition.hasBeenVisited ? 'player.condition.visited' : 'player.condition.notVisited', {
-    title: title ?? condition.interactionId,
+    title: interaction
+      ? audience === 'reader'
+        ? interactionLabelForReader(interaction, t)
+        : interactionLabelForAuthoring(interaction)
+      : condition.interactionId,
   });
 }
 

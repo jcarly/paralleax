@@ -1,10 +1,7 @@
 import { useState, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import { interactionNeedsChoiceLabel } from '../features/story/choiceLabelDiagnostics';
-import {
-  interactionTitleForDisplay,
-  interactionTitlePlaceholder,
-} from '../features/story/interactionTitlePresentation';
+import { interactionTitlePlaceholder } from '../features/story/interactionTitlePresentation';
 import { InteractionInputs } from '../features/story-editor/inspectors/InteractionInputs';
 import { ChoiceLabelErrorIcon } from '../features/story/ChoiceLabelError';
 import { InspectorCommentField } from '../features/comments/InspectorCommentField';
@@ -38,7 +35,7 @@ function InteractionTitleField({
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
   const needsChoiceLabel = interactionNeedsChoiceLabel(story, interaction);
-  const displayedTitle = needsChoiceLabel ? '' : interactionTitleForDisplay(interaction, t);
+  const displayedTitle = interaction.title.trim() || interactionTitlePlaceholder(t);
   const updateLocalTitle = (title: string) => {
     onChange(updateInteractionInStory(story, interaction.id, { title }));
   };
@@ -50,7 +47,7 @@ function InteractionTitleField({
       onOpenTextComments={onOpenTextComments}
     >
       <InteractionLabel
-        label={displayedTitle}
+        label={needsChoiceLabel ? '' : displayedTitle}
         className={`interaction-inspector-title-bubble${interaction.title.trim() ? '' : ' interaction-label-fallback'}${needsChoiceLabel ? ' choice-label-error' : ''}`}
         leadingIcon="→"
         suffix={needsChoiceLabel ? <ChoiceLabelErrorIcon /> : undefined}
@@ -96,7 +93,7 @@ function createEditableTitleProps({
   return {
     className: 'interaction-inspector-title-input',
     'aria-label': t('interactionInspector.title'),
-    placeholder: needsChoiceLabel ? '' : interactionTitlePlaceholder(interaction, t),
+    placeholder: needsChoiceLabel ? '' : interactionTitlePlaceholder(t),
     'aria-invalid': needsChoiceLabel ? true : undefined,
     value: interaction.title,
     onChange: (event) => {
