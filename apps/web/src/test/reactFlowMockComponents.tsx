@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  NodeChangeset,
   type FinalConnectionState,
   type HandleProps,
   type NodeResizerProps,
@@ -89,13 +90,15 @@ function TestMeasurementControl({
       onKeyDown={activateWithKeyboard}
       onClick={(event) => {
         event.stopPropagation();
-        onNodesChange?.([
-          {
-            type: 'dimensions',
-            id: nodeId,
-            dimensions: { width: 500, height: 320 },
-          },
-        ]);
+        onNodesChange?.(
+          new NodeChangeset<TestFlowNode>([
+            {
+              type: 'dimensions',
+              id: nodeId,
+              dimensions: { width: 500, height: 320 },
+            },
+          ]),
+        );
       }}
     />
   );

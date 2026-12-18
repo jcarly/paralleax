@@ -3,6 +3,7 @@ import {
   useEdgesState,
   useNodesState,
   type NodeChange,
+  type NodeChangeset,
   type ReactFlowInstance,
 } from '@xyflow/react';
 import type { Story } from '@paralleax/shared';
@@ -25,7 +26,7 @@ export function useStoryEditorCanvasState(story?: Story) {
     [story?.interactions],
   );
   const handleNodesChange = useCallback(
-    (changes: NodeChange<StoryFlowNode>[]) => {
+    (changes: NodeChangeset<StoryFlowNode>) => {
       onNodesChange(changes);
       setInteractionSizes((current) =>
         applyInteractionSizeChanges(current, changes, interactionIds),
@@ -62,7 +63,7 @@ export function useStoryEditorCanvasState(story?: Story) {
 
 function applyInteractionSizeChanges(
   current: ReadonlyMap<string, { width: number; height: number }>,
-  changes: NodeChange<StoryFlowNode>[],
+  changes: NodeChangeset<StoryFlowNode>,
   interactionIds: ReadonlySet<string>,
 ) {
   let next: Map<string, { width: number; height: number }> | undefined;
