@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { getAvailableInteractions } from '@paralleax/shared';
 import { getVisibleChoices } from '../simulation/getVisibleChoices';
+import { interactionLabelForAuthoring } from '../../story/interactionTitlePresentation';
 import {
   useCurrentStoryInteraction,
   useStoryPlayerCommentContext,
@@ -37,7 +38,14 @@ export function useStoryPlayerPresentationState(
   });
   const interactionLinkTargets = useMemo(
     () =>
-      base.story && current ? base.story.interactions.filter(({ id }) => id !== current.id) : [],
+      base.story && current
+        ? base.story.interactions
+            .filter(({ id }) => id !== current.id)
+            .map((interaction) => ({
+              ...interaction,
+              title: interactionLabelForAuthoring(interaction),
+            }))
+        : [],
     [base.story, current],
   );
   useChoiceEditingFocus(base.editingChoiceId, base.editingChoiceInputRef);

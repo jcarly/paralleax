@@ -18,7 +18,9 @@ void testI18n.init({
         'player.condition.or': 'OR',
         'player.condition.noConditions': 'always',
         'player.condition.visited': 'visited:{{title}}',
+        'player.condition.notVisited': 'not visited:{{title}}',
         'player.condition.owns': 'owns:{{name}}',
+        'player.untitledInteraction': 'Untitled',
         'player.requirement.locationIs': 'location:{{name}}',
       },
     },
@@ -87,7 +89,7 @@ const failureCases: FailureCase[] = [
 it('presents trigger conditions as AND clauses and trigger variants as OR clauses', () => {
   const story = storyFixture();
 
-  expect(getConditionSummary(story, story.interactions[2], 'source', t)).toBe(
+  expect(getConditionSummary(story, story.interactions[2], { currentId: 'source', t })).toBe(
     'visited:Start AND owns:Key OR always',
   );
 });
@@ -151,9 +153,33 @@ it('summarizes roots, conditional roots, and unmatched inputs', () => {
     conditions: [{ interactionId: 'start', hasBeenVisited: true }],
   });
 
-  expect(getConditionSummary(story, root, null, t)).toBe('always');
-  expect(getConditionSummary(story, conditionalRoot, 'other', t)).toBe('visited:Start');
-  expect(getConditionSummary(story, root, 'other', t)).toBe('player.condition.noMatching');
+  expect(getConditionSummary(story, root, { currentId: null, t })).toBe('always');
+  expect(getConditionSummary(story, conditionalRoot, { currentId: 'other', t })).toBe(
+    'visited:Start',
+  );
+  expect(getConditionSummary(story, root, { currentId: 'other', t })).toBe(
+    'player.condition.noMatching',
+  );
+});
+
+it('keeps condition labels in Reader mode clear of hidden interaction excerpts', () => {
+  const story = storyFixture();
+  story.interactions[0] = {
+    ...story.interactions[0],
+    title: '',
+    body: '<p><span data-conditional-text-block="secret">Hidden passage</span></p>',
+  };
+  const conditionalRoot = optionWith({
+    inputInteractionIds: [],
+    conditions: [{ interactionId: 'start', hasBeenVisited: false }],
+  });
+
+  expect(
+    getConditionSummary(story, conditionalRoot, { currentId: null, t, audience: 'reader' }),
+  ).toBe('not visited:Untitled');
+  expect(
+    getConditionSummary(story, conditionalRoot, { currentId: null, t, audience: 'author' }),
+  ).toBe('not visited:Hidden passage');
 });
 
 function unavailableReasonFor(

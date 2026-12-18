@@ -208,10 +208,13 @@ Paralleax currently includes:
   Search, filtering, sorting, and incremental pagination use lightweight server
   summaries and do not load Story graphs. Creating a new Story from the library
   atomically seeds a root and child Interaction with empty titles and bodies.
-  English, French, and Italian title placeholders identify the starting
-  Interaction and untitled Interactions in editor fields and reader choices;
-  untitled non-root Interactions stay blank on graph nodes. Empty scene-body
-  placeholders do not write translated copy into authored Story data.
+  Empty title fields use one generic, localized `Title (optional)` hint;
+  untitled Interactions stay blank on graph nodes. The PAR-7 proposal labels
+  untitled authoring-list entries from their content, or with a short ID when
+  empty. That short-ID fallback is pending visual comparison and product
+  approval. Reader choice fallbacks remain as described in
+  [Reader semantics](reader-semantics.md). Empty scene-body placeholders do not
+  write translated copy into authored Story data.
   The editor opens with the root selected, centered, and shown in the Inspector.
   Local return-to-page navigation is preserved through sign-in and registration.
 - Paginated, revision-consistent Story read projections. The editor displays
@@ -408,8 +411,9 @@ assertions are recorded as coverage references, not as passing results.
   `ConfirmDialog`, which names the Story, focuses Cancel first and stays open
   with a retry on failure; other confirmations still use the native prompt.
 - Story creation seeds a linked root and child and focuses the root in the
-  editor. The graph creation helper still uses the English default title
-  `New interaction`; the broader first-use discovery report has not been
+  editor. No Interaction title is generated: titles stay empty. The graph
+  creation helper's `New interaction` is a layout projection that is never
+  stored or shown. The broader first-use discovery report has not been
   reproduced.
 - The Interaction Inspector's Context and timing and Effects disclosures start
   open. Available Reader and Simulation choices receive a condition summary in

@@ -8,12 +8,16 @@ import {
 } from '@paralleax/shared';
 import { api } from '../../api';
 import { apiErrorMessage } from '../../apiErrorMessages';
-import { interactionTitleForDisplay } from '../story/interactionTitlePresentation';
+import {
+  interactionLabelForAuthoring,
+  interactionLabelForReader,
+} from '../story/interactionTitlePresentation';
 import { ReaderSaveDialogView, type ReaderSaveDialogViewProps } from './ReaderSaveDialogView';
 
 type ReaderSaveDialogProps = {
   story: Story;
   session: ReaderProgressState;
+  isSimulationMode: boolean;
   onClose: () => void;
   onLoad: (save: ReaderSave) => void | Promise<void>;
 };
@@ -46,10 +50,12 @@ export function ReaderSaveDialog(props: ReaderSaveDialogProps) {
       new Map(
         props.story.interactions.map((interaction) => [
           interaction.id,
-          interactionTitleForDisplay(interaction, t),
+          props.isSimulationMode
+            ? interactionLabelForAuthoring(interaction)
+            : interactionLabelForReader(interaction, t),
         ]),
       ),
-    [props.story.interactions, t],
+    [props.isSimulationMode, props.story.interactions, t],
   );
   const actions = createReaderSaveActions({
     storyId: props.story.id,

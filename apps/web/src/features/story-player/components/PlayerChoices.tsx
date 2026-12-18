@@ -135,7 +135,7 @@ function ChoiceTitleInput({
       ref={inputRef}
       className="choice-title-input"
       aria-label={t('player.newOptionTitle')}
-      placeholder={choiceLabel.needsLabel ? '' : interactionTitlePlaceholder(interaction, t)}
+      placeholder={choiceLabel.needsLabel ? '' : interactionTitlePlaceholder(t)}
       aria-invalid={choiceLabel.needsLabel ? true : undefined}
       value={interaction.title}
       onChange={(event) => {
@@ -194,6 +194,7 @@ function ChoiceButton(props: ChoiceButtonProps) {
         story,
         interaction,
         currentInteractionId,
+        isSimulationMode,
         unavailableReason,
         translate: t,
       })}
@@ -238,6 +239,7 @@ function getChoiceButtonTitle({
   story,
   interaction,
   currentInteractionId,
+  isSimulationMode,
   unavailableReason,
   translate,
 }: {
@@ -245,11 +247,16 @@ function getChoiceButtonTitle({
   story: Story;
   interaction: Interaction;
   currentInteractionId?: string;
+  isSimulationMode: boolean;
   unavailableReason?: string;
   translate: ReturnType<typeof useTranslation>['t'];
 }) {
   return available
-    ? getConditionSummary(story, interaction, currentInteractionId ?? null, translate)
+    ? getConditionSummary(story, interaction, {
+        currentId: currentInteractionId ?? null,
+        t: translate,
+        audience: isSimulationMode ? 'author' : 'reader',
+      })
     : (unavailableReason ?? translate('player.unavailable'));
 }
 

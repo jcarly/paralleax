@@ -207,12 +207,16 @@ export async function changeStoryCollaboratorRole(
 
 export function interactionNode(page: Page, title: string) {
   const nodes = page.getByTestId('interaction-node');
-  if (title === 'New interaction' || title === UNLABELLED_OPTION) {
-    // Untitled non-root Interactions have no authored graph label: either none at all, or only
-    // the greyed fallback shown for unlabelled choices. The root reads `Start`.
+  if (title === 'Start') {
+    return nodes.filter({ has: page.locator('.root-trigger-marker') });
+  }
+  if (title === UNLABELLED_OPTION) {
+    return nodes.filter({ has: page.locator('.choice-label-error') });
+  }
+  if (title === 'New interaction') {
     return nodes
-      .filter({ hasNot: page.locator('.interaction-node-label:not(.interaction-label-fallback)') })
-      .filter({ hasNotText: 'Start' });
+      .filter({ hasNot: page.locator('.interaction-node-label') })
+      .filter({ hasNot: page.locator('.root-trigger-marker') });
   }
   return nodes.filter({ hasText: title });
 }
@@ -222,7 +226,10 @@ export function interactionTitleField(inspector: Locator) {
 }
 
 export function interactionTitleValue(inspector: Locator, title: string) {
-  return inspector.getByRole('button', { name: `Title: ${title}`, exact: true });
+  return inspector.getByRole('button', {
+    name: `Title: ${displayedTitleLabel(title)}`,
+    exact: true,
+  });
 }
 
 export function interactionBodyPreview(inspector: Locator) {
@@ -267,11 +274,16 @@ export async function selectInteraction(page: Page, title: string) {
 
 /**
  * Stands for an untitled Interaction offered among several options. The graph and Inspector show
- * it as an authoring error with an empty title instead of the `New interaction` placeholder.
+ * it as an authoring error with an empty title instead of the generic optional-title hint.
  */
 export const UNLABELLED_OPTION = 'Unlabelled option';
 const CHOICE_LABEL_ERROR =
   'Label required: this is one of several options. Readers see “Option N” until it has a title.';
+const OPTIONAL_TITLE_HINT = 'Title (optional)';
+
+function displayedTitleLabel(title: string) {
+  return title === 'Start' || title === 'New interaction' ? OPTIONAL_TITLE_HINT : title;
+}
 
 export async function editInteraction(
   page: Page,
@@ -281,13 +293,13 @@ export async function editInteraction(
 ) {
   const inspector = page.getByRole('complementary', { name: 'Inspector' });
   const unlabelled = currentTitle === UNLABELLED_OPTION;
-  const shownTitle = unlabelled ? CHOICE_LABEL_ERROR : currentTitle;
+  const shownTitle = unlabelled ? CHOICE_LABEL_ERROR : displayedTitleLabel(currentTitle);
   await selectInteraction(page, currentTitle);
   await expect(interactionTitleValue(inspector, shownTitle)).toBeVisible();
   const titleField = await openInteractionTitleEditor(inspector, shownTitle);
   await expect(titleField).toBeVisible();
   await expect(titleField).toHaveValue('');
-  await expect(titleField).toHaveAttribute('placeholder', unlabelled ? '' : currentTitle);
+  await expect(titleField).toHaveAttribute('placeholder', unlabelled ? '' : OPTIONAL_TITLE_HINT);
   const titleUpdate = waitForInteractionPatch(page);
   await titleField.fill(title);
   await titleField.blur();

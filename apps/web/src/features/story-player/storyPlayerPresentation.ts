@@ -14,11 +14,24 @@ import {
 
 import { describeTriggerCondition } from '../../triggerConditionPresentation';
 import { getStatTargets, statTargetLabel } from '../../storyStats';
-import { interactionTitleForDisplay } from '../story/interactionTitlePresentation';
+import {
+  interactionLabelForAuthoring,
+  interactionLabelForReader,
+  type InteractionLabelAudience,
+} from '../story/interactionTitlePresentation';
 
-function getInteractionTitle(story: Story, interactionId: string, t: TFunction) {
+function getInteractionTitle(
+  story: Story,
+  interactionId: string,
+  t: TFunction,
+  audience: InteractionLabelAudience,
+) {
   const interaction = story.interactions.find((item) => item.id === interactionId);
-  return interaction ? interactionTitleForDisplay(interaction, t) : interactionId;
+  return interaction
+    ? audience === 'reader'
+      ? interactionLabelForReader(interaction, t)
+      : interactionLabelForAuthoring(interaction)
+    : interactionId;
 }
 
 export interface UnavailableReasonContext {
@@ -33,15 +46,20 @@ export interface UnavailableReasonContext {
   ownedItemDefinitionIds: readonly string[];
   itemStatValues: Readonly<Record<string, Readonly<Record<string, StatValue>>>>;
   t: TFunction;
+  audience?: InteractionLabelAudience;
   evaluationContext?: TriggerEvaluationContext;
 }
 
 export function getConditionSummary(
   story: Story,
   interaction: Interaction,
-  currentId: string | null,
-  t: TFunction,
+  context: {
+    currentId: string | null;
+    t: TFunction;
+    audience?: InteractionLabelAudience;
+  },
 ) {
+  const { currentId, t, audience = 'author' } = context;
   const triggers = interaction.triggers.filter((trigger) =>
     isNonEmptyString(currentId)
       ? trigger.inputInteractionIds.includes(currentId) ||
@@ -53,7 +71,7 @@ export function getConditionSummary(
       conditions.length === 0
         ? t('player.condition.noConditions')
         : conditions
-            .map((condition) => describeTriggerCondition(story, condition, t))
+            .map((condition) => describeTriggerCondition(story, condition, t, audience))
             .join(` ${t('player.condition.and')} `),
     ),
   );
@@ -75,6 +93,7 @@ export function getUnavailableReason(context: UnavailableReasonContext) {
     ownedItemDefinitionIds,
     itemStatValues,
     evaluationContext,
+    audience = 'author',
     t,
   } = context;
   const failures = getTriggerConditionFailures(
@@ -91,7 +110,11 @@ export function getUnavailableReason(context: UnavailableReasonContext) {
   if (failures.length === 0) {
     return evaluationContext ? getGateFailureReason(context, evaluationContext) : undefined;
   }
-  return describeConditionFailure(story, failures[0].condition, currentDateTime, t);
+  return describeConditionFailure(story, failures[0].condition, {
+    currentDateTime,
+    t,
+    audience,
+  });
 }
 
 function getGateFailureReason(
@@ -136,14 +159,18 @@ function getGateFailureReason(
 function describeConditionFailure(
   story: Story,
   firstFailure: ReturnType<typeof getTriggerConditionFailures>[number]['condition'],
-  currentDateTime: string,
-  t: TFunction,
+  context: {
+    currentDateTime: string;
+    t: TFunction;
+    audience: InteractionLabelAudience;
+  },
 ): string {
+  const { currentDateTime, t, audience } = context;
   if ('locationId' in firstFailure) {
     return describeLocationFailure(story, firstFailure, t);
   }
   if ('interactionId' in firstFailure) {
-    return describeInteractionFailure(story, firstFailure, t);
+    return describeInteractionFailure(story, firstFailure, t, audience);
   }
   if ('statId' in firstFailure) {
     return describeStatFailure(story, firstFailure, t);
@@ -190,8 +217,9 @@ function describeInteractionFailure(
     { interactionId: string }
   >,
   t: TFunction,
+  audience: InteractionLabelAudience,
 ): string {
-  const title = getInteractionTitle(story, condition.interactionId, t);
+  const title = getInteractionTitle(story, condition.interactionId, t, audience);
   return t(
     condition.hasBeenVisited ? 'player.requirement.visited' : 'player.requirement.notVisited',
     { title },

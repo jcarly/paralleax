@@ -254,6 +254,7 @@ function buildSaveDialogProps(
   return {
     story,
     session: player.base.session,
+    isSimulationMode: player.base.isSimulationMode,
     onClose: player.base.closeSavesDialog,
     onLoad: player.actions.loadSave,
   };

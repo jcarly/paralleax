@@ -26,9 +26,27 @@ test('creates a linked opening graph and focuses its root in the editor', async 
   await page.getByRole('button', { name: 'Create story' }).click();
 
   await expect(page).toHaveURL(/\/stories\/story-1\/edit$/);
-  const rootNode = page.getByTestId('interaction-node').filter({ hasText: 'Start' });
+  const rootInteraction = createdStory.interactions.find(({ id }) => id === 'interaction-root');
+  const childInteraction = createdStory.interactions.find(({ id }) => id === 'interaction-child');
+  if (!rootInteraction || !childInteraction) {
+    throw new Error('The opening-path fixture must include its root and child Interactions.');
+  }
+  const linkedTrigger = childInteraction.triggers.find(({ inputInteractionIds }) =>
+    inputInteractionIds.includes(rootInteraction.id),
+  );
+  if (!linkedTrigger) {
+    throw new Error('The opening-path fixture must link its root Interaction to the child.');
+  }
+  const rootNode = page.locator(
+    `.react-flow__node[data-id="${rootInteraction.id}"] .interaction-node`,
+  );
   await expect(rootNode).toHaveClass(/selected/);
+  await expect(
+    page.locator(
+      `.react-flow__edge[data-id*="${linkedTrigger.id}-${rootInteraction.id}"] .react-flow__edge-path`,
+    ),
+  ).toBeAttached();
   await expect(page.getByRole('complementary', { name: 'Inspector' })).toBeVisible();
-  const title = await openInteractionTitleEditor(page, 'Start');
-  await expect(title).toHaveAttribute('placeholder', 'Start');
+  const title = await openInteractionTitleEditor(page, 'Title (optional)');
+  await expect(title).toHaveAttribute('placeholder', 'Title (optional)');
 });
