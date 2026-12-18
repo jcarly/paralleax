@@ -1,8 +1,8 @@
-import React, { type ComponentType, type ReactNode } from 'react';
+import type { ComponentType, KeyboardEvent, ReactNode } from 'react';
 import { type NodeProps } from '@xyflow/react';
 import { type TestFlowNode, type TestReactFlowProps } from './reactFlowMockTypes';
 
-function activateWithKeyboard(event: React.KeyboardEvent<HTMLElement>) {
+function activateWithKeyboard(event: KeyboardEvent<HTMLElement>) {
   if (event.key === 'Enter' || event.key === ' ') {
     event.preventDefault();
     event.currentTarget.click();
