@@ -23,7 +23,7 @@
     "coverage": "vitest run --coverage --configLoader runner"
   },
   "devDependencies": {
-    "@vitest/coverage-v8": "^5.1.0",
+    "@vitest/coverage-v8": "^5.1.2",
     "typescript": "^5.9.3",
     "vitest": "^5.0.0"
   },
