@@ -79,11 +79,11 @@ test('opens the PostHog survey only on request and sends a minimal response', as
   await feedback.click();
   await expect(survey(page).getByText('What kind of feedback?')).toBeVisible();
   await survey(page).getByText('Bug', { exact: true }).click();
-  await survey(page).getByRole('button', { name: 'Submit survey' }).click();
+  await survey(page).getByRole('button', { name: 'Submit', exact: true }).click();
   await survey(page).getByRole('textbox').fill('[TEST] The save indicator is unclear.');
-  await survey(page).getByRole('button', { name: 'Submit survey' }).click();
+  await survey(page).getByRole('button', { name: 'Submit', exact: true }).click();
   await survey(page).getByText('Game studio', { exact: true }).click();
-  await survey(page).getByRole('button', { name: 'Submit survey' }).click();
+  await survey(page).getByRole('button', { name: 'Submit', exact: true }).click();
   await expect(page.getByText('Thank you for your feedback!')).toBeAttached();
   await expect(survey(page).getByText('Thank you!')).toBeVisible();
 

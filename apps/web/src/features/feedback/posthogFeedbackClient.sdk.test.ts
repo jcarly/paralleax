@@ -111,12 +111,16 @@ async function type(text: string) {
   await new Promise((resolve) => setTimeout(resolve, 20));
 }
 
+function submitButton(): HTMLButtonElement | undefined {
+  return Array.from(surveyRoot()?.querySelectorAll<HTMLButtonElement>('button') ?? []).find(
+    (button) => button.textContent.trim() === 'Submit',
+  );
+}
+
 /** Clicks the survey's next/submit button once the current answer is accepted. */
 async function submitStep() {
   await vi.waitFor(() => {
-    const submit = surveyRoot()?.querySelector<HTMLButtonElement>(
-      'button[aria-label="Submit survey"]',
-    );
+    const submit = submitButton();
     expect(submit?.disabled).toBe(false);
     submit?.click();
   });
