@@ -22,7 +22,7 @@ export default defineConfig({
     {
       // Same app with a test PostHog configuration, so that the feedback
       // button exists only for the feedback specs.
-      command: 'npm run dev -- --port 5174 --strictPort',
+      command: 'npm run dev -- --port 5174 --strictPort --bypass-lock',
       url: 'http://127.0.0.1:5174',
       reuseExistingServer: process.env.CI === undefined || process.env.CI === '',
       timeout: 120_000,
