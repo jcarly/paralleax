@@ -114,9 +114,7 @@ async function type(text: string) {
 /** Clicks the survey's next/submit button once the current answer is accepted. */
 async function submitStep() {
   await vi.waitFor(() => {
-    const submit = surveyRoot()?.querySelector<HTMLButtonElement>(
-      'button[aria-label="Submit survey"]',
-    );
+    const submit = surveyRoot()?.querySelector<HTMLButtonElement>('button.form-submit');
     expect(submit?.disabled).toBe(false);
     submit?.click();
   });
