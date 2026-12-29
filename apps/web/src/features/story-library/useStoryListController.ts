@@ -73,7 +73,7 @@ export function useStoryListController({
 function useStoryListIdentity(user: AuthUser | null) {
   return {
     isAuthenticated: user !== null,
-    isAdministrator: user !== null && user.role === 'admin',
+    isAdministrator: user?.role === 'admin',
   };
 }
 
